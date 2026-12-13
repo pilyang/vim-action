@@ -30,4 +30,4 @@
 
 - 갱신한 architecture reference: [strategy-dispatch.md](../../architecture/references/strategy-dispatch.md)
 - `VimAction/VisualKeyMapper.swift`(`VisualStrokes.paced`), `VimAction/KeyboardAdapter.swift`(`Mapping.groups(paced:)`·`postPaced`·`pacedStrokeInterval`)
-- 관련: [청크 게시 + 페이싱](20260730_chunked-posting-with-pacing.md)(중단 장치로서의 청크 간격 — 목적이 다르다), [재앵커](20260804_visual-backward-keyboard-reanchor.md)
+- 관련: [청크 게시 + 페이싱](../../architecture/references/reentrancy-and-safety.md)(중단 장치로서의 청크 간격 — 목적이 다르다), [재앵커](20260804_visual-backward-keyboard-reanchor.md)

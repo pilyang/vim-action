@@ -45,15 +45,14 @@ nonisolated enum EditKeyMapper {
             // **의도된 수렴이다** — TextField 전용 시퀀스를 만들지 않는다. 단일행 필드에서는
             // TextArea 시퀀스가 저절로 같은 결과로 수렴하고(주소창에서 `Shift-↓`는 끝까지
             // 선택된다), 전용 분기는 role 오보고 시 여러 줄 검색창의 `dd` 1줄 삭제를 전체
-            // 삭제로 개악한다 (`20260801_textfield-edit-sequences-scrapped.md`).
+            // 삭제로 개악한다.
             break
 
         case .nonText, .unresolved:
             // 어댑터 게이트가 먼저 걸러 실제로는 도달하지 않는다. 봉쇄를 남기는 것은 게이트를
-            // 매퍼로 옮기려는 미래의 변경에 대한 안전판이다
-            // (`20260801_non-text-filter-keeps-motion-and-scroll.md`). `.unresolved`가 같은
+            // 매퍼로 옮기려는 미래의 변경에 대한 안전판이다. `.unresolved`가 같은
             // 편인 이유는 게이트와 같다 — 모르는 동안의 편집은 보류다
-            // (`20260801_unresolved-window-after-app-switch.md`).
+            // (`20260801_element-family-resolution.md`).
             return nil
         }
         // `.selection`은 계열 분기 **밖**이다: 이미 있는 선택에 대한 `Cmd-X`/`Cmd-C`는
@@ -129,6 +128,8 @@ nonisolated enum EditKeyMapper {
             //
             // 오프셋만큼 `Shift-→`를 내는 대안을 쓰지 않은 것은 의도다: **읽기는 분기의 근거이지
             // 스트로크 수의 근거가 아니다.** 위치 상대적인 1타는 읽기가 낡아도 반전되지 않는다.
+            // `Shift-Cmd-→`(줄 끝까지)도 끝 공백까지 Vim과 맞지만 `Cmd-→`는 시각 줄 기준이라
+            // 랩 문단에서 엉뚱한 자리에 멈춘다 — 기각.
             guard text.provesNoWordStartAhead, let strokes = select(.wordEndForward, profile) else {
                 return .unproven
             }
@@ -255,7 +256,9 @@ nonisolated enum EditKeyMapper {
         case .documentStart where op != .change:
             // 엣지 4 — 마지막 줄에서는 선행 `↓`가 줄 끝으로 포화해 `Cmd-←`가 같은 줄로 되돌아오고,
             // 그래서 마지막 줄이 범위에서 빠진다. `cgg`가 이미 쓰는 "줄 끝에서 위로"가 그 자리의
-            // 정답이다 — 새 스트로크 조합이 아니라 기존 조합의 재사용이다.
+            // 정답이다 — 새 스트로크 조합이 아니라 기존 조합의 재사용이다. `Shift-Cmd-↑` 뒤
+            // `Shift-↓` 보정은 선택 끝을 옮겨 마지막 줄 일부를 남기고 Notion 블록 이동 문제도
+            // 그대로라 기각했다.
             guard text.isOnLastLine, let lineEnd = move(.lineEnd, profile),
                 let selection = select(.documentStart, profile)
             else { return .unproven }

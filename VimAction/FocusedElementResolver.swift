@@ -12,7 +12,7 @@ import os
 ///
 /// 계열이 시퀀스를 다변화하지는 않는다: `.textField`는 `.textArea`와 **같은 시퀀스**를 쓴다
 /// (단일행 필드에서 TextArea 시퀀스가 자연 수렴하고, 전용 분기는 role 오보고 시 여러 줄
-/// 검색창의 `dd`를 전체 삭제로 개악한다 — `20260801_textfield-edit-sequences-scrapped.md`).
+/// 검색창의 `dd`를 전체 삭제로 개악한다).
 /// 계열이 실제로 가르는 것은 둘뿐이다: `.textField`의 `o`/`O`(Return=submit 회피)와
 /// `.nonText`의 편집·Visual·명령 위임.
 nonisolated enum ElementFamily: Sendable, CaseIterable {
@@ -27,7 +27,7 @@ nonisolated enum ElementFamily: Sendable, CaseIterable {
     /// **폴백(`.textArea`)과 구분되는 별개 상태다**: 폴백은 "읽었는데 텍스트로 볼 근거밖에
     /// 없다"이고 이쪽은 "아직 아무것도 모른다"다. 걸러내기는 `.nonText`와 같게 걸리며,
     /// 그 대가는 전환 직후 ~20ms 안의 첫 편집 1회가 조용히 떨어지는 것이다
-    /// (`20260801_unresolved-window-after-app-switch.md`).
+    /// (`20260801_element-family-resolution.md`).
     case unresolved
 }
 
@@ -41,7 +41,7 @@ nonisolated enum ElementFamily: Sendable, CaseIterable {
 /// 보장이다. 실측이 근거다: 앱과의 **최초 접촉**에서 focusedRole 읽기는 ~20ms가 걸리고
 /// (앱 6종 전부), 3ms 캡으로는 6종 모두 `kAXErrorCannotComplete`로 실패한다. 웜 상태에서는
 /// 0.3~1.7ms다. 즉 3ms를 메인에서 지키면 **앱을 바꿀 때마다 첫 판정이 반드시 폴백**이 되어
-/// 리졸버가 겨냥한 Finder 위험이 그대로 남는다 (`20260801_focused-role-cache-shape.md`).
+/// 리졸버가 겨냥한 Finder 위험이 그대로 남는다 (`20260802_ax-reads-off-main-50ms-timeout.md`).
 @MainActor
 final class FocusedElementResolver {
     /// AX 읽기 전용 직렬 큐. 직렬인 이유는 순서가 아니라 **동시 AX 호출을 만들지 않기**
@@ -62,7 +62,7 @@ final class FocusedElementResolver {
     /// 포커스 요소 계열 캐시. 읽기는 콜백과 테스트가 함께 쓴다.
     ///
     /// 초기값이 `.textArea`인 것은 계약이다 — 걸러내기는 "확실히 비텍스트/TextField로
-    /// **보고된** 경우"에만 발동한다 (`20260801_resolver-fallback-defaults-to-text-area.md`).
+    /// **보고된** 경우"에만 발동한다 (`20260801_element-family-resolution.md`).
     private(set) var family: ElementFamily = .textArea
 
     /// 늦게 도착한 읽기를 버리기 위한 토큰. 앱 전환이 연타되면 먼저 건 읽기가 나중에
@@ -133,7 +133,7 @@ final class FocusedElementResolver {
     /// 대표적인 애매한 role이라 비텍스트로 분류할 수 없다. 반면 속성 노출은 갈렸다 —
     /// Finder의 `AXGroup`은 속성 13개에 `AXSelectedTextRange`가 **없고**, TextEdit·Notion·
     /// Slack·Chrome 주소창은 전부 **있다**. (값 조회는 판별자가 못 된다: Finder도 `.success`를
-    /// 돌려준다. 이름 목록만이 갈린다 — `20260801_element-family-classification-table.md`.)
+    /// 돌려준다. 이름 목록만이 갈린다 — `20260801_element-family-resolution.md`.)
     ///
     /// `exposesSelectedTextRange`가 참일 때만 role이 쓰이고, 그때 role이 하는 일은
     /// TextArea/TextField를 가르는 것뿐이다.
@@ -183,7 +183,7 @@ final class FocusedElementResolver {
         // 도착한 첫 키를 폴백으로 판정하면 **반대 방향으로 틀린다**: 실측에서 TextEdit→Finder
         // 전환 직후의 `u`가 그 창을 타고 나가 `Cmd-Z`가 Finder에 도달했다(3회 중 2회꼴).
         // 읽을 대상이 없으면(pid nil) 읽기 자체가 없으므로 그때는 폴백이 곧 최종 판정이다
-        // (`20260801_unresolved-window-after-app-switch.md`).
+        // (`20260801_element-family-resolution.md`).
         guard let processID else {
             update(family: .textArea)
             return

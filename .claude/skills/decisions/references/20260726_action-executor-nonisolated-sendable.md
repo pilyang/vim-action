@@ -14,7 +14,7 @@
 
 `ActionExecutor` 신설(`5b71e94`) 당시 격리는 **함수에만** 붙어 있었다 — `mark`/`isMarked`/`init`/`post`가 `nonisolated`인데 그들이 만지는 데이터는 표시가 없어 MainActor 소속으로 남았다. 그 모순이 빌드 경고 4건이었고, 그중 `nonisolated init`에서 MainActor 프로퍼티를 변이하는 건은 컴파일러가 *"this is an error in the Swift 6 language mode"* 로 명시했다.
 
-방향은 "MainActor로 되돌리기"가 아니라 "끝까지 nonisolated"다 — [콜백 경량 불변식](20260725_tap-main-runloop-and-callback-light.md)이 **실행을 탭 콜백 밖 직렬 큐**로 밀어내기 때문이다. `ActionExecutor`는 정의상 비메인에서 호출될 타입이고, 마커 판독자인 킬 탭 콜백도 이미 [전용 런루프 스레드](20260726_kill-switch-dedicated-runloop-thread.md)에서 메인 격리를 가정하지 않은 채 `SyntheticEventMarker.isMarked`를 부른다.
+방향은 "MainActor로 되돌리기"가 아니라 "끝까지 nonisolated"다 — [콜백 경량 불변식](20260725_tap-main-runloop-and-callback-light.md)이 **실행을 탭 콜백 밖 직렬 큐**로 밀어내기 때문이다. `ActionExecutor`는 정의상 비메인에서 호출될 타입이고, 마커 판독자인 킬 탭 콜백도 이미 [전용 런루프 스레드](20260726_kill-switch-tap-installation-lifecycle.md)에서 메인 격리를 가정하지 않은 채 `SyntheticEventMarker.isMarked`를 부른다.
 
 `@Sendable`을 지금 붙이는 이유는 M2 배선의 선반영이다. 없으면 `postEvent`가 비-`Sendable`이라 `ActionExecutor` 전체가 비-`Sendable`이 되고, M2가 이 값을 `DispatchQueue.async`(=`@Sendable` 클로저)에 캡처하는 순간 같은 문제를 다시 만난다. `KillSwitchTap.onTrigger`가 이미 같은 계약(`@Sendable () -> Void`)을 쓴다.
 

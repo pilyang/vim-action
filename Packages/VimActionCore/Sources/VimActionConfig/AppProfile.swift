@@ -73,7 +73,7 @@ public enum ConfigOverride: Hashable, Sendable {
 
 /// `strategy:` 값 — 이 앱의 액션을 무엇으로 실행하는가.
 ///
-/// 어휘는 `20260712_ax-keyboard-strategy-dispatch.md`에서 정해졌고, `auto`는 PR-D2에서
+/// 이중 전략의 근거는 architecture `strategy-dispatch.md`에 있고, `auto`는 PR-D2에서
 /// 정식 파싱으로 들어왔다.
 public enum ProfileStrategy: String, Hashable, Sendable, CaseIterable {
     /// AX 범위/캐럿 쓰기로 실행한다. 지원하지 않는 액션은 keyboard로 위임된다(위임 표).

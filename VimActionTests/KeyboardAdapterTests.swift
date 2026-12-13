@@ -870,7 +870,7 @@ struct KeyboardAdapterEditPacingTests {
 /// 걸러내기는 시퀀스 다변화가 아니다: `.textField`는 `o`/`O`만, `.nonText`는 편집·Visual·명령
 /// 위임만 막고 **모션과 스크롤은 그대로 게시한다**. 전부 막으면 엔진이 이미 키를 삼킨 뒤라
 /// 스킵이 네이티브 동작으로의 복귀가 아니라 완전 무동작이 되어, Finder 리스트 이동과 Chrome
-/// 페이지 스크롤이 죽는다 (`20260801_non-text-filter-keeps-motion-and-scroll.md`).
+/// 페이지 스크롤이 죽는다.
 struct KeyboardAdapterElementFamilyTests {
     /// 비텍스트에서 살아남는 두 액션. 화살표는 텍스트가 아닌 곳에서도 무해하게 흘러간다.
     @Test(
@@ -924,7 +924,7 @@ struct KeyboardAdapterElementFamilyTests {
     }
 
     /// **의도된 수렴** — TextField 전용 편집 시퀀스를 만들지 않기로 한 결정을 어댑터 층에서도
-    /// 고정한다 (`20260801_textfield-edit-sequences-scrapped.md`). 매퍼 층 고정은
+    /// 고정한다. 매퍼 층 고정은
     /// `EditKeyMapperTests`에 있다.
     @Test(
         "TextField의 나머지 어휘는 TextArea와 같은 이벤트를 낸다",
@@ -947,7 +947,7 @@ struct KeyboardAdapterElementFamilyTests {
 
     /// 앱 전환 직후의 **미확정 창**은 `.nonText`와 같은 편이다 — 요소를 아직 모르는 동안
     /// 위험 어휘를 내보내면 실측된 방향으로 틀린다(TextEdit→Finder 직후의 `u`가 `Cmd-Z`로
-    /// Finder에 도달했다, `20260801_unresolved-window-after-app-switch.md`).
+    /// Finder에 도달했다, `20260801_element-family-resolution.md`).
     @Test(
         "미확정 창에서 편집·Visual·명령 위임은 한 이벤트도 나가지 않는다",
         arguments: [

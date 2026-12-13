@@ -572,9 +572,7 @@ nonisolated enum VisualKeyMapper {
 
     /// `family`는 쓰이지 않는다. 리졸버가 붙은 지금도 그대로인 것은 **계열별 Visual 시퀀스를
     /// 만들지 않기로 했기** 때문이다 — TextField에서도 TextArea 시퀀스가 자연 수렴하고,
-    /// 비텍스트 걸러내기는 어댑터 게이트가 전담한다
-    /// (`20260801_textfield-edit-sequences-scrapped.md`,
-    /// `20260801_non-text-filter-keeps-motion-and-scroll.md`). 시그니처에 남겨 두는 것은
+    /// 비텍스트 걸러내기는 어댑터 게이트가 전담한다. 시그니처에 남겨 두는 것은
     /// M5 AX에서 계열이 실제로 갈릴 여지를 열어 두기 위해서다.
     /// 프로파일은 `extendSelection`(모션 어휘)에만 미친다 — 진입·wise 전환·collapse는
     /// 모션이 아니라 **세션 메커니즘**이라 리터럴 시퀀스를 유지한다. 이 경계가 실사용에서

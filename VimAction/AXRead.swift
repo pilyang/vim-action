@@ -15,7 +15,7 @@ nonisolated enum AXRead {
     /// 않으므로(리졸버는 전용 큐, 디스패치 읽기는 게시 큐) 캡은 병적 정지가 큐를 잡아두는 것을
     /// 자르는 차단기일 뿐이다. 값의 근거는 실측이다 — 콜드 성공 19~35ms, 웜 정상 최대 16ms
     /// (Notion `selectedRange`)이고, 실패 반환은 캡+2ms로 바운드된다. 앞선 3ms 하드 캡은
-    /// 웜 정상 읽기까지 죽여 supersede됐다 (`20260802_ax-read-timeout-50ms-supersedes-3ms.md`).
+    /// 웜 정상 읽기까지 죽여 기각됐다 (`20260802_ax-reads-off-main-50ms-timeout.md`).
     static let messagingTimeout: Float = 0.05
 
     /// 앱의 현재 포커스 요소. 타임아웃은 앱·요소 양쪽에 건다.

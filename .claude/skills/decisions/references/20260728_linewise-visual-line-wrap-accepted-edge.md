@@ -26,4 +26,4 @@ Vim의 `dd`는 논리 줄 삭제이므로 랩 문단에서는 문단 통째 삭�
 - 코드 무변경. 갱신한 architecture reference: [strategy-dispatch.md](../../architecture/references/strategy-dispatch.md)
 - 도그푸딩 시 버그로 오인 금지 — 랩 문단에서 `dd`가 "문단 중간을 뜯는" 현상은 이 엣지다
 - M5 AX에서 논리 줄 오프셋 계산으로 자연 해소
-- 경계 포화 5종은 뿌리가 달라 별도 결정: [20260728_edit-boundary-saturation-accepted-edges.md](20260728_edit-boundary-saturation-accepted-edges.md)
+- 경계 포화 5종은 뿌리가 달라 별도 결정: [20260803_keyboard-refinement-stale-read-direction.md](20260803_keyboard-refinement-stale-read-direction.md)

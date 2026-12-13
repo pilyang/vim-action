@@ -42,4 +42,4 @@ extent별로 독립이다 — `halfPageLines`만 명시된 프로파일에서 ha
   [profiles-and-config.md](../../architecture/references/profiles-and-config.md)
 - 관련: [20260730_scroll-arrow-repetition.md](20260730_scroll-arrow-repetition.md) (화살표 반복
   구조는 불변 — 이 결정은 반복 **줄 수의 출처**만 정한다),
-  [20260806_viewport-lines-via-line-for-index.md](20260806_viewport-lines-via-line-for-index.md)
+  `ViewportReader`(AX 뷰포트 줄 수 — 근거는 그 타입 doc 주석)

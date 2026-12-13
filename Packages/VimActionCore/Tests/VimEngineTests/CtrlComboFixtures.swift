@@ -9,8 +9,8 @@ import Testing
 /// 탈출 modifier 판정보다 우선한다(Normal 전용 예외 — Visual에는 매핑이 없어
 /// 탈출이 이긴다). Ctrl-[는 엔진 진입부에서 Esc로 정규화되어 세 모드 전부에서
 /// Esc와 동일 동작이다.
-/// (decisions: 20260724_ctrl-combo-mapped-exception-cancellation.md,
-/// 20260902_count-policy-expressibility.md, 20260724_ctrl-bracket-escape-normalization.md)
+/// (decisions: 20260813_normal-cancel-escape-modifier-policy.md,
+/// 20260902_count-policy-expressibility.md)
 
 private let escapeOnCtrl = VimEngine.Configuration(normalModeEscapeModifiers: [.control])
 private let escapeOnCmdOpt = VimEngine.Configuration(normalModeEscapeModifiers: [.command, .option])

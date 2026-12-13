@@ -6,6 +6,9 @@ import Testing
 ///
 /// 이동 키셋 등 이후 픽스처는 이 타입을 `@Test(arguments:)`에 그대로 물리는
 /// 코드 테이블(예: `MotionFixtures.swift`)로 그룹별 파일에 추가한다.
+///
+/// 픽스처는 JSON이 아니라 Swift 코드 테이블이다 — 타입·계약 변경이 런타임 디코딩 에러가
+/// 아니라 컴파일 에러로 드러나고, 리네임이 픽스처까지 따라간다.
 struct KeySequenceFixture: Sendable, CustomTestStringConvertible {
     /// 실패 리포트에서 픽스처를 식별하는 이름.
     let name: String

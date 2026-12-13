@@ -41,7 +41,7 @@ nonisolated extension FocusedText {
 
 nonisolated extension FocusedText {
     /// 캐럿(선택 시작)의 **창 안 상대 오프셋**. 이 변환이 `windowRange`가 반환 타입에 있는
-    /// 이유 그 자체다 (`20260802_focused-text-read-api-shape.md` ①).
+    /// 이유 그 자체다.
     var caretOffsetInWindow: Int? { offsetInWindow(selection.location) }
 
     /// 캐럿이 문서 시작인가 — 후진 모션이 포화하는 자리다.
@@ -153,7 +153,7 @@ nonisolated extension FocusedText {
     ///
     /// 공백 1칸, 1자 구두점(`.`·`,`·`(`), 1자 단어가 전부 여기다. 런 길이가 2 이상이면 그만큼
     /// 스트로크를 내야 하는데 그것은 오프셋 비례라 채택하지 않는다
-    /// (`20260803_refinement-branches-not-stroke-counts.md`) — 현행 3타로 간다.
+    /// (`20260803_keyboard-refinement-stale-read-direction.md`) — 현행 3타로 간다.
     var caretRunIsSingleCharacter: Bool {
         guard let offset = offsetInWindow(selection.location), let own = runClass(at: offset)
         else { return false }
@@ -270,8 +270,8 @@ nonisolated extension FocusedText {
     /// 개행이거나 증명할 수 없으면 `nil`.
     ///
     /// 캐럿이 줄 끝이면 Vim 커서는 **마지막 글자 위**이므로 `iw`·`cw`의 대상은 그 글자의 런이다
-    /// (`20260803_line-end-charwise-vim-cursor-model.md`의 모델을 이 한 자리에서 단어 어휘까지
-    /// 넓힌다). 그러지 않으면 `$` 뒤의 `diw`가 **다음 줄의 첫 단어를 파괴한다**.
+    /// (`20260803_keyboard-refinement-stale-read-direction.md`의 줄 끝 모델을 이 한 자리에서
+    /// 단어 어휘까지 넓힌다). 그러지 않으면 `$` 뒤의 `diw`가 **다음 줄의 첫 단어를 파괴한다**.
     var runClassBeforeLineEnd: RunClass? {
         guard isAtLineEnd, let offset = offsetInWindow(selection.upperBound), offset > 0
         else { return nil }

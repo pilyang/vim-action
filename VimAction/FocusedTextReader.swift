@@ -10,7 +10,7 @@ import Foundation
 ///
 /// 문서 전체(`AXValue`)는 담지 않는다: 필요한 것은 캐럿 주변 텍스트와 문서 길이뿐인데
 /// 전체 읽기는 비용이 문서 크기에 비례한다 (실측 100만자 TextEdit 3.5~5.3ms vs 창 읽기는
-/// 크기 무관 ~0.2ms — `20260802_dispatch-read-on-posting-queue.md` ③).
+/// 크기 무관 ~0.2ms — `20260802_ax-reads-off-main-50ms-timeout.md`).
 nonisolated struct FocusedText: Equatable, Sendable {
     /// `AXSelectedTextRange`. 길이 0이면 캐럿, 아니면 선택 범위다.
     var selection: NSRange
@@ -58,7 +58,7 @@ nonisolated struct FocusedTextReader: Sendable {
     /// `attrUnsupported`(비텍스트 요소)든 `noValue`(Slack·VS Code처럼 포커스 요소 미노출)든
     /// `cannotComplete`(타임아웃)든 소비자가 할 일은 하나뿐이기 때문이다: 정확화를 포기하고
     /// 현행 무상태 시퀀스로 실행한다. 스킵도, `reportExecutionFailure` 대상도 아니다 —
-    /// 읽기는 정확화의 입력이지 실행이 아니다 (`20260802_dispatch-read-on-posting-queue.md` ④).
+    /// 읽기는 정확화의 입력이지 실행이 아니다.
     @Sendable
     static func readViaAccessibility(processID: pid_t) -> FocusedText? {
         guard let element = AXRead.focusedElement(ofProcess: processID) else { return nil }

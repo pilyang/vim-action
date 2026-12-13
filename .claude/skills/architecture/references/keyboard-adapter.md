@@ -15,7 +15,7 @@ paths:
 
 ### 요소 계열(element family)과 걸러내기
 
-`ElementFamily`는 `.textArea` / `.textField` / `.nonText` / `.unresolved` 넷이며 리졸버가 보고한다([focus-and-dispatch-reads.md](focus-and-dispatch-reads.md)). `.unresolved`는 앱 전환 직후 첫 읽기가 아직 착지하지 않은 상태로, 폴백(`.textArea`)과 구분되는 별개 값이다. **계열은 시퀀스를 다변화하지 않는다 — 걸러낼지만 정한다.** `.textField`는 편집·Visual·붙여넣기·undo에서 `.textArea`와 같은 시퀀스를 쓴다 — 단일행 필드에서 자연 수렴하고, 전용 분기는 role 오보고 시 실패 방향이 비대칭으로 나쁘다 ([20260801_textfield-edit-sequences-scrapped.md](../../decisions/references/20260801_textfield-edit-sequences-scrapped.md)).
+`ElementFamily`는 `.textArea` / `.textField` / `.nonText` / `.unresolved` 넷이며 리졸버가 보고한다([focus-and-dispatch-reads.md](focus-and-dispatch-reads.md)). `.unresolved`는 앱 전환 직후 첫 읽기가 아직 착지하지 않은 상태로, 폴백(`.textArea`)과 구분되는 별개 값이다. **계열은 시퀀스를 다변화하지 않는다 — 걸러낼지만 정한다.** `.textField`는 편집·Visual·붙여넣기·undo에서 `.textArea`와 같은 시퀀스를 쓴다 — 단일행 필드에서 자연 수렴하고, 전용 분기는 role 오보고 시 실패 방향이 비대칭으로 나쁘다.
 
 두 계열:
 
@@ -32,7 +32,7 @@ paths:
 | `.edit` · Visual 4종 · `.paste` · `.undo` · `.redo` | 게시 | 게시 | `nil` 스킵 | `nil` 스킵 |
 | `.openLine` (`o`/`O`) | 게시 | **`nil` 스킵** | `nil` 스킵 | `nil` 스킵 |
 
-`.nonText`에서 모션·스크롤이 살아남는 것은 위험 축이 "비텍스트인가"가 아니라 **"앱이 이미 아는 명령인가"** 이기 때문이다(Finder에서 `p`는 파일 붙여넣기, 화살표는 무해·유용). 엔진이 이미 키를 삼킨 뒤라 스킵은 완전 무동작이다 ([20260801_non-text-filter-keeps-motion-and-scroll.md](../../decisions/references/20260801_non-text-filter-keeps-motion-and-scroll.md)). `.unresolved`가 `.nonText`와 같은 열인 것은 **모르는 동안은 위험 어휘를 보류한다**는 규칙이고, 모션·스크롤까지 막지 않는 것은 이 창이 앱을 옮길 때마다 열리기 때문이다 ([20260801_unresolved-window-after-app-switch.md](../../decisions/references/20260801_unresolved-window-after-app-switch.md)).
+`.nonText`에서 모션·스크롤이 살아남는 것은 위험 축이 "비텍스트인가"가 아니라 **"앱이 이미 아는 명령인가"** 이기 때문이다(Finder에서 `p`는 파일 붙여넣기, 화살표는 무해·유용). 엔진이 이미 키를 삼킨 뒤라 스킵은 완전 무동작이다. `.unresolved`가 `.nonText`와 같은 열인 것은 **모르는 동안은 위험 어휘를 보류한다**는 규칙이고, 모션·스크롤까지 막지 않는 것은 이 창이 앱을 옮길 때마다 열리기 때문이다 ([20260801_element-family-resolution.md](../../decisions/references/20260801_element-family-resolution.md)).
 
 ### 게이트 위치와 비-QWERTY 축
 
@@ -46,7 +46,7 @@ paths:
 
 어댑터의 스킵은 **네 종류로 갈린다**: 매퍼 `nil` = 미지원 / `skipped` = 지원하지만 이번 입력에는 게시할 것 없음(사유를 아는 자리에서 자체 로그) / `layoutBlocked` = 비-QWERTY 보류(별도 요약) / `disabledByProfile` = 프로파일 disable(별도 요약). 섞이면 심사자가 구현된 어휘를 미구현으로, 사용자 설정을 버그로 읽는다.
 
-**편집과 Visual은 분류 프로브가 셋**이다 — 매퍼가 읽기를 받으면서 `nil`이 "미지원"과 "정확화가 증명한 무게시" 두 뜻을 갖기 때문이다. 전용 함수 `classifyEdit`/`classifyVisual`이 ① 정확화 입력을 넘긴 호출 → ② 정확화 프로브(입력 없이 재조회, 값이 나오면 `.skipped`) → ③ builtIn 프로브(`profile: .empty`, 정확화 입력 비수신) 순서로 묻고, 그 순서를 **구조가 강제한다**(정확화 입력을 받는 자리를 각 함수 안 한 곳으로 닫음 — 어긋나면 정확화 결과가 `.unsupported`로 오집계. 매퍼 쪽도 같다 — `VisualKeyMapper.keyStrokes(...anchor:)`의 `anchor`에 기본값이 없어 호출부가 상태를 조용히 빠뜨리면 컴파일이 실패한다). 모션·명령 매퍼는 프로브 둘이다 ([20260803_edit-keystrokes-takes-focused-text.md](../../decisions/references/20260803_edit-keystrokes-takes-focused-text.md)).
+**편집과 Visual은 분류 프로브가 셋**이다 — 매퍼가 읽기를 받으면서 `nil`이 "미지원"과 "정확화가 증명한 무게시" 두 뜻을 갖기 때문이다. 전용 함수 `classifyEdit`/`classifyVisual`이 ① 정확화 입력을 넘긴 호출 → ② 정확화 프로브(입력 없이 재조회, 값이 나오면 `.skipped`) → ③ builtIn 프로브(`profile: .empty`, 정확화 입력 비수신) 순서로 묻고, 그 순서를 **구조가 강제한다**(정확화 입력을 받는 자리를 각 함수 안 한 곳으로 닫음 — 어긋나면 정확화 결과가 `.unsupported`로 오집계. 매퍼 쪽도 같다 — `VisualKeyMapper.keyStrokes(...anchor:)`의 `anchor`에 기본값이 없어 호출부가 상태를 조용히 빠뜨리면 컴파일이 실패한다). 모션·명령 매퍼는 프로브 둘이다.
 
 ### 편집 매퍼 — `EditKeyMapper`
 
@@ -78,9 +78,11 @@ paths:
 
 무효는 매퍼 `nil` → 어댑터 `.skipped`이며 선택 스트로크도 나가지 않는다. 판정은 시퀀스와 **같은 `cw` 리타깃 함수**를 거치고 그 함수가 리타깃 여부까지 돌려준다 — 진짜 `ce`·`de`는 `cw` 행에 들어오지 않는다. 기본값은 "증명 못 함 = 현행 시퀀스"라 조용한 억제·조용한 재조립이 생기지 않는다.
 
-**줄 끝에서만 Vim의 블록 커서 모델을 따른다** — 적용 범위는 `charRight`(엣지 1)와 단어 어휘 `iw`·`cw` 셋. 단어 어휘는 "커서가 놓인 대상"을 고르는 어휘라 모델 선택이 액션 안에서 닫힌다. 모션 쪽은 계속 캐럿 모델이다. `iw`의 줄 끝만 `keyword` 한정인 것은 `Opt-←`가 구두점을 건너뛰기 때문이다 ([20260803_line-end-cursor-model-for-word-objects.md](../../decisions/references/20260803_line-end-cursor-model-for-word-objects.md), [20260803_line-end-charwise-vim-cursor-model.md](../../decisions/references/20260803_line-end-charwise-vim-cursor-model.md)).
+**줄 끝에서만 Vim의 블록 커서 모델을 따른다** — 적용 범위는 `charRight`(엣지 1)와 단어 어휘 `iw`·`cw` 셋. 단어 어휘는 "커서가 놓인 대상"을 고르는 어휘라 모델 선택이 액션 안에서 닫힌다. 모션 쪽은 계속 캐럿 모델이다. `iw`의 줄 끝만 `keyword` 한정인 것은 `Opt-←`가 구두점을 건너뛰기 때문이다 ([20260803_keyboard-refinement-stale-read-direction.md](../../decisions/references/20260803_keyboard-refinement-stale-read-direction.md)).
 
-설계 축은 **읽기를 분기의 근거로만 쓰는 것**이다: 오프셋 비례 스트로크는 채택하지 않으므로 재조립 결과는 위치 상대적이거나, 현행의 부분집합이거나, 상수 1타다 — `execute` 사이의 낡은 읽기에서도 최악이 현행 동작을 넘지 않는다. 유일한 예외가 엣지 1의 방향 반전(왼쪽 1글자, 명시 수용)이고, 부수 효과로 원자 그룹·청크 규칙에 새로 걸리는 것이 없다(재조립이 현행보다 길어지지 않는다). 남는 한계는 소프트 랩 미탐지(증명이 서지 않아 현행 동작 — 놓치는 방향) ([20260803_refinement-branches-not-stroke-counts.md](../../decisions/references/20260803_refinement-branches-not-stroke-counts.md), [20260803_boundary-saturation-refinement-table.md](../../decisions/references/20260803_boundary-saturation-refinement-table.md), [20260803_constant-stroke-word-refinement.md](../../decisions/references/20260803_constant-stroke-word-refinement.md), [20260802_empty-selection-edit-suppression.md](../../decisions/references/20260802_empty-selection-edit-suppression.md)).
+> **why:** 모션까지 넓히지 않는 것은 모든 모션의 줄 끝 의미가 한 칸씩 밀려 캐럿 모델 위의 실행 계층을 다시 써야 하기 때문이다. 문서 끝도 줄 끝이라 `x`·`cw` 는 문서 끝에서도 동작한다(마지막 줄만 다른 규칙 금지) — 무효는 빈 줄·빈 문서뿐이다. 줄 끝 `iw` 를 `.invalid` 로 막는 안은 기각했다: `.invalid` 는 "Vim 에서 무효"만 뜻하는데 줄 끝 `diw` 는 Vim 에서 직전 단어를 지우는 유효한 명령이다.
+
+설계 축은 **읽기를 분기의 근거로만 쓰는 것**이다: 오프셋 비례 스트로크는 채택하지 않으므로 재조립 결과는 위치 상대적이거나, 현행의 부분집합이거나, 상수 1타다 — `execute` 사이의 낡은 읽기에서도 최악이 현행 동작을 넘지 않는다. 유일한 예외가 엣지 1의 방향 반전(왼쪽 1글자, 명시 수용)이고, 부수 효과로 원자 그룹·청크 규칙에 새로 걸리는 것이 없다(재조립이 현행보다 길어지지 않는다). 남는 한계는 소프트 랩 미탐지(증명이 서지 않아 현행 동작 — 놓치는 방향) ([20260803_keyboard-refinement-stale-read-direction.md](../../decisions/references/20260803_keyboard-refinement-stale-read-direction.md)).
 
 ### Visual 매퍼 — `VisualKeyMapper`
 
@@ -107,7 +109,7 @@ paths:
 
 시퀀스: `o`=`Cmd-→, Return`, `O`=`Cmd-←, Return, ↑`, `u`=`Cmd-Z`, `Ctrl-r`=`Shift-Cmd-Z` ([20260730_openline-return-sequence.md](../../decisions/references/20260730_openline-return-sequence.md), [20260730_cmd-z-ansi-layout-escalation.md](../../decisions/references/20260730_cmd-z-ansi-layout-escalation.md)).
 
-**스크롤**은 위임할 네이티브 명령이 없어 이 매퍼에서 유일하게 명령 키를 쓰지 않는다 — `↓`/`↑` 반복이다(macOS에 캐럿을 뷰포트만큼 옮기는 프리미티브가 없고 `PageUp`류는 다음 모션에 원위치 — [20260730_scroll-arrow-repetition.md](../../decisions/references/20260730_scroll-arrow-repetition.md)). **반복 줄 수의 출처는 사다리다: 프로파일 명시값 > AX 뷰포트 정확값 > 코드 상수 15/30** (extent별 독립 — [20260806_scroll-line-count-priority-ladder.md](../../decisions/references/20260806_scroll-line-count-priority-ladder.md)). 뷰포트는 별개 프리미티브 `ViewportReader`가 읽는다 — `AXVisibleCharacterRange` 양 끝의 `AXLineForIndex` **표시 줄** 번호 차 + 1(화살표가 걷는 시각 줄과 단위 일치). **문서 전체 가시는 오보로 기각한다**(`provenViewport`: `visible.length >= characterCount` → `nil`) ([20260806_viewport-lines-via-line-for-index.md](../../decisions/references/20260806_viewport-lines-via-line-for-index.md)). 산식은 Vim 그대로 half = 뷰포트/2·full = 뷰포트 − 2, AX 유래 값은 `min(max(1, n), 200)` 클램프, 그룹은 무페이싱(드롭의 실패 방향이 "덜 스크롤"이라 무해 — [20260806_scroll-viewport-clamp-no-pacing.md](../../decisions/references/20260806_scroll-viewport-clamp-no-pacing.md)). 읽기 술어는 `scrollConsultsViewport(extent:profile:)` — 명시값이 있으면 묻지 않는다(번들 Notion 프로파일 12/24 유지가 오보 앱의 이중 방어선). `ViewportSnapshot`은 lazy·실패도 memo이되 수명이 **execute당 1회**다 — 뷰포트 높이는 버스트 불변이라 `FocusedTextSnapshot`의 액션별 계약에서 의도적으로 이탈했다 ([20260806_viewport-snapshot-per-execute.md](../../decisions/references/20260806_viewport-snapshot-per-execute.md)). 읽기 실패·미노출(Slack·VS Code)·pid 없음은 현행 사다리(프로파일 → 상수)와 바이트 동일 폴백이고, 정확화가 `nil`을 새로 만들지 않아 프로브는 둘 그대로다.
+**스크롤**은 위임할 네이티브 명령이 없어 이 매퍼에서 유일하게 명령 키를 쓰지 않는다 — `↓`/`↑` 반복이다(macOS에 캐럿을 뷰포트만큼 옮기는 프리미티브가 없고 `PageUp`류는 다음 모션에 원위치 — [20260730_scroll-arrow-repetition.md](../../decisions/references/20260730_scroll-arrow-repetition.md)). **반복 줄 수의 출처는 사다리다: 프로파일 명시값 > AX 뷰포트 정확값 > 코드 상수 15/30** (extent별 독립 — [20260806_scroll-line-count-priority-ladder.md](../../decisions/references/20260806_scroll-line-count-priority-ladder.md)). 뷰포트는 별개 프리미티브 `ViewportReader`가 읽는다 — `AXVisibleCharacterRange` 양 끝의 `AXLineForIndex` **표시 줄** 번호 차 + 1(화살표가 걷는 시각 줄과 단위 일치). **문서 전체 가시는 오보로 기각한다**(`provenViewport`: `visible.length >= characterCount` → `nil`). 산식은 Vim 그대로 half = 뷰포트/2·full = 뷰포트 − 2, AX 유래 값은 `min(max(1, n), 200)` 클램프, 그룹은 무페이싱(드롭의 실패 방향이 "덜 스크롤"이라 무해 — [20260806_scroll-viewport-clamp-no-pacing.md](../../decisions/references/20260806_scroll-viewport-clamp-no-pacing.md)). 읽기 술어는 `scrollConsultsViewport(extent:profile:)` — 명시값이 있으면 묻지 않는다(번들 Notion 프로파일 12/24 유지가 오보 앱의 이중 방어선). `ViewportSnapshot`은 lazy·실패도 memo이되 수명이 **execute당 1회**다 — 뷰포트 높이는 버스트 불변이라 `FocusedTextSnapshot`의 액션별 계약에서 의도적으로 이탈했다. 읽기 실패·미노출(Slack·VS Code)·pid 없음은 현행 사다리(프로파일 → 상수)와 바이트 동일 폴백이고, 정확화가 `nil`을 새로 만들지 않아 프로브는 둘 그대로다.
 
 **붙여넣기**는 위치 접두 1회 + `Cmd-V`×count다(charwise `p`=`→`·`P`=접두 없음, linewise `p`=`Cmd-→, →, Cmd-←`·`P`=`Cmd-←`; linewise `p`의 꼬리 `Cmd-←`는 멱등 보정자). charwise `p`의 `→`는 **읽기가 캐럿의 줄 끝을 증명하면 생략**된다(줄 끝 커서 모델 — `→`가 다음 줄로 포화해 `xp`가 글자를 넘긴다). 술어는 `pasteConsultsFocusedText`(charwise `p`만 참), 증명 실패는 현행 접두 폴백 ([20260806_charwise-paste-line-end-no-prefix.md](../../decisions/references/20260806_charwise-paste-line-end-no-prefix.md)). **`.paste` 그룹은 페이싱 대상**이다(접두 다타 그룹의 버스트 드롭 — [20260806_paste-groups-stroke-pacing.md](../../decisions/references/20260806_paste-groups-stroke-pacing.md)).
 
@@ -121,7 +123,7 @@ paths:
 
 ## 불변식·계약
 
-- **읽기는 분기의 근거이지 스트로크 수의 근거가 아니다** — keyboard 경로 전용 불변식. 절대 오프셋 비례 스트로크 금지, 재조립은 위치 상대·부분집합·상수 1타. 예외는 엣지 1 하나(명시 수용) ([20260803_refinement-branches-not-stroke-counts.md](../../decisions/references/20260803_refinement-branches-not-stroke-counts.md)).
+- **읽기는 분기의 근거이지 스트로크 수의 근거가 아니다** — keyboard 경로 전용 불변식. 절대 오프셋 비례 스트로크 금지, 재조립은 위치 상대·부분집합·상수 1타. 예외는 엣지 1 하나(명시 수용) ([20260803_keyboard-refinement-stale-read-direction.md](../../decisions/references/20260803_keyboard-refinement-stale-read-direction.md)).
 - 매퍼는 순수하고 설정 어휘(`VimActionConfig`)를 모른다. ANSI 상수는 논리 키코드다.
 - "지원 ⟹ 빈 시퀀스 아님" — 무게시는 `nil`(정직한 스킵)로만 표현한다.
 - `force-text` 치환은 keyboard 실행 쪽에만 닿는다 — AX 경로의 계열 판정은 항상 원본 family다.

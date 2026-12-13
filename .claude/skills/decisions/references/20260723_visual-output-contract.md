@@ -10,7 +10,7 @@
 - 이탈은 `clearSelection`, 선택 동작은 `.edit(op, .selection)` 이다
 - charwise/linewise 는 세션 속성이다. 진입·전환 신호만 나르고 개별 확장 액션에는 없다. 앵커와 실제 범위는 어댑터 상태다
 - `y` 만 `[.edit(.yank, .selection), .clearSelection]` 으로 낸다. `d`/`x`/`c` 는 동반하지 않는다. collapse 목적지는 어댑터가 정한다
-- 탈출 modifier 콤보는 passthrough 이고 `clearSelection` 을 동반하지 않는다. 남는 화면 선택과 어댑터 세션은 수용한다
+- 탈출 modifier 콤보는 passthrough 이고 `clearSelection` 을 동반하지 않는다. 남는 화면 선택과 어댑터 세션은 수용한다. 탈출 콤보 규칙 자체는 [20260813_normal-cancel-escape-modifier-policy.md](20260813_normal-cancel-escape-modifier-policy.md)
 
 ## 근거
 

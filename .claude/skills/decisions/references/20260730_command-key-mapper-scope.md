@@ -32,4 +32,4 @@
 - 신규: `VimAction/CommandKeyMapper.swift`, `VimAction/Clipboard.swift`, `VimActionTests/CommandKeyMapperTests.swift`
 - `KeyboardAdapter`: `readPasteWise` 주입 추가, `keyStrokes(for:)` → `mapping(for:)` 인스턴스 메서드(주입 사용), `Mapping` 3케이스
 - `Clipboard`는 `nonisolated`여야 한다 — 프로젝트 기본 격리가 `MainActor`라 그냥 두면 기본 인수 식(nonisolated 컨텍스트에서 평가)에 놓을 수 없다
-- 관련: [편집 매핑 계약](20260727_edit-keystroke-mapping-contract.md), [모션 매핑 계약](20260726_motion-keystroke-mapping-contract.md), [미지원 액션은 실패 아님](20260726_unsupported-action-not-failure.md), [릴리스 게이트 M3 이동](20260726_release-block-gate-moves-to-m3.md)
+- 관련: [편집 매핑 계약](20260727_edit-keystroke-mapping-contract.md), [모션 매핑 계약](20260726_motion-keystroke-mapping-contract.md), [미지원 액션은 실패 아님](../../architecture/references/reentrancy-and-safety.md), [릴리스 게이트 M3 이동](20260726_release-block-gate-moves-to-m3.md)

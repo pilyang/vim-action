@@ -8,7 +8,7 @@
 
 실행 계층(어댑터)의 구축 순서를 **Keyboard 전략(key-mapping) 먼저**로 확정한다. MVP 1단계는 Keyboard 어댑터만으로 완성하고, Accessibility 어댑터 + `auto` 전략은 MVP 이후 1차 확장으로 미룬다. 그동안(MVP 구간) 번들 기본 전략은 `keyboard` 고정이다.
 
-**전략 디스패치의 최종 구조는 불변**이다 — 이중 전략, `auto` 프로브 → keyboard 폴백, force-text 명시 선택 전용은 [20260712 결정](20260712_ax-keyboard-strategy-dispatch.md) 그대로이며, 이 결정은 빌드 순서와 과도기 기본값만 정한다 (supersede 아님).
+**전략 디스패치의 최종 구조는 불변**이다 — 이중 전략, `auto` 프로브 → keyboard 폴백, force-text 명시 선택 전용은 [strategy-dispatch.md](../../architecture/references/strategy-dispatch.md) 그대로이며, 이 결정은 빌드 순서와 과도기 기본값만 정한다 (supersede 아님).
 
 ## 배경·근거 (왜)
 

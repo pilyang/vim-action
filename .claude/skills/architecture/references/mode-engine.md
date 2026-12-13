@@ -38,25 +38,25 @@ flowchart LR
 
 - 어떤 키가 어떤 액션을 내는지의 전수는 `VimEngineTests` 의 픽스처와 `docs/KEYBINDINGS.md` 가 SSOT 다
 
-> **why:** pending 을 커맨드별 케이스가 아니라 문법 슬롯으로 두어야 오퍼레이터·카운트·오브젝트가 조합 폭발 없이 늘어난다. 관련 결정: [20260714_multikey-command-grammar-builder.md](../../decisions/references/20260714_multikey-command-grammar-builder.md)
+> **why:** pending 을 커맨드별 케이스가 아니라 문법 슬롯으로 두어야 오퍼레이터·카운트·오브젝트가 조합 폭발 없이 늘어난다. 키 시퀀스 트라이·제네릭 키맵은 기각했다 — 카운트가 무한이라 트리에 못 담고, "오퍼레이터가 모션·오브젝트를 인자로 받는다"는 문법을 잃어 `d`×`w`·`d`×`iw` 조합을 일일이 등록해야 한다. 사용자 매핑 기능이 생겨도 키맵은 이 빌더 앞단의 별도 층이다.
 
 ## Normal 처리 순서
 
-1. **정규화** — `Ctrl-[` 정확 매치를 `.escape` 로 바꾼다. 모드 분기 앞이라 세 모드 공통이다 ([20260724_ctrl-bracket-escape-normalization.md](../../decisions/references/20260724_ctrl-bracket-escape-normalization.md))
-2. **취소 판정** — `step` 보다 먼저 본다 ([20260717_cancellation-first-ordering-premise.md](../../decisions/references/20260717_cancellation-first-ordering-premise.md))
-3. **`step`** — pending 을 이번 키로 한 스텝 진행한다. 결과는 extend(슬롯을 채우고 유지) / complete(액션 출력) / invalid(pending 과 키를 함께 버리는 no-op) 셋이다 ([20260712_pending-invalid-sequence-noop.md](../../decisions/references/20260712_pending-invalid-sequence-noop.md))
+1. **정규화** — `Ctrl-[` 정확 매치를 `.escape` 로 바꾼다. 모드 분기 앞이라 세 모드 공통이다 (엔진에서 하는 이유는 `normalized(_:)` 주석)
+2. **취소 판정** — `step` 보다 먼저 본다. 이 순서와 아래 취소 판정 표의 정책 근거: [20260813_normal-cancel-escape-modifier-policy.md](../../decisions/references/20260813_normal-cancel-escape-modifier-policy.md)
+3. **`step`** — pending 을 이번 키로 한 스텝 진행한다. 결과는 extend(슬롯을 채우고 유지) / complete(액션 출력) / invalid(pending 과 키를 함께 버리는 no-op) 셋이다
 
 취소 판정:
 
 | 입력 | pending 있음 | pending 없음 |
 |---|---|---|
-| Esc 정확 매치 | 폐기 + swallow | passthrough ([20260801_normal-esc-passthrough-when-empty.md](../../decisions/references/20260801_normal-esc-passthrough-when-empty.md)) |
+| Esc 정확 매치 | 폐기 + swallow | passthrough (Vim 과 다르다) |
 | 탈출 modifier 콤보 | 폐기 + passthrough + Insert 전이 | passthrough + Insert 전이 |
 | 매핑된 Ctrl 콤보 (`mappedComboKeys`) | 탈출이 아니다. `step` 으로 간다 | 같음 |
 
 - 수식자가 붙은 Esc(`Cmd-Esc`)는 Esc 가 아니라 콤보 판정을 탄다
-- 탈출 대상 modifier 는 `Configuration.normalModeEscapeModifiers` 로 주입한다. 기본은 `Cmd`·`Opt` 이고 `Ctrl` 은 없다 ([20260714_normal-mode-escape-modifiers.md](../../decisions/references/20260714_normal-mode-escape-modifiers.md))
-- `mappedComboKeys` 는 `normalCtrlCombos` 의 키에서 파생한다. 새 modifier 매핑은 그 테이블에 넣으면 예외도 함께 맞춰진다 ([20260724_ctrl-combo-mapped-exception-cancellation.md](../../decisions/references/20260724_ctrl-combo-mapped-exception-cancellation.md))
+- 탈출 대상 modifier 는 `Configuration.normalModeEscapeModifiers` 로 주입한다. 기본은 `Cmd`·`Opt` 이고 `Ctrl` 은 없다
+- `mappedComboKeys` 는 `normalCtrlCombos` 의 키에서 파생한다. 새 modifier 매핑은 그 테이블에 넣으면 예외도 함께 맞춰진다
 
 `step` 안의 우선순위:
 
@@ -65,7 +65,7 @@ flowchart LR
 3. 오퍼레이터 대기 — 스코프 `i`/`a` → `opCount` digit → 자기 키 반복(`dd`) → `opMotions` 테이블
 4. 최상위 — 오퍼레이터 키 → 줄 끝 축약(`lineEndShorthands`) → 모드 전환 → 단일 편집·열기·붙여넣기·undo → `normalCtrlCombos` → count digit → 단일 모션 → 미매핑
 
-- 미매핑 키는 swallow, 미매핑 modifier 콤보는 passthrough 다 ([20260712_unmapped-modifier-passthrough.md](../../decisions/references/20260712_unmapped-modifier-passthrough.md))
+- 미매핑 키는 swallow, 미매핑 modifier 콤보는 passthrough 다 ([20260813_normal-cancel-escape-modifier-policy.md](../../decisions/references/20260813_normal-cancel-escape-modifier-policy.md))
 - 오퍼레이터 대기 중에는 `opMotions` 밖의 키가 전부 invalid 다. `do`·`dp`·`du`·`ds`·`dD`·`d Ctrl-d`·`dv` 가 특례 없이 여기서 걸린다
 
 > **why:** `dv` 는 Vim 에서 charwise 강제라는 뜻이 있지만 v1 어휘 밖이다. Visual 진입으로 해석하지 않고 no-op 으로 둔다 — 나중에 진짜 의미를 넣을 때 기존 동작을 깨지 않는 순수 확장이 된다.
@@ -120,8 +120,11 @@ flowchart LR
 - 엔진 타깃은 macOS 프레임워크를 import 하지 않는다 (Foundation 까지만). `EngineInvariantTests` 가 소스를 검사한다
 - 엔진은 AX 호출, 키 이벤트 합성, 최전면 앱 인식을 하지 않는다. 그런 로직은 리졸버나 디스패처로 간다
 - 소비자는 `VimAction` 에 exhaustive switch 를 걸지 않는다. 케이스 추가에 견디도록 `default:` 로 흡수한다
-- Shift 는 `Key.modifiers` 에 없다. 문자에 이미 반영된 Shift(`$`, `G`, `^`)는 그 `Character` 로 들어오고, modifiers 는 Ctrl/Option/Command 만 나른다. 이것이 탭 계층과 엔진 사이의 계약이다 ([20260712_key-representation-and-fixture-format.md](../../decisions/references/20260712_key-representation-and-fixture-format.md))
+- Shift 는 `Key.modifiers` 에 없다. 문자에 이미 반영된 Shift(`$`, `G`, `^`)는 그 `Character` 로 들어오고, modifiers 는 Ctrl/Option/Command 만 나른다. 이것이 탭 계층과 엔진 사이의 계약이다
+- pending 은 다음 키로만 해소되고 타임아웃이 없다. 같은 키 시퀀스는 항상 같은 출력을 낸다
 
-> **why:** macOS 의존이 없어야 엔진이 결정론적이고 실제 앱 없이 전부 테스트된다. 엔진이 실행 방법을 모르기 때문에 두 어댑터가 교체 가능한 소비자가 된다. 관련 결정: [20260712_pure-swift-mode-engine.md](../../decisions/references/20260712_pure-swift-mode-engine.md)
+> **why:** 무효 연속에서 pending 과 키를 함께 버리는 것은 Vim 과 같다. 둘째 키를 새 입력으로 재처리하면 오타 때 이동은 살지만 키 하나가 두 번 해석되는 경로가 생긴다. 타임아웃은 결정론을 깨므로 두지 않는다.
+
+> **why:** macOS 의존이 없어야 엔진이 결정론적이고 실제 앱 없이 전부 테스트된다. 엔진이 실행 방법을 모르기 때문에 두 어댑터가 교체 가능한 소비자가 된다.
 
 > **why:** 엔진 테스트는 Swift Testing 이다. 픽스처 테이블을 `@Test(arguments:)` 에 물리면 픽스처마다 독립 케이스로 리포트되고, XCTest 는 수동 루프라 실패 단위가 뭉개진다. UI 테스트 타깃만 XCTest 로 둔다.

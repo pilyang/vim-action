@@ -33,5 +33,5 @@
 
 - 갱신한 architecture reference: [strategy-dispatch.md](../../architecture/references/strategy-dispatch.md)
 - `VimAction/KeyboardAdapter.swift` Visual 분기 — 구현은 후속 세션
-- 검증 실패는 실패 보고(`reportExecutionFailure`) 대상이 아니다 — "실행을 시도했는데 깨졌다"가 아니라 정확화 포기다 ([미지원≠실패](20260726_unsupported-action-not-failure.md)와 같은 축)
+- 검증 실패는 실패 보고(`reportExecutionFailure`) 대상이 아니다 — "실행을 시도했는데 깨졌다"가 아니라 정확화 포기다 ([미지원≠실패](../../architecture/references/reentrancy-and-safety.md)와 같은 축)
 - 관련: [앵커 상태 협력자](20260804_visual-anchor-state-collaborator.md), [재앵커](20260804_visual-backward-keyboard-reanchor.md)

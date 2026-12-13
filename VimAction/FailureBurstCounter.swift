@@ -15,6 +15,11 @@ import Foundation
 struct FailureBurstCounter {
     /// 창 길이(초)와 임계 횟수 — "1초 안에 5회"가 기본값이다. 실사용 데이터에 따라
     /// 조정할 여지를 남겨 상수로 둔다.
+    ///
+    /// 임계의 단위는 원인 키 입력 1건이다 (보고를 접는 쪽은 `AXWriteEffects`). 미검증으로 남은
+    /// 것이 둘 있다: 자동반복 keyDown을 거르지 않아 키를 누르고 있으면(기본 반복 설정) 1초 5건에
+    /// 닿는다. 자동 트립도 소프트 off라 재시작 뒤에도 off로 영속된다. 실제 실패 데이터가 쌓이면
+    /// 둘 다 재평가한다.
     static let defaultWindow: TimeInterval = 1
     static let defaultThreshold = 5
 

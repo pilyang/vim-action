@@ -17,7 +17,7 @@ nonisolated struct DispatchContext: Equatable, Sendable {
     var family: ElementFamily = .textArea
     /// 디스패치 경로 AX 읽기의 대상 앱. **pid만 싣는 것이 규칙이다** — 게시 큐가 이 값으로
     /// `AXUIElement`를 큐 위에서 만들므로 비-`Sendable` 값이 격리를 건너지 않는다
-    /// (`20260802_dispatch-read-on-posting-queue.md` ②).
+    /// (`20260802_ax-reads-off-main-50ms-timeout.md`).
     ///
     /// 출처가 `FocusedElementResolver`인 것도 계약이다: 리더가 겨냥하는 대상(포커스 요소)의
     /// 소유자와 같아야 `family`와 pid가 서로 다른 앱을 가리키는 일이 없다.

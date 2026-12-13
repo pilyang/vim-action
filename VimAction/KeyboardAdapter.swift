@@ -19,8 +19,9 @@ import VimEngine
 ///
 /// 실행 범위는 v1 어휘 전체다 — 이동(`.move`), 편집(`.edit`), Visual 선택 세션, 그리고
 /// 네이티브 명령 위임(`.openLine`·`.paste`·`.undo`·`.redo`·`.scroll`). 아직 구현하지 않은
-/// 액션은 **실패가 아니다** — 조용히 스킵하고 DEBUG 로그만 남긴다
-/// (`20260726_unsupported-action-not-failure.md`).
+/// 액션은 **실패가 아니다** — 조용히 스킵하고 DEBUG 로그만 남긴다. 미지원을 실패로 세면
+/// 정상 연타(매퍼가 `nil`을 내는 `daw` 등)가 1초 5회 폭주 카운터를 트립해 가로채기 전체가
+/// 꺼진다. 카운터가 재는 것은 "실행 코드 오동작"이지 "기능 부재"가 아니다.
 nonisolated struct KeyboardAdapter: Sendable {
     private let executor: ActionExecutor
 
@@ -557,6 +558,11 @@ nonisolated struct KeyboardAdapter: Sendable {
     ///
     /// 이 값과 `chunkInterval`은 **도그푸딩 조절값**이다 — 작을수록 중단이 빠르고, 클수록
     /// 버스트 총 소요가 짧다.
+    ///
+    /// 청크 분할은 `ActionExecutor.post`가 아니라 어댑터 몫이다 — 원자 그룹·액션 경계는
+    /// 어댑터만 알고, 게시 프리미티브를 그대로 두어야 마커 감사 지점이 좁게 남는다.
+    /// `.paste`에만 낮은 카운트 상한을 두는 안은 기각했다 — 붙여넣기 횟수가 조용히 줄어
+    /// 문서 내용이 달라지는 "틀린 결과"가 청크·중단 래치로 다루는 "느린 결과"보다 나쁘다.
     private static let chunkStrokes = 8
 
     /// 두 번째 청크부터 청크 앞에 두는 간격.
@@ -900,8 +906,7 @@ nonisolated struct KeyboardAdapter: Sendable {
         let effectiveFamily =
             profile.keyboardFamily == .forceText ? ElementFamily.textArea : family
         // 비텍스트 걸러내기는 **여기 한 곳**이다 — 매퍼가 아니라 어댑터인 이유가 셋 있고,
-        // 셋 다 "게이트가 부수효과보다 앞이어야 한다"로 모인다
-        // (`20260801_non-text-filter-keeps-motion-and-scroll.md`):
+        // 셋 다 "게이트가 부수효과보다 앞이어야 한다"로 모인다:
         //   ① `.move`에는 family가 없다 (모션은 계열 무관이 계약).
         //   ② 아래 `.edit`은 게시 확정 시 `recordEdit`으로 wise를 기억한다 — 게시하지도
         //      않을 편집을 기억하면 뒤따르는 `p`의 wise가 오염된다.
@@ -1613,7 +1618,7 @@ nonisolated struct KeyboardAdapter: Sendable {
     /// 착지하기 전(콜드 ~20ms)에는 요소를 **모르는** 상태이고, 그때 폴백으로 판정하면 실측된
     /// 방향으로 틀린다 — TextEdit→Finder 전환 직후의 `u`가 그 창을 타고 `Cmd-Z`로 Finder에
     /// 도달했다. 모르는 동안은 위험 어휘를 보류하고, 모션·스크롤만 흘려보낸다
-    /// (`20260801_unresolved-window-after-app-switch.md`).
+    /// (`20260801_element-family-resolution.md`).
     ///
     /// `ElementFamily`에는 exhaustive switch를 건다 — 계열이 늘면 "어느 편인가"를 반드시
     /// 결정해야 하고, 조용한 기본값은 곧 무언의 통과다.

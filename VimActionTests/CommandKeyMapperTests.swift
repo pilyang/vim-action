@@ -226,8 +226,7 @@ struct CommandKeyMapperTests {
     }
 
     /// **계열이 실제로 시퀀스를 가르는 유일한 자리**가 `o`/`O`라는 계약. 단일행 필드에서
-    /// `Return`은 줄을 만드는 대신 대개 submit이라 되돌릴 수 없다
-    /// (`20260801_textfield-edit-sequences-scrapped.md`).
+    /// `Return`은 줄을 만드는 대신 대개 submit이라 되돌릴 수 없다.
     @Test("TextField에서는 o·O만 미지원이고 나머지는 그대로다", arguments: commandMappingFixtures)
     func textFieldFiltersOnlyOpenLine(_ fixture: CommandMappingFixture) {
         let asField = fixture.actual(family: .textField)

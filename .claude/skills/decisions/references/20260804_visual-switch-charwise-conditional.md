@@ -8,7 +8,7 @@
 
 `V`→`v` 전환(`switchSelectionWise(linewise: false)`)은 **조건부 지원**한다: 상태가 원래 캐럿 P([협력자](20260804_visual-anchor-state-collaborator.md)가 `V` 진입 게시 직전에 읽어 보관)와 포커스 줄 거리 d(정확 linewise 모션 `j`/`k`로만 추적)를 **둘 다 알 때만** 재선택 시퀀스를 게시하고, 하나라도 모르면(`gg`/`G` 경유, 검증 실패, 읽기 실패) **현행 `nil`(정직한 스킵)을 유지**한다.
 
-재선택 스트로크는 열 거리·줄 거리에 비례하는 **위치 상대** 시퀀스다 — 절대 오프셋 비례가 아니므로 [재조립 원칙](20260803_refinement-branches-not-stroke-counts.md) 안에 있다.
+재선택 스트로크는 열 거리·줄 거리에 비례하는 **위치 상대** 시퀀스다 — 절대 오프셋 비례가 아니므로 [재조립 원칙](20260803_keyboard-refinement-stale-read-direction.md) 안에 있다.
 
 ## 배경·근거 (왜)
 

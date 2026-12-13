@@ -18,7 +18,7 @@
   1. TEST_HOST가 앱 프로세스라 가드가 없으면 `.replace`를 만드는 기존 테스트(`EventTapDecisionTests`의 "Normal: h")가 **개발자 머신에 실제 화살표 키를 주입**한다 — 포커스된 아무 앱에나 들어간다.
   2. 게이트 기본값이 실제 최전면 앱을 읽으면 **Ghostty에서 `xcodebuild test`를 돌릴 때**(disable 목록에 있는 이유가 곧 주력 터미널이라는 것이므로 정상 워크플로우다) 게이트가 켜진 채 모든 `handleKeyDown` 테스트가 "통과"로 뒤집힌다. 머신 상태에 따라 GREEN이 흔들리는 부류다.
   `bootstrap`·`startIfPermitted`가 라이브 탭 설치를 같은 방식으로 막는 선례가 있어, 새 규칙이 아니라 기존 규칙의 적용이다.
-- **실패 보고는 배선하지 않았다**: Keyboard 게시 경로(`ActionExecutor.post` → `CGEvent.post`)는 오류를 돌려주지 않아 접을 실패가 없다([20260726_execution-failure-report-granularity.md](20260726_execution-failure-report-granularity.md)의 "첫 호출자에서의 도달 범위 주의"). 따라서 그 문서의 **M2 항목 1**(백그라운드 큐에서의 보고 배선)은 이 결정으로 닫히지 않고 열린 채 남으며, [20260725_failure-burst-autodisable-shape.md](20260725_failure-burst-autodisable-shape.md) **4항(카운터는 MainActor 전용)을 supersede할 필요도 없다** — 실행 큐는 생겼지만 카운터를 건드리는 코드가 생기지 않았다. 보고 형태는 `AXError`를 돌려주는 M5 AX 어댑터가 실제 실패를 만든 뒤 정한다.
+- **실패 보고는 배선하지 않았다**: Keyboard 게시 경로(`ActionExecutor.post` → `CGEvent.post`)는 오류를 돌려주지 않아 접을 실패가 없다. 따라서 백그라운드 큐에서의 보고 배선은 이 결정으로 닫히지 않고 열린 채 남으며, 폭주 카운터의 **MainActor 전용 규칙을 뒤집을 필요도 없다** — 실행 큐는 생겼지만 카운터를 건드리는 코드가 생기지 않았다. 보고 형태는 `AXError`를 돌려주는 M5 AX 어댑터가 실제 실패를 만든 뒤 정한다.
 
 ## 검토한 대안
 

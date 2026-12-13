@@ -414,8 +414,8 @@ struct EditKeyMapperTests {
         #expect(actual == fixture.expected, "\(fixture.vim)")
     }
 
-    /// **TextField 전용 시퀀스를 만들지 않기로 한 결정을 표 전체에 대해 못박는다**
-    /// (`20260801_textfield-edit-sequences-scrapped.md`). 단일행 필드에서는 TextArea 시퀀스가
+    /// **TextField 전용 시퀀스를 만들지 않기로 한 결정을 표 전체에 대해 못박는다**.
+    /// 단일행 필드에서는 TextArea 시퀀스가
     /// 자연 수렴하고(주소창에서 `Shift-↓`는 끝까지 선택된다), 전용 분기는 role 오보고 시
     /// 여러 줄 검색창의 `dd` 1줄 삭제를 전체 삭제로 개악한다 — 실패 방향이 비대칭이다.
     @Test("TextField는 TextArea와 같은 시퀀스를 낸다", arguments: editMappingFixtures)

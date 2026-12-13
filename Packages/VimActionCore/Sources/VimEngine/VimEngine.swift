@@ -443,6 +443,10 @@ public struct VimEngine: Sendable {
     /// Ctrl-[ → Esc 정규화. 정확 매치만 — 추가 modifier가 붙은 Cmd+Ctrl+[ 등은
     /// 별칭이 아니다 (Esc 정확 매치 원칙과 동일 기준 — Cmd+Esc가 콤보 판정을
     /// 타는 것과 같다).
+    ///
+    /// 앱 계층(`KeyTranslator`)이 아니라 엔진에서 정규화하는 이유: 엔진 픽스처로 세 모드
+    /// 전부를 커버할 수 있다. 의도한 부수 효과로 Insert의 Ctrl-[도 앱에 가지 않고 Normal로
+    /// 전이한다 — Ctrl-[를 쓰는 앱과 충돌하지만 별칭의 핵심 용도(Insert 탈출)라 수용한다.
     private static func normalized(_ key: Key) -> Key {
         key == .char("[", [.control]) ? .escape : key
     }

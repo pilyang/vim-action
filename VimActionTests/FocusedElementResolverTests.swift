@@ -16,7 +16,7 @@ private func makeResolver() -> FocusedElementResolver {
 }
 
 /// 실측 분류표 한 행 — **이 표가 곧 계약이다**. 값은 2026-08-01 실기기 서베이에서 왔다
-/// (`20260801_element-family-classification-table.md`).
+/// (`20260801_element-family-resolution.md`).
 struct ClassificationFixture: Sendable, CustomTestStringConvertible {
     var app: String
     var role: String?
@@ -107,7 +107,7 @@ struct FocusedElementResolverTests {
     /// 읽을 앱이 있으면 **첫 읽기가 착지하기 전까지는 미확정**이다. 이 자리를 폴백으로 채우면
     /// 앱 전환 직후 ~20ms 창의 첫 키가 이전 앱 기준으로 통과한다 — 실측에서 TextEdit→Finder
     /// 직후의 `u`가 `Cmd-Z`로 Finder에 도달했다
-    /// (`20260801_unresolved-window-after-app-switch.md`).
+    /// (`20260801_element-family-resolution.md`).
     ///
     /// 생성 직후를 동기적으로 보는 것이 요점이다: 읽기는 전용 큐로 나가므로 이 시점에는
     /// 아직 착지하지 않았고, 착지 뒤 값은 실기기 검증 몫이다.
