@@ -1,0 +1,61 @@
+.claude/skills/plans/references/_template.md
+  s_a5870f3c164137::t_c0ece8c8319347 3,7,11-12,17,23,27
+.claude/skills/plans/SKILL.md
+  s_a5870f3c164137::t_c0ece8c8319347 3-9,12,14,16,18-21,23,25-28,30,32-38,40,42-48,50,52-54,56,58,60-62,64,66,68-71
+.claude/skills/architecture/evals/evals.json
+  s_a5870f3c164137::t_976a51539c5a87 25,28-57,61
+.claude/skills/decisions/evals/evals.json
+  s_a5870f3c164137::t_976a51539c5a87 6-8,11-13,18-20,23-26,30-33,36-37,41-73,76-89,92-93
+CLAUDE.md
+  s_a5870f3c164137::t_976a51539c5a87 11-14
+.claude/skills/decisions/SKILL.md
+  s_a5870f3c164137::t_d48413165cac0a 3-9,12,14-15,17-20,22,24,26,28-30,32-38,40,42-46,48-124
+.claude/skills/decisions/references/_template.md
+  s_a5870f3c164137::t_2e6beefd94732f 1,3,9,11,13,15,17-19,21,23
+.claude/skills/architecture/references/_template.md
+  s_a5870f3c164137::t_efbbcc3267dc11 1-6,8,10-15,17,20-21,24,26-28,30,32,34
+.claude/skills/plans/references/normal-mode-exit-key-allowlist.md
+  s_a5870f3c164137::t_3c272fdbb13d1e 1-26
+.claude/skills/architecture/SKILL.md
+  s_a5870f3c164137::t_631f470351783b 3-12,15,17-18,20-24,26,28,30-34,36,38,40,42-51,53,55-103
+.claude/skills/plans/references/m5-ax-adapter.md
+  s_a5870f3c164137::t_3c272fdbb13d1e 1-146
+.claude/skills/architecture/references/app-shell.md
+  s_a5870f3c164137::t_6807509f99c2f7 1-11,13
+.claude/skills/architecture/references/auto-strategy-probe.md
+  s_a5870f3c164137::t_96b89a093a11ee 1-8,10
+.claude/skills/architecture/references/ax-adapter.md
+  s_a5870f3c164137::t_08eca27a251dfd 1-9,11
+.claude/skills/architecture/references/focus-and-dispatch-reads.md
+  s_a5870f3c164137::t_9d089d45c9ad0a 1-9,11
+.claude/skills/architecture/references/keyboard-adapter.md
+  s_a5870f3c164137::t_89800da050e3a7 1-10,12
+.claude/skills/architecture/references/mode-engine.md
+  s_a5870f3c164137::t_80c3723d59d110 1-5,7
+.claude/skills/architecture/references/mode-indicator-overlay.md
+  s_a5870f3c164137::t_0870db7d37bb21 1-10,12
+.claude/skills/architecture/references/profiles-and-config.md
+  s_a5870f3c164137::t_37c2a265fb5141 1-13,15
+.claude/skills/architecture/references/reentrancy-and-safety.md
+  s_a5870f3c164137::t_18bfb11084f042 1-9,11
+.claude/skills/architecture/references/strategy-dispatch.md
+  s_a5870f3c164137::t_96d499cc349a2b 1-8,10
+.claude/skills/architecture/references/system-overview.md
+  s_a5870f3c164137::t_84210e8d05b6dc 1-7,9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c78bbad905498d78a4ea331d64931ab51de13205",
+  "prompts": {},
+  "sessions": {
+    "s_a5870f3c164137": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c8ea8af-7508-4b29-884b-4701ee45adcc",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "pilyang <pilyang.dev@gmail.com>"
+    }
+  }
+}
