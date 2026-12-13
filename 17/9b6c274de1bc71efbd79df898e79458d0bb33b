@@ -1,0 +1,160 @@
+.claude/skills/decisions/references/20260818_auto-probe-default-deny-signals.md
+  s_a5870f3c164137::t_2b4efeb5389706 1-37
+.claude/skills/decisions/references/20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md
+  s_a5870f3c164137::t_ca377b2a7d50a2 1-38
+.claude/skills/decisions/references/20260810_ax-visual-session-path-pinned-no-stateless-fallback.md
+  s_a5870f3c164137::t_064cb490f24b2e 19
+.claude/skills/decisions/references/20260730_cmd-z-ansi-layout-escalation.md
+  s_a5870f3c164137::t_fadf31e66f0003 21
+VimAction/ModeIndicatorColor.swift
+  s_a5870f3c164137::t_5c72f5fef067bf 13,50-53
+VimActionTests/ModeIndicatorColorTests.swift
+  s_a5870f3c164137::t_5c72f5fef067bf 70
+.claude/skills/decisions/references/20260725_tap-main-runloop-and-callback-light.md
+  s_a5870f3c164137::t_87c3ca36c55f17 1-32
+VimAction/KeyboardAdapter.swift
+  s_a5870f3c164137::t_8385d4e920e66e 966
+  s_a5870f3c164137::t_1371f485525903 72
+  s_a5870f3c164137::t_5f33e433e41875 899
+VimAction/AXWriteEffects.swift
+  s_a5870f3c164137::t_44d77cb469f247 97,99
+  s_a5870f3c164137::t_4baf8cf47e275d 35-36
+  s_a5870f3c164137::t_28f4afb5dfe0e2 34
+  s_a5870f3c164137::t_3fa0c87d8e935e 146
+.claude/skills/architecture/references/keyboard-adapter.md
+  s_a5870f3c164137::t_8078efbcb2f5cc 23-25
+.claude/skills/decisions/references/20260814_probe-electron-tree-wake.md
+  s_a5870f3c164137::t_f803ef0df74acc 1-32
+VimAction/ModeIndicatorController.swift
+  s_a5870f3c164137::t_5c72f5fef067bf 22,26,43,48,85,106,192-195,204,514
+  s_a5870f3c164137::t_e3857a03ebb58e 313
+.github/ISSUE_TEMPLATE/1-vim-bug.yml
+  s_a5870f3c164137::t_6a3f51d86b4ebe 1-3
+.claude/skills/architecture/references/ax-adapter.md
+  s_a5870f3c164137::t_98a4b31d4a9d6f 186-189
+VimAction/FocusedElementResolver.swift
+  s_a5870f3c164137::t_cce1fc1b0e513a 37
+.claude/skills/plans/references/m5-ax-adapter.md
+  s_a5870f3c164137::t_6faefc20820a13 28,34,83,122
+  s_a5870f3c164137::t_efd0ae55237254 77
+  s_a5870f3c164137::t_01bb533bf6b0ef 146
+  s_a5870f3c164137::t_b8562924809178 36
+.claude/skills/decisions/references/20260726_execution-failure-report-granularity.md
+  s_a5870f3c164137::t_37298445e9efb5 31
+.claude/skills/architecture/references/system-overview.md
+  s_a5870f3c164137::t_1cd8c97def83c4 11,29-33,46,48,50-56,58,60,62,64-69,71-72,75,77,79-82
+  s_a5870f3c164137::t_28b66370347986 73
+VimAction/Preferences.swift
+  s_a5870f3c164137::t_e54e24773dc41c 30,33,44,48,51
+.claude/skills/decisions/references/20260725_failure-burst-autodisable-shape.md
+  s_a5870f3c164137::t_0b6916ab53d4b6 33
+.claude/skills/architecture/references/profiles-and-config.md
+  s_a5870f3c164137::t_3e22afab48ee06 178
+  s_a5870f3c164137::t_1124cecb3fbee0 195-196
+Packages/VimActionCore/Sources/VimActionConfig/AppProfile.swift
+  s_a5870f3c164137::t_5f9855bd55ff42 95
+  s_a5870f3c164137::t_ba174e80aeaf6d 77
+  s_a5870f3c164137::t_f17e0fcdc3a109 17
+  s_a5870f3c164137::t_b33f2b9f27b036 87
+VimAction/ModeIndicatorLayout.swift
+  s_a5870f3c164137::t_e30633a12a8282 158
+  s_a5870f3c164137::t_80737c16103290 81
+.claude/skills/decisions/SKILL.md
+  s_a5870f3c164137::t_9d95d3537ac2ca 246
+  s_a5870f3c164137::t_91969883a47a76 248-253
+  s_a5870f3c164137::t_da7d9939dcc47e 138-141,145-148
+VimActionTests/KeyboardAdapterAXWriteTests.swift
+  s_a5870f3c164137::t_dfcf404ae73444 352,1555,1646
+.claude/skills/decisions/references/20260726_m2-execution-wiring-shape.md
+  s_a5870f3c164137::t_16e2d353e542c9 34
+VimAction/EventTapController.swift
+  s_a5870f3c164137::t_12951b4d42e84f 54
+  s_a5870f3c164137::t_2e45c0d1f4a7ae 658-659
+  s_a5870f3c164137::t_18a55430d4bd09 158,881
+  s_a5870f3c164137::t_e699537a5dec45 606-607
+  s_a5870f3c164137::t_f0abecece37034 33-34
+  s_a5870f3c164137::t_c1a921dae0119b 436-438
+  s_a5870f3c164137::t_a2b11e71cb6e8e 578-582
+.claude/skills/architecture/references/auto-strategy-probe.md
+  s_a5870f3c164137::t_9d0b2a25a6f1ce 12-111
+VimAction/KeyTranslator.swift
+  s_a5870f3c164137::t_452454b736ba7b 19-23
+.claude/skills/decisions/references/20260726_secure-input-delivery-only-revive-first.md
+  s_a5870f3c164137::t_148047a4dd14fa 1-30
+.claude/skills/decisions/references/20260818_auto-probe-layer1-deny-list-and-browser-class.md
+  s_a5870f3c164137::t_4b8e2fc0068656 1-36
+.claude/skills/architecture/references/reentrancy-and-safety.md
+  s_a5870f3c164137::t_2aff75abc16791 89
+  s_a5870f3c164137::t_a874d442ec1144 38
+  s_a5870f3c164137::t_df3da96ab4add4 41
+  s_a5870f3c164137::t_177671d86cb4b3 71
+  s_a5870f3c164137::t_dd6f3112c05075 45
+  s_a5870f3c164137::t_9629dd60188055 65-67
+  s_a5870f3c164137::t_251f82cd057a57 76
+.claude/skills/decisions/references/20260801_focused-role-cache-shape.md
+  s_a5870f3c164137::t_53dda719a67020 34
+VimActionTests/KeyboardAdapterTests.swift
+  s_a5870f3c164137::t_dfcf404ae73444 1012
+.claude/skills/decisions/references/20260714_normal-mode-escape-modifiers.md
+  s_a5870f3c164137::t_fdefa12eaaaac5 15
+.claude/skills/decisions/references/20260801_non-qwerty-command-key-layout-guard.md
+  s_a5870f3c164137::t_858207fd006711 17
+.claude/skills/decisions/references/20260730_execution-abort-generation-latch.md
+  s_a5870f3c164137::t_2c7ccb0b7c9039 25
+  s_a5870f3c164137::t_5d89b929f628f6 23
+VimAction/ModeIndicatorGeometryReader.swift
+  s_a5870f3c164137::t_5c72f5fef067bf 67-68,79
+VimAction/ResolvedProfile.swift
+  s_a5870f3c164137::t_e98838fcc60d41 63
+.claude/skills/decisions/references/20260725_keyboard-first-mvp-build-order.md
+  s_a5870f3c164137::t_c8299b02b9a0d2 18
+VimAction/ModeIndicatorPanel.swift
+  s_a5870f3c164137::t_aae358435e29a4 123
+  s_a5870f3c164137::t_88f2fc461d8437 18
+  s_a5870f3c164137::t_9c736506a734af 73
+.claude/skills/decisions/references/20260914_mode-indicator-display-policy.md
+  s_a5870f3c164137::t_d37e6374b8cb47 1-33
+.claude/skills/decisions/references/20260906_mode-indicator-anchor-ladder.md
+  s_a5870f3c164137::t_ff58ee2357524d 1-6,8-25,27-28,30-40
+  s_a5870f3c164137::t_a120268307a92e 7,26,29
+.claude/skills/decisions/references/20260801_cache-only-callback-confirmed-sufficient.md
+  s_a5870f3c164137::t_8bee7093fd18b5 9,32
+.claude/skills/decisions/references/20260727_operator-key-ansi-layout-assumption.md
+  s_a5870f3c164137::t_45a851a9753f24 19
+.claude/skills/architecture/references/mode-indicator-overlay.md
+  s_a5870f3c164137::t_d2265230583406 14,16-29,31,50-51,54-58,60-99,101-104,106,108-178,180-185,191
+.claude/skills/decisions/references/20260726_action-executor-nonisolated-sendable.md
+  s_a5870f3c164137::t_f0b7e4115fcee6 17
+VimAction/AppState.swift
+  s_a5870f3c164137::t_5d059f57fdb6aa 374-375
+  s_a5870f3c164137::t_18a55430d4bd09 29,227
+VimActionTests/AXTrustVerdictTests.swift
+  s_a5870f3c164137::t_dfcf404ae73444 53
+VimAction/AXTrustVerdict.swift
+  s_a5870f3c164137::t_dfcf404ae73444 33,39,51,57,75,100,112,125,127
+  s_a5870f3c164137::t_187e26aa21da36 19-20
+  s_a5870f3c164137::t_c887c2bda13050 43
+VimAction/AXTrustProber.swift
+  s_a5870f3c164137::t_b9a0e286d6266b 18-19
+  s_a5870f3c164137::t_780a1fe8fe2e4a 334-335
+  s_a5870f3c164137::t_d8f753421ee310 436
+  s_a5870f3c164137::t_dfcf404ae73444 55,64,69,93,115,241,303,370,478,510,512
+VimAction/VimActionApp.swift
+  s_a5870f3c164137::t_7f601850eff4c9 75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "179b6c274de1bc71efbd79df898e79458d0bb33b",
+  "prompts": {},
+  "sessions": {
+    "s_a5870f3c164137": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c8ea8af-7508-4b29-884b-4701ee45adcc",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "pilyang <pilyang.dev@gmail.com>"
+    }
+  }
+}
