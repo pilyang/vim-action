@@ -45,4 +45,4 @@
 
 - 갱신한 architecture reference: [strategy-dispatch.md](../../architecture/references/strategy-dispatch.md)
 - `VimAction/CommandKeyMapper.swift`의 `openBelow`·`openAbove`, 골든 2행
-- 관련: [openLine 출력 계약](20260723_openline-output-contract.md) (엔진 측: 카운트 무시·Insert 전이), [undo 단위 실측](20260726_undo-unit-cmdz-policy.md) (`o`의 1 undo 단위 실측), [매퍼 신설](20260730_command-key-mapper-scope.md)
+- 관련: [openLine 출력 계약](20260902_count-policy-expressibility.md) (엔진 측: 카운트 무시·Insert 전이), [undo 단위 실측](20260726_undo-unit-cmdz-policy.md) (`o`의 1 undo 단위 실측), [매퍼 신설](20260730_command-key-mapper-scope.md)

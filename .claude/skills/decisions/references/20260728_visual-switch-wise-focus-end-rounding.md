@@ -49,4 +49,4 @@ Vim의 wise 전환은 **앵커와 포커스 양쪽**에 새 wise를 재적용한
 - 갱신한 architecture reference: [strategy-dispatch.md](../../architecture/references/strategy-dispatch.md), [mode-engine.md](../../architecture/references/mode-engine.md)
 - `VimAction/VisualKeyMapper.swift`의 `switchSelectionWise(linewise:)`, 골든 2행
 - 사용자 노출 편차 3종 — 도그푸딩 시 버그로 오인 금지
-- 관련: [Visual 출력 계약](20260722_visual-mode-output-contract.md), [begin 리셋·switchWise 분리](20260723_visual-begin-reset-switch-wise-split.md), [linewise 개행 반올림](20260727_linewise-newline-rounding.md), [무상태 확장](20260728_visual-extend-stateless-no-linewise-rounding.md)
+- 관련: [Visual 출력 계약](20260723_visual-output-contract.md), [begin 리셋·switchWise 분리](20260723_visual-output-contract.md), [linewise 개행 반올림](20260727_linewise-newline-rounding.md), [무상태 확장](20260728_visual-extend-stateless-no-linewise-rounding.md)

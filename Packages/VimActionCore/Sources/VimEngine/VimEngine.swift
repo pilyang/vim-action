@@ -277,6 +277,8 @@ public struct VimEngine: Sendable {
             // 반복 출력이라, maxCount만으로는 클램프가 겨냥한 "최악 폭주 총량"을
             // 사실상 우회한다 (999 Ctrl-f ≈ 3만 타). 33은 fullPage 30타 기준
             // maxCount 등가(≈990타)다.
+            // 값이 어댑터의 스트로크 확장(30타)에서 나왔으므로 그 값이 바뀌면 함께 본다.
+            // half(15타)에 따로 상한을 두지 않은 것은 상한을 하나로 유지하기 위해서다.
             if case .scroll = action { count = min(count, Self.maxScrollCount) }
             return .replace(Array(repeating: action, count: count))
         }
@@ -465,6 +467,8 @@ public struct VimEngine: Sendable {
     /// 반복 출력 배열 폭주(탭 콜백 타임아웃) 리스크가 있어 여기서 클램프한다.
     /// 값은 일상 사용 상한 기준 — 1,000 초과 카운트는 실사용에서 의도가 아니라
     /// 오타·폭주로 보고, 실행 시간(1,000j도 수 초)이 이미 실용 한계다.
+    /// 중단 래치는 게시를 끊을 뿐 이미 게시된 백로그는 회수하지 못하므로 총량 자체를
+    /// 줄인다 — 9,999였을 때 `9999j`는 TextEdit에서 소진에 약 27초가 걸렸다(이벤트당 ~2.7ms).
     private static let maxCount = 1_000
     /// 스크롤 반복 상한 — `maxCount`보다 낮은 이유는 위 normalCtrlCombos 분기 주석 참고.
     private static let maxScrollCount = 33
@@ -484,6 +488,8 @@ public struct VimEngine: Sendable {
     ]
 
     /// 줄 끝까지 축약 키 — `d$`/`c$`/`y$`와 동일 출력으로 즉시 완결한다.
+    /// `Y`는 Vim 기본(`yy`)이 아니라 Neovim 기본(`y$`)이다 — `yy`는 이미 두 타로 되고
+    /// `D`/`C`의 "대문자 = 커서부터 줄 끝까지"와 맞춘다.
     /// `visualOperatorKeys`와 달리 `operatorKeys`에서 파생하지 않는다: 오퍼레이터가
     /// 늘 대문자 축약을 갖는다는 보장이 없어 파생은 사실이 아닌 결합이다.
     private static let lineEndShorthands: [Key: VimAction.Operator] = [

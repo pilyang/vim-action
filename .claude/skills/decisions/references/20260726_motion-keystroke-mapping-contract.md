@@ -27,7 +27,7 @@ Vim의 w/e 구분과 `^`는 커서가 "문자 위"에 있는 Vim 모델의 개�
 
 매퍼를 CGEvent에서 분리한 이유: 매핑 로직을 CGEvent 생성 없이 골든 테스트(위 표가 곧 테스트 픽스처)할 수 있고, CGEvent는 비-Sendable이라 게시 큐 위에서 만들어야 한다는 기존 계약([20260726_action-executor-nonisolated-sendable.md](20260726_action-executor-nonisolated-sendable.md))과도 맞물린다. 화살표·수정키 조합은 키코드(123~126 등)가 키보드 레이아웃 무관 고정값이라 레이아웃 이슈가 없다.
 
-`charRightForAppend`/`lineEndForAppend` 전용 케이스([20260712_append-dedicated-motion-cases.md](20260712_append-dedicated-motion-cases.md))는 Keyboard 전략에서는 l·$와 같은 키로 수렴하지만 케이스는 유지한다 — 구분이 의미를 갖는 것은 M5 AX 어댑터부터다.
+`charRightForAppend`/`lineEndForAppend` 전용 케이스는 Keyboard 전략에서는 l·$와 같은 키로 수렴하지만 케이스는 유지한다 — 구분이 의미를 갖는 것은 M5 AX 어댑터부터다.
 
 ## 검토한 대안
 

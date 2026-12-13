@@ -233,29 +233,10 @@ architecture 의 why 노트가 옛 문서를 가리키면 새 문서로 바꾼�
 
 ### 엔진 — 출력 계약 (VimAction 어휘)
 
-| Date | Title | 요약 | Reference |
-|---|---|---|---|
-| 07-12 | append 전용 Motion 케이스 | a/A는 전용 케이스 — 어댑터가 l·$와 줄 끝 시맨틱 구분 | [20260712_append-dedicated-motion-cases.md](references/20260712_append-dedicated-motion-cases.md) |
-| 07-17 | 편집 출력 형태 | .edit(Operator, TextRange) 확정 — 모션 카운트는 반복, 에디트 카운트는 값 | [20260717_vimaction-edit-output-shape.md](references/20260717_vimaction-edit-output-shape.md) |
-| 07-19 | change의 Insert 전이 | change 완결 시 엔진 즉시 Insert 전이, cw→ce 특례는 어댑터 몫 | [20260719_change-insert-transition-and-cw-deferral.md](references/20260719_change-insert-transition-and-cw-deferral.md) |
-| 07-19 | TextObject quote·pair 확장 | kind 케이스+Scope 연관값, 카운트+오브젝트는 invalid | [20260719_textobject-quote-pair-expansion.md](references/20260719_textobject-quote-pair-expansion.md) |
-| 07-19 | linewise TextRange | additive .linewiseMotion — 상대만 카운트, 절대+카운트는 invalid | [20260719_linewise-textrange-absolute-count-invalid.md](references/20260719_linewise-textrange-absolute-count-invalid.md) |
-| 07-19 | 오퍼레이터 모션 단일 테이블 | opMotion은 kind 딸린 단일 테이블로 통합, gg만 prefix | [20260719_opmotion-unified-dispatch-table.md](references/20260719_opmotion-unified-dispatch-table.md) |
-| 07-22 | Visual 모드 출력 계약 | extendSelection·beginSelection(linewise:)·clearSelection 신설, 앵커·범위는 어댑터 상태 | [20260722_visual-mode-output-contract.md](references/20260722_visual-mode-output-contract.md) |
-| 07-22 | Visual 진입 pending 상호작용 | 특례 없음 — 3v는 카운트 무시, dv는 invalid no-op | [20260722_visual-entry-pending-interaction.md](references/20260722_visual-entry-pending-interaction.md) |
-| 07-23 | Visual 진입/전환 신호 분리 | beginSelection은 앵커 리셋, v↔V 전환은 switchSelectionWise 신설 | [20260723_visual-begin-reset-switch-wise-split.md](references/20260723_visual-begin-reset-switch-wise-split.md) |
-| 07-23 | Visual y의 clearSelection 동반 | y는 [edit(yank), clearSelection] — 잔류 선택 collapse 고정, d/x/c는 미동반 | [20260723_visual-yank-clear-selection.md](references/20260723_visual-yank-clear-selection.md) |
-| 07-23 | Visual 카운트+오퍼레이터 실행 | 3d 등 선행 카운트는 버리고 즉시 실행 (Vim 동일) | [20260723_visual-count-operator-executes.md](references/20260723_visual-count-operator-executes.md) |
-| 07-23 | openLine(o/O) 출력 계약 | openLine(above:)+Insert 전이, 카운트 무시 | [20260723_openline-output-contract.md](references/20260723_openline-output-contract.md) |
-| 07-23 | paste(p/P) 출력 계약 | paste(before:count:) — wise 판정은 어댑터 몫, v1 레지스터 없음 | [20260723_paste-output-contract.md](references/20260723_paste-output-contract.md) |
-| 07-23 | undo(u) 출력 계약 | 네이티브 undo 위임, 카운트는 반복 출력, Ctrl-r은 이연 | [20260723_undo-output-contract.md](references/20260723_undo-output-contract.md) |
-| 07-24 | 스크롤·redo 출력 계약 | scroll(ScrollExtent, forward:)·redo 신설 — 카운트 반복, Normal 전용 | [20260724_scroll-redo-output-contract.md](references/20260724_scroll-redo-output-contract.md) |
-| 07-31 | 카운트 클램프 1,000 하향 | 기준을 "일상 사용 상한"으로 전환 — 폭주 총량 1/10 안전 마진 | [20260731_count-clamp-lowered-to-1000.md](references/20260731_count-clamp-lowered-to-1000.md) |
-| 08-01 | D/C 어휘 추가 | d$/c$ 축약 즉시 완결 — 동일 출력, 3D는 invalid | [20260801_line-end-shorthand-d-c.md](references/20260801_line-end-shorthand-d-c.md) |
-| 08-01 | 스크롤 카운트 상한 33 | 스크롤만 수십 타 증폭이라 전용 상한 — 클램프 1,000 우회 차단 | [20260801_scroll-count-clamp-33.md](references/20260801_scroll-count-clamp-33.md) |
-| 08-30 | Y 어휘 추가 | y$ 축약(Neovim 기본) — D/C와 한 테이블, 3Y는 invalid(register 오염도 오해석), yy 기각 | [20260830_line-end-shorthand-y.md](references/20260830_line-end-shorthand-y.md) |
-| 09-01 | s/S 어휘 추가 | cl/cc 축약 — 동일 출력이라 어댑터 무변경, 카운트는 유효(3s=c3l·3S=3cc로 표현 가능, D/C/Y와 갈림) | [20260901_substitute-shorthand-s-S.md](references/20260901_substitute-shorthand-s-S.md) |
-| 09-02 | Visual S는 charwise도 합성 지원 | visualLine은 c와 동일 출력, charwise는 [switchWise, change] 2액션 합성(V 후 c와 동일) — 액션 간 2ms로 충분함을 Notion 도그푸딩으로 실증, 페이싱 규칙 미추가 | [20260902_visual-substitute-charwise-composed.md](references/20260902_visual-substitute-charwise-composed.md) |
+| 결정 | 문서 |
+|---|---|
+| Visual 은 selection 계열 액션으로 출력하고 진입·전환·이탈을 명시 신호로 낸다 | [20260723_visual-output-contract.md](references/20260723_visual-output-contract.md) |
+| 카운트는 Vim 의미를 출력으로 표현할 수 있는가로 처리를 정한다 | [20260902_count-policy-expressibility.md](references/20260902_count-policy-expressibility.md) |
 
 ### 킬스위치·폭주 방어
 

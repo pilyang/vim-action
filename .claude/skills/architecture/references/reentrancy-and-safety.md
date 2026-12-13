@@ -52,7 +52,7 @@ sequenceDiagram
 
 `.replace` 결정은 콜백이 원본을 삼킨 뒤 actions를 **실행 sink**로 넘겨 실행된다 — 그 클로저가 게시 직렬 큐 위에서 어댑터를 부르고(`CGEvent` 생성·게시가 같은 컨텍스트여야 하는 계약), 컨트롤러는 sink 클로저 하나만 알며 큐의 소유자·수명이 곧 그 클로저다. **실행 중단 래치(#7)만은 컨트롤러가 소유해 sink 팩토리에 주입한다** — sink는 dispatch마다 세대를 받아 어댑터에 중단 질의 클로저로 넘기므로 `dispatchActions`의 시그니처는 그대로다. 기본 sink와 앱 게이트는 XCTest 하위에서 무해한 것으로 바꿔치기된다 — 그냥 두면 테스트가 실제 키를 머신에 주입하거나, disable 앱(Ghostty) 터미널에서 게이트가 켜져 결정 테스트가 뒤집힌다 ([20260726_m2-execution-wiring-shape.md](../../decisions/references/20260726_m2-execution-wiring-shape.md)).
 
-실행 범위는 v1 어휘 전체이며, 매퍼가 `nil`을 내는 것(aw·따옴표·괄호쌍 오브젝트 — 양 경로 공통, 그리고 조건 미충족 시의 `V`→`v` 전환)만 미지원 스킵+DEBUG 로그다(미지원≠실패). 게시 전 게이트는 요소 걸러내기와 비-QWERTY 레이아웃 가드 두 축([keyboard-adapter.md](keyboard-adapter.md)). 스크롤 반복은 엔진이 33으로 클램프한다 — 액션당 수십 타로 증폭되는 유일한 어휘라 1,000 클램프를 우회한다 ([20260801_scroll-count-clamp-33.md](../../decisions/references/20260801_scroll-count-clamp-33.md)).
+실행 범위는 v1 어휘 전체이며, 매퍼가 `nil`을 내는 것(aw·따옴표·괄호쌍 오브젝트 — 양 경로 공통, 그리고 조건 미충족 시의 `V`→`v` 전환)만 미지원 스킵+DEBUG 로그다(미지원≠실패). 게시 전 게이트는 요소 걸러내기와 비-QWERTY 레이아웃 가드 두 축([keyboard-adapter.md](keyboard-adapter.md)). 스크롤 반복은 엔진이 33으로 클램프한다 — 액션당 수십 타로 증폭되는 유일한 어휘라 1,000 클램프를 우회한다 (근거는 엔진의 `maxScrollCount` 주석).
 
 **stale 선택 위험**: 엔진은 Visual에서 탈출 콤보를 받으면 `clearSelection` 없이 passthrough+Insert로 빠지므로(결정이 배타적 — "남는 화면 선택은 수용") 살아 있는 선택이 Normal로 넘어올 수 있고, Normal `x`(`Shift-→, Cmd-X`)가 그 선택을 통째로 잘라낸다(마우스 선택도 같은 경로). 원자 그룹 규칙 ②(아래 불변식)가 여기서 나왔다.
 

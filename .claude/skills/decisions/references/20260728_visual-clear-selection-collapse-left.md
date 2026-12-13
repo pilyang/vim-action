@@ -11,7 +11,7 @@
 - `clearSelection` → **`←` 1타**
 - `.edit(op, .selection)` → 오퍼레이터 1타만. `.delete`/`.change`는 `Cmd-X`, **`.yank`는 `Cmd-C`만**이고 `←`를 붙이지 않는다.
 
-**함정**: Visual `y`는 엔진이 `.edit(.yank, .selection)`과 `clearSelection`을 **한 `execute` 호출에 두 액션으로** 낸다([Visual y clearSelection 동반](20260723_visual-yank-clear-selection.md)). 양쪽 모두 `←`를 내면 캐럿이 한 칸 더 밀린다. collapse는 뒤따르는 `clearSelection`이 **전담**한다. 합산 결과가 `Cmd-C, ←`로 Normal `yw`와 같아지는 것이 정합성 확인이다. (Normal의 `yw`=`Cmd-C`+`←`는 그대로 유지된다 — 그쪽은 `clearSelection`이 안 따라온다.)
+**함정**: Visual `y`는 엔진이 `.edit(.yank, .selection)`과 `clearSelection`을 **한 `execute` 호출에 두 액션으로** 낸다([Visual y clearSelection 동반](20260723_visual-output-contract.md)). 양쪽 모두 `←`를 내면 캐럿이 한 칸 더 밀린다. collapse는 뒤따르는 `clearSelection`이 **전담**한다. 합산 결과가 `Cmd-C, ←`로 Normal `yw`와 같아지는 것이 정합성 확인이다. (Normal의 `yw`=`Cmd-C`+`←`는 그대로 유지된다 — 그쪽은 `clearSelection`이 안 따라온다.)
 
 **수용 편차**: Vim의 `Esc`는 커서를 **active end**(선택을 만든 쪽 끝)에 두는데, macOS에서 선택 상태의 `←`는 항상 **왼쪽 끝**으로 접힌다.
 
@@ -38,7 +38,7 @@
 
 - **`.selection` yank도 `←`를 내고 `clearSelection`은 무게시**: 게시 결과는 같지만 `clearSelection`이 Esc 경로(yank 없음)에서도 나오므로 그쪽 collapse가 사라진다. Esc 후 선택이 화면에 잔류한다. 기각.
 - **Esc 전용 collapse 방향을 `→`로**: 전진 선택의 Esc는 맞아지지만 후진 선택이 틀어지고, 무엇보다 `clearSelection`이 yank 경로와 공유되므로 yank collapse가 Vim과 반대로 간다. 기각.
-- **엔진에 collapse 목적지를 실어 보냄**: 원 계약이 "목적지는 어댑터 몫"으로 명시적으로 위임한 것이라([Visual y clearSelection 동반](20260723_visual-yank-clear-selection.md)) 뒤집으려면 그 결정부터 재검토해야 한다. 방향 정보는 엔진에도 없다(앵커는 어댑터 쪽 개념). 기각.
+- **엔진에 collapse 목적지를 실어 보냄**: 원 계약이 "목적지는 어댑터 몫"으로 명시적으로 위임한 것이라([Visual y clearSelection 동반](20260723_visual-output-contract.md)) 뒤집으려면 그 결정부터 재검토해야 한다. 방향 정보는 엔진에도 없다(앵커는 어댑터 쪽 개념). 기각.
 
 ## 영향 범위
 

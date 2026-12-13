@@ -36,7 +36,7 @@
 
 ## 배경·근거 (왜)
 
-wise는 세션 속성이라 `beginSelection`/`switchSelectionWise`만 나르고 `extendSelection`에는 없다([Visual 출력 계약](20260722_visual-mode-output-contract.md)). 그래서 어댑터가 반올림을 하려면 **wise를 스스로 기억해야** 한다. 기억할지 말지가 이 결정의 실제 질문이었다.
+wise는 세션 속성이라 `beginSelection`/`switchSelectionWise`만 나르고 `extendSelection`에는 없다([Visual 출력 계약](20260723_visual-output-contract.md)). 그래서 어댑터가 반올림을 하려면 **wise를 스스로 기억해야** 한다. 기억할지 말지가 이 결정의 실제 질문이었다.
 
 들지 않기로 한 이유 넷:
 

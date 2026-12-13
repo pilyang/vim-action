@@ -7,7 +7,7 @@ import Testing
 ///
 /// 출력 계약: 모션은 `extendSelection` 반복 출력(`.move`와 같은 카운트 규칙),
 /// linewise 세션의 줄 반올림은 어댑터 몫이라 char/line 모드의 모션 출력은 동일하다.
-/// (decisions: 20260722_visual-mode-output-contract.md)
+/// (decisions: 20260723_visual-output-contract.md)
 
 /// cmd/opt를 탈출 modifier로 켠 설정 (EscapeModifierFixtures와 동일).
 private let escapeOnCmdOpt = VimEngine.Configuration(normalModeEscapeModifiers: [.command, .option])
@@ -199,7 +199,7 @@ let visualFixtures: [KeySequenceFixture] = [
         finalMode: .insert
     ),
 
-    // Normal pending과의 상호작용 (decisions: 20260722_visual-entry-pending-interaction.md)
+    // Normal pending과의 상호작용 (decisions: 20260902_count-policy-expressibility.md)
     KeySequenceFixture(
         "Normal에서 3v → 카운트를 버리고 Visual 진입 (3i와 동일 원칙)",
         startMode: .normal,

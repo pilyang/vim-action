@@ -52,4 +52,4 @@ all-or-nothing을 그룹 단위로 내리는 것은 `.paste` 외 모든 액션�
 - `VimAction/KeyboardAdapter.swift`(청크 루프·`Mapping.groups`·그룹 경계), `VimAction/CommandKeyMapper.swift`(`pasteStrokes` → `pasteStrokeGroups`, 매핑 자체는 불변 — 평탄화하면 동일)
 - 갱신한 architecture reference: [reentrancy-and-safety.md](../../architecture/references/reentrancy-and-safety.md)
 - 같은 작업의 짝 결정: [세대 카운터 래치](20260730_execution-abort-generation-latch.md)
-- 관련: [Visual y의 clearSelection 동반](20260723_visual-yank-clear-selection.md)(2번 그룹이 지키는 계약), [paste 출력 계약](20260723_paste-output-contract.md)(카운트가 액션 내부에 있는 이유)
+- 관련: [Visual y의 clearSelection 동반](20260723_visual-output-contract.md)(2번 그룹이 지키는 계약), [paste 출력 계약](20260902_count-policy-expressibility.md)(카운트가 액션 내부에 있는 이유)

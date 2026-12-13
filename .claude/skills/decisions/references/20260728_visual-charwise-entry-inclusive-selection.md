@@ -42,4 +42,4 @@ Vim의 charwise Visual은 **inclusive**다 — `v` 직후 커서 문자가 이�
 - 갱신한 architecture reference: [strategy-dispatch.md](../../architecture/references/strategy-dispatch.md)
 - `VimAction/VisualKeyMapper.swift`의 `beginSelection(linewise: false)`, 골든 1행
 - 이 결정으로 **세 매퍼 어디에서도 `[]`를 반환하지 않는다** — `V`→`v`의 `nil`([switchWise 근사](20260728_visual-switch-wise-focus-end-rounding.md))과 함께 "지원 ⟹ 빈 시퀀스 아님" 불변식이 매퍼 3종에 일관되게 유지된다
-- 관련: [collapse 규칙](20260728_visual-clear-selection-collapse-left.md), [Visual 출력 계약](20260722_visual-mode-output-contract.md)
+- 관련: [collapse 규칙](20260728_visual-clear-selection-collapse-left.md), [Visual 출력 계약](20260723_visual-output-contract.md)

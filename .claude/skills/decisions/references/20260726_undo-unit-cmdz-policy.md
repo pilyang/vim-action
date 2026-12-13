@@ -32,4 +32,4 @@
 
 - M3 단계 1·2 편집/Visual 시퀀스 설계의 전제: [20260726_m3-keyboard-edit-visual-resolver.md](../../plans/references/20260726_m3-keyboard-edit-visual-resolver.md)
 - architecture 갱신 없음 (구조 변화 아님 — 설계 전제 확정)
-- 관련: [undo 출력 계약](20260723_undo-output-contract.md) (u=네이티브 위임의 엔진 측 계약)
+- 관련: [undo 출력 계약](20260902_count-policy-expressibility.md) (u=네이티브 위임의 엔진 측 계약)

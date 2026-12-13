@@ -6,8 +6,7 @@ import Testing
 ///
 /// 출력 계약: 세 키의 카운트 정책이 서로 다르다 — `3o`는 무시(표현 불가, 3i 원칙),
 /// `3p`는 단일 액션의 count(한 편집 단위, 3x 규칙), `3u`는 반복 출력(`.move` 규칙).
-/// (decisions: 20260723_openline-output-contract.md, 20260723_paste-output-contract.md,
-/// 20260723_undo-output-contract.md)
+/// (decisions: 20260902_count-policy-expressibility.md)
 
 let openPasteUndoFixtures: [KeySequenceFixture] = [
     // 기본 동작

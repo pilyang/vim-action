@@ -10,7 +10,7 @@
 
 폭주 카운터의 임계는 "1초에 5회"다([20260725_failure-burst-autodisable-shape.md](20260725_failure-burst-autodisable-shape.md)). 그 결정은 **보고의 단위를 정하지 않았다** — 무엇을 한 번으로 세는지가 비어 있는 채로 상수만 정해졌고, 단위를 정하지 않으면 같은 임계가 전혀 다른 민감도를 뜻하게 된다.
 
-`VimAction`의 action 시퀀스는 카운트를 반복 출력으로 표현하기 때문이다. `100j`는 `move(.lineDown)` 100개로, `9999j`는 9999개로 전개된다(엔진의 `Array(repeating:count:)` 반복 출력, `maxCount = 9_999` 클램프 — [20260717_vimaction-edit-output-shape.md](20260717_vimaction-edit-output-shape.md)). 반면 `d3w`·`3p`처럼 카운트가 `TextRange`나 케이스의 값으로 실리는 편집은 1개다. 즉 한 키 입력이 만드는 action 수는 사용자가 친 숫자에 비례해 사실상 무제한이다.
+`VimAction`의 action 시퀀스는 카운트를 반복 출력으로 표현하기 때문이다. `100j`는 `move(.lineDown)` 100개로, `9999j`는 9999개로 전개된다(엔진의 `Array(repeating:count:)` 반복 출력, `maxCount = 9_999` 클램프 — [20260902_count-policy-expressibility.md](20260902_count-policy-expressibility.md)). 반면 `d3w`·`3p`처럼 카운트가 `TextRange`나 케이스의 값으로 실리는 편집은 1개다. 즉 한 키 입력이 만드는 action 수는 사용자가 친 숫자에 비례해 사실상 무제한이다.
 
 action마다 보고하면 이 숫자가 그대로 카운터에 들어간다. 실행 계층이 무너져 게시가 실패하는 상황에서 사용자가 마침 `100j`를 쳤다면 **하나의 근본 원인이 100건으로 세어져** 임계를 즉시 넘긴다 — 카운터가 재려는 것은 실패의 빈도이지 실패한 키 입력이 얼마나 큰 카운트를 달고 있었는지가 아니다. 임계값 상향으로는 못 고친다. 보고 수의 상한이 상수가 아니라 사용자 입력에 달려 있기 때문이다.
 
