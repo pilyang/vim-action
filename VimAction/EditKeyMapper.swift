@@ -351,6 +351,9 @@ nonisolated enum EditKeyMapper {
     /// 줄 단위 모션 범위. 절대 모션은 문서 경계에서 비대칭이다: `gg`는 다음 줄 시작에서 위로
     /// 잡아 현재 줄의 개행까지 정확히 가져가지만, `G`는 마지막 줄 아래에 개행이 없어 빈 줄이
     /// 하나 남는다 — Keyboard 전략은 문서 상태를 읽지 못해 감지가 불가하므로 수용한다.
+    /// 마지막 줄 `dd`도 같은 빈 줄이 남는다. 무조건 Backspace 보정은 마지막 줄이 아닐 때 앞
+    /// 줄을 파괴하므로 기각했다 — 파괴적 편집에서 조건부로만 옳은 보정은 하지 않는다.
+    /// `dgg`만 정확한 것은 그 방향에는 가져올 개행이 실제로 있기 때문이다.
     private static func linewiseMotionSelection(
         _ motion: Motion, _ count: Int, _ op: VimAction.Operator, _ profile: ResolvedProfile
     ) -> [KeyStroke]? {
@@ -446,8 +449,9 @@ nonisolated enum EditKeyMapper {
         count > 0 ? Array(repeating: strokes, count: count).flatMap { $0 } : []
     }
 
-    /// 오퍼레이터 키만은 ANSI 키코드다 — 화살표와 달리 레이아웃 의존적이라 QWERTY 계열을
-    /// 가정한다 (`20260727_operator-key-ansi-layout-assumption.md`).
+    /// 오퍼레이터 키만은 ANSI 키코드다 — 화살표와 달리 레이아웃 의존적이라 **논리 키코드**로
+    /// 낸다. 비-QWERTY에서는 어댑터가 게시 직전 실제 키코드로 치환한다
+    /// (`20260806_non-qwerty-command-key-handling.md`).
     private static let cut = KeyStroke(kVK_ANSI_X, [.maskCommand])
     private static let copy = KeyStroke(kVK_ANSI_C, [.maskCommand])
 }

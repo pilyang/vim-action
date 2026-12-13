@@ -33,7 +33,7 @@ Vim의 wise 전환은 **앵커와 포커스 양쪽**에 새 wise를 재적용한
 
 반대로 `V`→`v`는 절반조차 할 것이 없다. 반올림은 **되돌릴 수 없는 파괴적 변환**이라(원래 엔드포인트가 남아 있지 않다) 포커스에 적용할 역연산이 존재하지 않는다. 게시할 것이 없다는 점은 `[]`와 같지만, 두 값의 차이는 **단계 4 게이트에서 드러난다**: `[]`는 조용히 성공을 주장하고 `nil`은 로그를 남긴다. 릴리스 금지 게이트의 판정 기준이 "무로그 삼킴이 없는가"이므로, 실제로 사용자 기대와 화면이 어긋나는 이 케이스는 로그에 잡혀야 한다.
 
-개행을 포함하는 방향(`Shift-↓` 후 `Shift-Cmd-←`)인 것은 [linewise 개행 반올림](20260727_linewise-newline-rounding.md)이 세운 delete/yank 규칙과 같다 — `V` 진입이 `dd`의 선택 접두(`Cmd-←, Shift-↓`)와 일관되므로, 전환도 같은 "줄 + 개행" 단위를 써야 `Vd`와 `vVd`가 같은 것을 지운다. `Shift-↓` 단독이 아니라 `Shift-Cmd-←`를 덧붙이는 이유는 포커스가 **임의의 열**에 있기 때문이다: `↓`는 열을 보존하므로 줄 중간에서 내려가면 다음 줄 중간에 떨어진다. `dd`에서는 선행 `Cmd-←`로 이미 열 0이라 이 문제가 없었다.
+개행을 포함하는 방향(`Shift-↓` 후 `Shift-Cmd-←`)인 것은 linewise 개행 반올림이 세운 delete/yank 규칙과 같다 — `V` 진입이 `dd`의 선택 접두(`Cmd-←, Shift-↓`)와 일관되므로, 전환도 같은 "줄 + 개행" 단위를 써야 `Vd`와 `vVd`가 같은 것을 지운다. `Shift-↓` 단독이 아니라 `Shift-Cmd-←`를 덧붙이는 이유는 포커스가 **임의의 열**에 있기 때문이다: `↓`는 열을 보존하므로 줄 중간에서 내려가면 다음 줄 중간에 떨어진다. `dd`에서는 선행 `Cmd-←`로 이미 열 0이라 이 문제가 없었다.
 
 비멱등성을 수용한 이유는 대안이 개행을 버리는 것뿐이기 때문이다. 포커스를 **현재 줄 끝**(`Shift-Cmd-→`)까지만 밀면 멱등해지지만 개행이 빠져 `vVd`가 줄을 병합한다 — linewise의 핵심 시맨틱을 잃는다. `vVvV`를 연타하는 사용은 실질적으로 없는 반면 개행 누락은 모든 `vVd`에서 나타나므로, 빈도·심각도 양쪽에서 개행 보존이 이긴다.
 
@@ -49,4 +49,4 @@ Vim의 wise 전환은 **앵커와 포커스 양쪽**에 새 wise를 재적용한
 - 갱신한 architecture reference: [strategy-dispatch.md](../../architecture/references/strategy-dispatch.md), [mode-engine.md](../../architecture/references/mode-engine.md)
 - `VimAction/VisualKeyMapper.swift`의 `switchSelectionWise(linewise:)`, 골든 2행
 - 사용자 노출 편차 3종 — 도그푸딩 시 버그로 오인 금지
-- 관련: [Visual 출력 계약](20260723_visual-output-contract.md), [begin 리셋·switchWise 분리](20260723_visual-output-contract.md), [linewise 개행 반올림](20260727_linewise-newline-rounding.md), [무상태 확장](20260728_visual-extend-stateless-no-linewise-rounding.md)
+- 관련: [Visual 출력 계약](20260723_visual-output-contract.md), [begin 리셋·switchWise 분리](20260723_visual-output-contract.md), [무상태 확장](20260728_visual-extend-stateless-no-linewise-rounding.md)

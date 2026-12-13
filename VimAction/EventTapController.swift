@@ -210,6 +210,10 @@ final class EventTapController {
     /// 같은 컨텍스트여야 한다 (격리를 건너는 값이 애초에 없게). 큐가 직렬인 것도 계약이다:
     /// 키 입력 여러 건의 키스트로크 순서가 뒤섞이면 캐럿이 엉뚱한 곳으로 간다.
     ///
+    /// 큐를 컨트롤러의 `private let`이 아니라 이 sink 클로저가 쥐는 이유: 배선 테스트가
+    /// `ActionExecutor(postEvent:)`와 같은 seam으로 동기 수집기를 넣어 즉시 단언한다 —
+    /// 큐 홉의 존재는 어차피 실기기 검증 몫이다.
+    ///
     /// 이 큐는 디스패치 경로 **AX 읽기**의 컨텍스트이기도 하다: 어댑터가 `context.processID`로
     /// 액션마다 캐럿 주변을 읽으므로(lazy), 콜백·메인은 AX 무접촉을 유지한 채 Notion의
     /// 키당 7~16ms짜리 `selectedRange`가 이 버스트 안에만 머문다.
@@ -830,7 +834,7 @@ final class EventTapController {
         // 앱 게이트 — disable 앱에서는 VimAction이 존재하지 않는 것처럼 통과시킨다.
         // 엔진 진입 **전**이라 모드 상태는 자연히 동결된다: 리셋하지 않으므로 disable 앱에
         // 다녀와도 이전 모드 그대로다. 디스패치 시점에 막으면 엔진이 평소처럼 키를 삼키는데
-        // 실행만 안 돼 "죽은 키"가 된다 (20260726_m2-app-gate-pre-engine-passthrough).
+        // 실행만 안 돼 "죽은 키"가 된다.
         guard !frontmostAppGate.isFrontmostAppDisabled else {
             return Unmanaged.passUnretained(event)
         }

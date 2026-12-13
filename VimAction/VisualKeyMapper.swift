@@ -612,7 +612,7 @@ nonisolated enum VisualKeyMapper {
     private static let enterCharwise = [KeyStroke(kVK_RightArrow, [.maskShift])]
 
     /// `V` — 현재 줄을 개행까지 통째로. `dd`의 선택 접두와 같은 시퀀스다
-    /// (`20260727_linewise-newline-rounding.md`의 delete/yank 반올림과 일관).
+    /// (`EditKeyMapper`의 delete/yank linewise 반올림과 일관).
     private static let enterLinewise = [
         KeyStroke(kVK_LeftArrow, [.maskCommand]),
         KeyStroke(kVK_DownArrow, [.maskShift]),

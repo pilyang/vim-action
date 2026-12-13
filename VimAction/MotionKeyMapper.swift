@@ -30,9 +30,8 @@ nonisolated struct KeyStroke: Equatable, Sendable {
 ///
 /// Keyboard 전략은 캐럿(문자 사이) 모델이라 macOS에 프리미티브가 없는 곳은 조합·수렴으로
 /// 처리한다: `wordForward`·`lineFirstNonBlank`는 3타 조합(단어 끝을 지나친 뒤 시작 복귀),
-/// append 전용 모션은 `charRight`·`lineEnd`와 자연 수렴. 정확한 의미는 AX 어댑터의 몫이다
-/// (`20260726_motion-keystroke-mapping-contract.md`,
-/// `20260726_word-forward-first-nonblank-multi-stroke.md`).
+/// append 전용 모션은 `charRight`·`lineEnd`와 자연 수렴. 정확한 의미는 AX 어댑터의 몫이다.
+/// 합성 `Ctrl-←/→` 계열은 쓰지 않는다 — macOS 시스템 단축키(Spaces 전환)를 트리거할 수 있다.
 nonisolated enum MotionKeyMapper {
     /// 프로파일 재정의·disable의 **단일 조회 지점** — 모든 소비자(편집의 선택, Visual의
     /// 확장, 명령 계열의 위치 접두)가 이 함수를 거치므로, 재정의는 `G`를 고치면 `dG`·`vG`가
@@ -67,8 +66,10 @@ nonisolated enum MotionKeyMapper {
         case .lineDown:
             return [KeyStroke(kVK_DownArrow)]
         case .wordForward:
-            // "다음 단어 시작"이 macOS에 없어 단어 끝을 지나친 뒤 시작으로 복귀
-            // (`20260726_word-forward-first-nonblank-multi-stroke.md` — 수용 엣지 포함).
+            // "다음 단어 시작"이 macOS에 없어 단어 끝을 지나친 뒤 시작으로 복귀.
+            // 수용 엣지(Vim과 다름): 캐럿이 정확히 단어 끝이면(`e` 직후) 한 단어를 건너뛰고,
+            // 문서 마지막 단어 안에서는 그 단어 시작으로 후퇴한다. 반복 `w`는 매번 단어
+            // 시작에 착지하므로 정상 연쇄된다.
             return [
                 KeyStroke(kVK_RightArrow, [.maskAlternate]),
                 KeyStroke(kVK_RightArrow, [.maskAlternate]),
@@ -82,6 +83,8 @@ nonisolated enum MotionKeyMapper {
             return [KeyStroke(kVK_LeftArrow, [.maskCommand])]
         case .lineFirstNonBlank:
             // 첫 비공백 개념이 macOS에 없어 줄 시작 → 첫 단어 끝 → 그 시작으로 복귀.
+            // 2타(`Cmd-←, Opt-→`)는 첫 단어 **끝**에 착지해 기각. 수용 엣지: 공백뿐인 줄에서는
+            // `Opt-→`가 줄을 넘어 다음 줄 첫 단어 시작에 착지한다.
             return [
                 KeyStroke(kVK_LeftArrow, [.maskCommand]),
                 KeyStroke(kVK_RightArrow, [.maskAlternate]),

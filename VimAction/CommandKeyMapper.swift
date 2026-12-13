@@ -11,8 +11,7 @@ import VimEngine
 ///
 /// v1은 레지스터가 없고 시스템 클립보드가 무명 레지스터다. 우리가 방금 게시한 편집이라면
 /// wise를 우리가 알고 있고(`PasteWiseResolver`), **외부에서 복사된 내용만** 아래 끝 개행
-/// 휴리스틱으로 추론한다 (`20260730_paste-wise-trailing-newline-heuristic.md`,
-/// `20260730_paste-wise-from-our-own-edit.md`).
+/// 휴리스틱으로 추론한다 (`20260806_paste-wise-resolution.md`).
 nonisolated enum PasteWise: Equatable, Sendable {
     case charwise
     case linewise
@@ -36,8 +35,7 @@ nonisolated enum PasteWise: Equatable, Sendable {
 /// 이 매퍼가 맡는 다섯 액션(`o`/`O`, `p`/`P`, `u`, `Ctrl-r`, 스크롤)의 공통점은
 /// **앱의 네이티브 명령·키에 그대로 위임한다**는 것이다 — 모션의 캐럿 이동이나 편집의
 /// "선택 후 오퍼레이터"와 달리 우리가 의미를 조립하지 않는다. 그래서 위치를 잡는 접두만
-/// 모션 매핑을 재사용하고, 끝은 항상 명령 키 한 종류다
-/// (`20260730_command-key-mapper-scope.md`).
+/// 모션 매핑을 재사용하고, 끝은 항상 명령 키 한 종류다.
 ///
 /// 반환 `nil`은 **미지원**(스킵+로그)이다. 네 매퍼 공통으로 "지원 ⟹ 빈 시퀀스 아님"이
 /// 불변식이라, 게시할 것이 없는 경우는 `nil`로만 표현한다.
@@ -133,6 +131,9 @@ nonisolated enum CommandKeyMapper {
     /// "종결자 없는 마지막 줄"이라 linewise `p`가 상시 이 경로로 떨어지는데, 거기서 `Return`은
     /// 대개 submit이다(`.openLine` 게이트와 같은 축·같은 근거). 호출측이 위임으로 낙하하면
     /// 현행 동작(`P` 퇴행)이라 새 위험이 없다.
+    ///
+    /// count는 `Cmd-V` 연타라 undo도 count 단위다. 패스트보드에 count배 텍스트를 써서 한 번에
+    /// 붙이는 폴딩은 기각했다 — 사용자 클립보드를 훼손하고 앱의 비동기 읽기와 경합한다.
     static func pasteDelegatedGroups(
         count: Int, appendsLine: Bool, family: ElementFamily, profile: ResolvedProfile = .empty
     ) -> [[KeyStroke]]? {
@@ -175,6 +176,9 @@ nonisolated enum CommandKeyMapper {
             // no-op이고, **마지막 줄에서는 `→`가 포화**하므로 그것이 없으면 `Cmd-V`가 마지막
             // 줄에 내용을 이어붙이고 개행을 남긴다(기존 텍스트 훼손). 보정자가 있으면 최악이
             // "`p`가 `P`로 퇴행"(한 줄 위, 구조는 온전)이다.
+            // 기각: `Cmd-→, Return` + `Cmd-V`는 클립보드가 이미 개행으로 끝나 모든 linewise
+            // 붙여넣기가 빈 줄을 남기고 `Return`의 submit 위험이 `p`로 번진다. `↓, Cmd-←`는
+            // 마지막 줄에서 `↓`의 동작이 엔진마다 더 크게 갈린다.
             guard let lineEnd = move(.lineEnd, profile),
                 let charRight = move(.charRight, profile),
                 let lineStart = move(.lineStart, profile)
@@ -190,7 +194,12 @@ nonisolated enum CommandKeyMapper {
     ///
     /// `O`가 `↑, Cmd-→, Return`이 아니라 "줄 시작에서 개행 → `↑`"인 이유는 **첫 줄**이다 —
     /// 거기서는 선행 `↑`가 no-op이라 조용히 `o`로 퇴행한다(`O`를 가장 많이 쓰는 자리에서
-    /// 틀린다). 이 순서는 첫 줄에서도 맞는다 (`20260730_openline-return-sequence.md`).
+    /// 틀린다). 이 순서는 첫 줄에서도 맞는다.
+    ///
+    /// 수용: autoindent가 없어 0열에서 시작하고, 소프트 랩 문단에서 `O`는 빈 줄을 만들지
+    /// 못한다(`Cmd-←`가 시각 행 시작이라 `Return`이 문단을 쪼갠다). `Ctrl-O`
+    /// (`insertNewlineIgnoringFieldEditor:`)는 웹/Electron이 바인딩 사전을 보지 않아 커버리지가
+    /// 반쪽이라 이연했다 — 캐럿 위치를 실측한 뒤 재검토한다.
     ///
     /// `nil`은 셋이다 — `.textField` 게이트, `open_line` disable(`newLine`), `O`의 복귀 모션
     /// disable. 전부 호출측이 위임 경로로 낙하시키면 기존 분류가 `.unsupported`/
@@ -230,6 +239,8 @@ nonisolated enum CommandKeyMapper {
     /// 스크롤 줄 수는 1...200이라는 이야기가 하나가 된다. 하한 `max(1, …)`은 안전 필수다:
     /// 뷰포트 1~2줄에서 `full = n − 2`가 0·음수가 되는데 `Array(repeating:count:)`는 음수에서
     /// 트랩하고, 0은 "지원 ⟹ 빈 시퀀스 아님" 불변식을 깬다.
+    /// 상한은 실뷰포트 제한이 아니라 오보·폭주 차단이다 — 실측 최대(TextEdit 세로 풀스크린
+    /// 118~120줄)에 맞춘 120은 4K 세로(~150줄)에서 덜 스크롤해 기각했다.
     private static let viewportLineClamp = 200
 
     /// 이 스크롤이 뷰포트 읽기를 묻는가 — 어댑터가 읽을지 정하는 술어다
@@ -244,7 +255,11 @@ nonisolated enum CommandKeyMapper {
 
     /// 우선순위 사다리: **프로파일 명시값 > AX 정확값 > 코드 상수 15/30.** 사용자가 적은 값은
     /// 언제나 이기고, AX는 코드 상수만 대체한다 — 그래서 읽기 실패(`nil`)의 폴백이 현행과
-    /// 바이트 동일이다. 산식은 Vim 그대로다: half = 뷰포트 절반, full = 뷰포트 − 2(문맥 겹침).
+    /// 바이트 동일이다. 산식은 Vim 그대로다: half = 뷰포트 절반, full = 뷰포트 − 2(`Ctrl-f`의
+    /// 문맥 2줄 겹침).
+    ///
+    /// AX > 프로파일은 기각했다 — AX가 visible을 오보하는 앱(Notion 실측)에서 사용자가 고칠
+    /// 수단이 사라진다. 번들 Notion 프로파일의 12/24가 그 실사례다.
     private static func lineCount(
         for extent: VimAction.ScrollExtent, _ profile: ResolvedProfile, _ viewportLines: Int?
     ) -> Int {
@@ -270,10 +285,9 @@ nonisolated enum CommandKeyMapper {
     /// `Return`은 화살표처럼 레이아웃 무관 고정 키코드다.
     private static let returnKey = KeyStroke(kVK_Return)
 
-    /// 명령 단축키는 ANSI 키코드라 QWERTY 계열을 가정한다
-    /// (`20260727_operator-key-ansi-layout-assumption.md`). **`Cmd-Z`는 그 가정의 위험 등급이
-    /// 다르다** — AZERTY에서 이 자리는 `w`라 `u`가 `Cmd-W`(창 닫기)로 나간다
-    /// (`20260730_cmd-z-ansi-layout-escalation.md`).
+    /// 명령 단축키는 ANSI 키코드를 **논리 키코드**로 낸다. 비-QWERTY에서는 어댑터가 게시 직전
+    /// 실제 키코드로 치환한다 — 그대로 나가면 AZERTY에서 이 `Cmd-Z` 자리는 `w`라 `u`가
+    /// `Cmd-W`(창 닫기)로 나간다 (`20260806_non-qwerty-command-key-handling.md`).
     private static let pasteKey = KeyStroke(kVK_ANSI_V, [.maskCommand])
     private static let undoKey = KeyStroke(kVK_ANSI_Z, [.maskCommand])
     private static let redoKey = KeyStroke(kVK_ANSI_Z, [.maskShift, .maskCommand])

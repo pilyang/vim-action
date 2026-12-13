@@ -832,7 +832,7 @@ struct KeyboardAdapterAbortTests {
 ///
 /// 오퍼레이터(`Cmd-X`/`Cmd-C`)의 의미가 직전 선택 스트로크의 착지에 의존하는데, Notion은
 /// 0간격 버스트에서 선택이 착지하기 전에 오퍼레이터를 처리해 "선택 없는 `Cmd-C` = 블록
-/// 전체 복사"가 됐다 (`y$` 도그푸딩 실측 — `20260831_edit-group-stroke-pacing.md`).
+/// 전체 복사"가 됐다 (`y$` 도그푸딩 실측 — `20260831_stroke-pacing-scope.md`).
 struct KeyboardAdapterEditPacingTests {
     /// 경계는 청크 폭(8) 재사용이다 — 카운트 버스트(`500x` = 501타 단일 그룹)는 "카운트
     /// 버스트 타이밍 현행 유지" 제약대로 페이싱 밖에 남는다.
@@ -1132,7 +1132,7 @@ struct KeyboardAdapterLayoutGateTests {
         #expect(keyCodes(of: posted) == [Int64(kVK_ANSI_Z), Int64(kVK_ANSI_Z)])
     }
 
-    // MARK: 역조회 치환 (`20260806_non-qwerty-command-key-reverse-lookup.md`)
+    // MARK: 역조회 치환 (`20260806_non-qwerty-command-key-handling.md`)
 
     /// AZERTY 실측 표 — z만 W 자리(13)로 옮겨가고 x/c/v는 QWERTY와 같다.
     private static let azertyCodes: [Character: CGKeyCode] = [

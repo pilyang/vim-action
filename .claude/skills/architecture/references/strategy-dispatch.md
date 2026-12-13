@@ -28,7 +28,7 @@ paths:
 - 최전면 앱이 `config.yaml` 의 앱별 off 목록이면 번역·엔진 없이 원본 키를 통과시킨다. 엔진 모드는 동결한다(리셋 없음)
 - 최전면 bundleID 는 `@MainActor` 캐시(`FrontmostAppGate`)를 `NSWorkspace` 앱 활성화 알림이 갱신하고, 콜백은 캐시만 읽는다
 
-> **why:** 디스패치 시점 게이트는 키를 삼킨 뒤 실행만 막아 "죽은 키"가 된다. 관련 결정: [20260726_m2-app-gate-pre-engine-passthrough.md](../../decisions/references/20260726_m2-app-gate-pre-engine-passthrough.md), [20260802_config-files-user-owned-yaml.md](../../decisions/references/20260802_config-files-user-owned-yaml.md)
+> **why:** 디스패치 시점 게이트는 키를 삼킨 뒤 실행만 막아 "죽은 키"가 된다. 관련 결정: [20260802_config-files-user-owned-yaml.md](../../decisions/references/20260802_config-files-user-owned-yaml.md)
 
 ## 선택 플로우 (VimAction 마다)
 

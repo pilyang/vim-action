@@ -128,7 +128,7 @@ enum KeyTranslator {
     /// 생략의 판별값이다. 입력 번역의 ASCII-capable 방어는 출력을 덮지 못한다: 매퍼는 ANSI
     /// 키코드를 논리 키코드로 내고 대상 앱이 활성 레이아웃으로 재해석하므로, 치환 없이는
     /// AZERTY에서 `u`의 `Cmd-Z`가 `Cmd-W`(창 닫기)가 된다
-    /// (`20260730_cmd-z-ansi-layout-escalation.md`). true면 어댑터가 치환을 생략한다 —
+    /// (`20260806_non-qwerty-command-key-handling.md`). true면 어댑터가 치환을 생략한다 —
     /// 현행 바이트 동일이 증명이고, 비-QWERTY에서만 `commandKeyCodes` 치환이 활성이다.
     ///
     /// 게시 큐의 어댑터가 읽으므로 잠금 상자다. 초기값 true인 이유: 값은 translate 경로(메인)가
@@ -164,7 +164,7 @@ enum KeyTranslator {
     /// 현재 레이아웃에서 합성 명령 키 문자(`z/x/c/v`)를 내는 키코드의 역조회 표 —
     /// 비-QWERTY에서 어댑터가 게시 직전 논리 ANSI 키코드(6/7/8/9)를 치환하는 입력이다.
     /// 잠금 상자·갱신 시점·초기값의 논리는 전부 `hasQwertyCommandKeys`와 같다
-    /// (`20260806_non-qwerty-command-key-reverse-lookup.md`).
+    /// (`20260806_non-qwerty-command-key-handling.md`).
     private nonisolated static let commandKeyCodesBox = OSAllocatedUnfairLock<
         [Character: CGKeyCode]
     >(initialState: [

@@ -79,7 +79,7 @@ struct CommandMappingFixture: Sendable, CustomTestStringConvertible {
 /// `o`/`O` — 엔진이 이미 Insert로 전이했으므로 뒤에 붙일 키가 없다.
 ///
 /// `O`가 `↑, Cmd-→, Return`이 아닌 것이 핵심이다 — 그 순서는 **첫 줄에서 `↑`가 no-op이라
-/// 조용히 `o`로 퇴행**한다(`20260730_openline-return-sequence.md`).
+/// 조용히 `o`로 퇴행**한다.
 let openLineFixtures: [CommandMappingFixture] = [
     .init("o", .openLine(above: false), [cmdRight, ret]),
     .init("O", .openLine(above: true), [cmdLeft, ret, up]),
@@ -137,8 +137,7 @@ let refinedScrollFixtures: [CommandMappingFixture] = [
 ///
 /// 위치 접두는 **1회만**이고 `Cmd-V`만 반복한다. linewise `p`의 꼬리 `Cmd-←`는 멱등
 /// 보정자다 — 내부 줄에서는 no-op, 마지막 줄에서는 `→` 포화를 보정해 "이어붙이기+개행"
-/// 대신 "한 줄 위에 붙여넣기"로 퇴행시킨다
-/// (`20260730_paste-wise-trailing-newline-heuristic.md`).
+/// 대신 "한 줄 위에 붙여넣기"로 퇴행시킨다.
 let pasteFixtures: [CommandMappingFixture] = [
     .init("p (charwise)", .paste(before: false, count: 1), wise: .charwise, [right, pasteKey]),
     .init("P (charwise)", .paste(before: true, count: 1), wise: .charwise, [pasteKey]),
@@ -203,7 +202,7 @@ struct PasteWiseFixture: Sendable, CustomTestStringConvertible {
 
 /// 끝 개행 휴리스틱. 우리 편집과의 정합이 이 표의 존재 이유다 — `dd`·`yy`는 `Shift-↓`로
 /// 개행까지 잡아 linewise로 판정되고, `cc`는 `Shift-Cmd-→`라 개행이 없어 charwise가 된다
-/// (수용 편차, `20260730_paste-wise-trailing-newline-heuristic.md`).
+/// (`20260806_paste-wise-resolution.md`).
 let pasteWiseFixtures: [PasteWiseFixture] = [
     .init("텍스트 없음(비텍스트 클립보드)", nil, nil),
     .init("빈 문자열", "", nil),

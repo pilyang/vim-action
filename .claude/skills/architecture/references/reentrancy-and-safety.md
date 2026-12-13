@@ -152,7 +152,7 @@ flowchart LR
 
 - `CGEvent` 생성과 게시는 같은 컨텍스트(게시 직렬 큐)여야 한다. 컨트롤러는 sink 클로저 하나만 알고, 큐의 소유자·수명이 곧 그 클로저다
 - 실행 중단 래치만은 컨트롤러가 소유해 sink 팩토리에 주입한다. sink 가 dispatch 마다 세대를 받아 어댑터에 중단 질의 클로저로 넘기므로 `dispatchActions` 시그니처는 그대로다
-- 기본 sink 와 앱 게이트는 XCTest 하위에서 무해한 것으로 바꿔치기된다. 그냥 두면 테스트가 실제 키를 머신에 주입하거나, disable 앱(Ghostty) 터미널에서 게이트가 켜져 결정 테스트가 뒤집힌다 ([20260726_m2-execution-wiring-shape.md](../../decisions/references/20260726_m2-execution-wiring-shape.md))
+- 기본 sink 와 앱 게이트는 XCTest 하위에서 무해한 것으로 바꿔치기된다. 그냥 두면 테스트가 실제 키를 머신에 주입하거나, disable 앱(Ghostty) 터미널에서 게이트가 켜져 결정 테스트가 뒤집힌다
 - 실행 범위는 v1 어휘 전체다. 매퍼가 `nil` 을 내는 것(aw·따옴표·괄호쌍 오브젝트 — 양 경로 공통, 조건 미충족 시의 `V`→`v` 전환)만 미지원 스킵 + DEBUG 로그다. 게시 전 게이트는 요소 걸러내기와 비-QWERTY 레이아웃 가드 두 축이다 ([keyboard-adapter.md](keyboard-adapter.md))
 - 스크롤 반복은 엔진이 33 으로 클램프한다. 액션당 수십 타로 증폭되는 유일한 어휘라 1,000 클램프를 우회하기 때문이다 (근거는 엔진의 `maxScrollCount` 주석)
 - 첫 실호출 보고 경로는 `AXWriter` 쪽이다. Keyboard 게시 경로는 오류를 돌려주지 않아 보고가 없다. 분류는 default-deny 화이트리스트다. 실보고는 `.failure` 만이고 `.illegalArgument`·`.cannotComplete` 는 관측·경합 스킵으로 확정이다 ([ax-adapter.md](ax-adapter.md))
@@ -177,7 +177,7 @@ flowchart LR
 - 탭 콜백의 동기 구간은 "번역 + 순수 엔진 step + 캐시된 컨텍스트 읽기" 까지만이다. OS 탭 타임아웃은 콜백 스레드와 무관해 탭 생존은 스레드 배치가 아니라 이 불변식이 지킨다 ([20260725_tap-main-runloop-and-callback-light.md](../../decisions/references/20260725_tap-main-runloop-and-callback-light.md))
 - 이벤트 게시는 반드시 `ActionExecutor` 를 거친다 — "프리미티브당 통로 하나" 가 공통 규칙이고, 우회 경로가 생기면 마커 불변식을 감사할 수 없다
 - `ActionExecutor` 와 `SyntheticEventMarker` 는 스레드 자유 타입이다(타입 단위 `nonisolated`, `ActionExecutor` 는 `Sendable` 명시). 게시는 콜백 밖 직렬 큐에서, 마커 판독은 메인 탭 콜백과 킬 탭 전용 스레드 양쪽에서 일어난다. 게시 클로저 계약은 `@Sendable (CGEvent) -> Void` 다
-- 합성 `CGEvent` 는 `post` 를 호출하는 그 컨텍스트(직렬 큐)에서 만든다 — `CGEvent` 는 `Sendable` 이 아니다. 우회(`nonisolated(unsafe)`)가 필요해졌다면 이 계약을 재검토할 시점이다 ([20260726_action-executor-nonisolated-sendable.md](../../decisions/references/20260726_action-executor-nonisolated-sendable.md))
+- 합성 `CGEvent` 는 `post` 를 호출하는 그 컨텍스트(직렬 큐)에서 만든다 — `CGEvent` 는 `Sendable` 이 아니다. 우회(`nonisolated(unsafe)`)가 필요해졌다면 이 계약을 재검토할 시점이다
 - 마커 없는 합성 이벤트는 존재하지 않는다. 마커를 빠뜨리면 탭이 자기 출력을 재해석해 무한 루프가 된다. 마커 확인은 `handleKeyDown` 의 최우선 판정이다 — 어떤 상태 가드보다 앞
 - 안전장치 탭은 메인 탭과 생명주기를 공유하지 않는다. 메인 탭의 off/failed/재설치와 무관하게 살아 있고, 정리 시점은 앱 종료뿐이다
 - 킬 탭 콜백은 메인 격리를 가정하지 않는다. 메인과 공유하는 상태(탭 포트, 킬 요청 래치)는 전부 잠금을 거친다 (`TapPortBox`, `OSAllocatedUnfairLock`)

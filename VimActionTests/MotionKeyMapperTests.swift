@@ -9,7 +9,7 @@ import Testing
 import VimEngine
 @testable import VimAction
 
-/// 매핑 계약 결정 문서(`20260726_motion-keystroke-mapping-contract.md`)의 매핑표 한 행.
+/// `MotionKeyMapper` 매핑표의 한 행.
 /// **이 픽스처가 곧 계약이다** — 표가 바뀌면 여기가 먼저 바뀐다.
 struct MotionMappingFixture: Sendable, CustomTestStringConvertible {
     var motion: Motion
@@ -30,8 +30,7 @@ let motionMappingFixtures: [MotionMappingFixture] = [
     .init(.charRight, [KeyStroke(kVK_RightArrow)]),
     .init(.lineUp, [KeyStroke(kVK_UpArrow)]),
     .init(.lineDown, [KeyStroke(kVK_DownArrow)]),
-    // 3타 조합 — "다음 단어 시작"이 macOS에 없어 단어 끝을 지나친 뒤 시작으로 복귀
-    // (`20260726_word-forward-first-nonblank-multi-stroke.md`).
+    // 3타 조합 — "다음 단어 시작"이 macOS에 없어 단어 끝을 지나친 뒤 시작으로 복귀.
     .init(
         .wordForward,
         [

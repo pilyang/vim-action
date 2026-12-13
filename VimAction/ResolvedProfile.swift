@@ -44,7 +44,7 @@ nonisolated struct ResolvedProfile: Equatable, Sendable {
     let keyboardFamily: KeyboardFamily
     /// 스크롤 줄 수 재정의 — 명시값은 AX 뷰포트 정확값보다 **우선**하며 그 extent는 읽기
     /// 자체가 생략된다. `nil`이면 AX 뷰포트를 시도하고, 그것도 실패하면 `CommandKeyMapper`의
-    /// 코드 상수(15/30)다 (`20260806_scroll-line-count-priority-ladder.md`).
+    /// 코드 상수(15/30)다 (사다리와 그 이유는 `CommandKeyMapper.lineCount`).
     let halfPageLines: Int?
     let fullPageLines: Int?
     let motionOverrides: [Motion: Override]

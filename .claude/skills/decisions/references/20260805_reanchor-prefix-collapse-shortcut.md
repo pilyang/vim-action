@@ -24,7 +24,7 @@
 
 - 갱신한 architecture reference: [strategy-dispatch.md](../../architecture/references/strategy-dispatch.md)
 - `VimAction/VisualKeyMapper.swift` 재앵커 분기(`charLeftRefinement`·`wordBackwardRefinement`·`lineUpRefinement`)
-- 관련: [페이싱](20260805_visual-refined-group-stroke-pacing.md)
+- 관련: [페이싱](20260831_stroke-pacing-scope.md)
 
 ## Supersedes
 

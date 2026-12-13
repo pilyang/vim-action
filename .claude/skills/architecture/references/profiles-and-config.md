@@ -84,7 +84,7 @@ actions:
 - 키 이름 v1 11종: `left` `right` `up` `down` `return` `escape` `tab` `home` `end` `page_up` `page_down`. 문자 키는 v1 에서 제외한다
 - YAML 비노출: `chunkStrokes`/`chunkInterval`(실행 중단 래치의 안전장치 — 코드 상수), 마스터 토글·Normal 탈출 옵션(아래 경계)
 
-> **why:** 모션 단위·자기 키 교체·disable 의 매핑 값 통일, 소문자 표기의 근거와 기각한 대안: [20260802_profile-override-model-v1.md](../../decisions/references/20260802_profile-override-model-v1.md). scroll 우선순위는 AX 가 뷰포트를 오보하는 앱(번들 Notion 12/24)의 워크어라운드를 겸한다 ([20260806_scroll-line-count-priority-ladder.md](../../decisions/references/20260806_scroll-line-count-priority-ladder.md))
+> **why:** 모션 단위·자기 키 교체·disable 의 매핑 값 통일, 소문자 표기의 근거와 기각한 대안: [20260802_profile-override-model-v1.md](../../decisions/references/20260802_profile-override-model-v1.md). scroll 우선순위는 AX 가 뷰포트를 오보하는 앱(번들 Notion 12/24)의 워크어라운드를 겸한다 — AX 가 이기면 오보 앱에서 사용자가 고칠 수단이 사라진다
 
 ## 로더 강건성
 
@@ -113,7 +113,7 @@ actions:
 
 - `handleKeyDown` 이 키 입력 시점에 `profileProvider(frontmostBundleID)`(딕셔너리 읽기 — 콜백 경량)로 스냅샷을 떠 `DispatchContext`(family + profile)로 sink 에 싣는다
 - 재정의·disable 의 단일 조회 지점은 `MotionKeyMapper.keyStrokes(for:profile:)`(옵셔널 반환)다. 편집·Visual, 명령 접두(paste 위치·o/O·scroll 반복), yank collapse 까지 전파된다
-- disabled 는 `nil` 상향 전파로 복합 액션을 통째로 스킵한다. Visual 세션 메커니즘(진입·wise 전환·collapse)은 리터럴 유지다 ([20260802_profile-override-propagation-full-lookup.md](../../decisions/references/20260802_profile-override-propagation-full-lookup.md))
+- disabled 는 `nil` 상향 전파로 복합 액션을 통째로 스킵한다. Visual 세션 메커니즘(진입·wise 전환·collapse)은 리터럴 유지다
 - 어댑터의 `Mapping.disabledByProfile` 이 미지원과 별도로 집계된다(분류는 `.empty` 재조회). `.edit` 의 paste-wise 기억은 게시 확정 뒤에만 남는다
 - scroll 줄 수는 `CommandKeyMapper` 가 정한다: 프로파일 명시값 > AX 정확값 > 코드 상수 15/30
 

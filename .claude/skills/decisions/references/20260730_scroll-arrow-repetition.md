@@ -6,7 +6,7 @@
 
 ## 결정
 
-`Ctrl-d`/`Ctrl-u`/`Ctrl-f`/`Ctrl-b`를 **`↓`/`↑` 화살표의 N회 반복**으로 매핑한다. half=**15줄**, full=**30줄**이며 half/full은 더 이상 수렴하지 않는다. [페이지 키 수렴 결정](20260730_scroll-page-key-convergence.md)을 **supersede**하고, 그 결정이 수용했던 "캐럿 미동반 이탈"도 함께 철회한다.
+`Ctrl-d`/`Ctrl-u`/`Ctrl-f`/`Ctrl-b`를 **`↓`/`↑` 화살표의 N회 반복**으로 매핑한다. half=**15줄**, full=**30줄**이며 half/full은 더 이상 수렴하지 않는다. 페이지 키 수렴 결정을 **supersede**하고, 그 결정이 수용했던 "캐럿 미동반 이탈"도 함께 철회한다.
 
 줄 수는 뷰포트 높이를 모르는 상태의 **근사값**이다. M4 프로파일의 조절값이 되고, 요소 리졸버가 AX를 읽는 M5에서 정확해진다.
 
@@ -46,8 +46,8 @@
 - 골든 테이블 4행 교체, "half/full 수렴" 불변식 → "한 종류 화살표의 반복, full은 half의 2배"로 교체. "명령 키 1타" 불변식에 스크롤 예외(0타) 추가
 - 갱신한 architecture reference: [strategy-dispatch.md](../../architecture/references/strategy-dispatch.md)
 - M4 프로파일 요구사항: 줄 수 조절값. M5 요구사항: AX `AXVisibleCharacterRange`로 뷰포트 실측(도그푸딩에서 읽기 가능함을 확인했다)
-- 관련: [명령 매퍼 신설](20260730_command-key-mapper-scope.md) — 스크롤은 이 매퍼에서 유일하게 위임하지 않는 어휘가 됐다
+- 관련: 명령 매퍼 — 스크롤은 이 매퍼에서 유일하게 위임하지 않는 어휘가 됐다
 
 ## 대체한 결정
 
-- [20260730_scroll-page-key-convergence.md](20260730_scroll-page-key-convergence.md) — half/full 수렴 + 캐럿 미동반 수용.
+- 페이지 키 수렴 결정 (git 이력에만 남음) — half/full 수렴 + 캐럿 미동반 수용.

@@ -144,7 +144,7 @@ struct KeyTranslatorTests {
 }
 
 /// 역조회 픽스처 — 레이아웃 ID와 기대 표. 기대값은 세션 초입 프로브 실측이다
-/// (`20260806_non-qwerty-command-key-reverse-lookup.md`).
+/// (`20260806_non-qwerty-command-key-handling.md`).
 struct ReverseLookupFixture: Sendable, CustomTestStringConvertible {
     var name: String
     var inputSourceID: String

@@ -38,7 +38,7 @@ nonisolated struct KeyboardAdapter: Sendable {
 
     /// 현재 레이아웃에서 `z/x/c/v`를 내는 키코드의 역조회 표 — 비-QWERTY에서 게시 직전
     /// 논리 ANSI 키코드(6/7/8/9)를 치환하는 입력이다. 주입 이유·클로저인 이유는
-    /// `hasQwertyCommandKeys`와 같다 (`20260806_non-qwerty-command-key-reverse-lookup.md`).
+    /// `hasQwertyCommandKeys`와 같다 (`20260806_non-qwerty-command-key-handling.md`).
     private let commandKeyCodes: @Sendable () -> [Character: CGKeyCode]
 
     /// 캐럿 주변 텍스트 리더 — 무상태 시퀀스를 정확화하는 입력이다. 주입하는 이유는

@@ -6,7 +6,7 @@
 
 ## 결정
 
-[yank collapse는 항상 왼쪽](20260727_yank-collapse-to-range-start.md)의 단일 규칙을 Visual로 확장한다:
+yank collapse는 항상 왼쪽이라는 단일 규칙을 Visual로 확장한다:
 
 - `clearSelection` → **`←` 1타**
 - `.edit(op, .selection)` → 오퍼레이터 1타만. `.delete`/`.change`는 `Cmd-X`, **`.yank`는 `Cmd-C`만**이고 `←`를 붙이지 않는다.
@@ -47,4 +47,4 @@
 - `EditKeyMapper`의 타입 주석("모든 편집은 범위를 Shift+모션으로 선택한 뒤 오퍼레이터 1타")에 예외가 하나 생긴다 — 주석 갱신 필요
 - 골든: `EditKeyMapperTests`의 `sequenceEndsWithOperatorKey`가 yank는 `[Cmd-C, ←]`로 끝난다고 단언하므로 `.selection` 분기 필요 (**이 테스트가 함정의 방어선이므로 삭제 금지**)
 - 사용자 노출 편차: 전진 선택 후 Esc의 캐럿 위치 — 도그푸딩 시 버그로 오인 금지
-- 관련: [yank collapse 원 결정](20260727_yank-collapse-to-range-start.md), [charwise 진입 1문자 선택](20260728_visual-charwise-entry-inclusive-selection.md) (진입이 무게시면 이 `←`가 캐럿을 표류시킨다)
+- 관련: [charwise 진입 1문자 선택](20260728_visual-charwise-entry-inclusive-selection.md) (진입이 무게시면 이 `←`가 캐럿을 표류시킨다)

@@ -52,7 +52,7 @@ nonisolated enum Clipboard {
 /// 줄 끝 `x`가 개행을 잘라내면 charwise 내용이 개행으로 끝나 linewise로 오판된다.
 /// 클립보드를 쓰는 편집(delete·change는 `Cmd-X`, yank는 `Cmd-C`)은 전부 우리가 낸
 /// 것이라 내용의 wise를 우리가 알고 있으므로 휴리스틱을 거치지 않는다
-/// (`20260730_paste-wise-from-our-own-edit.md`). 휴리스틱은 외부 복사 전담이다.
+/// (`20260806_paste-wise-resolution.md`). 휴리스틱은 외부 복사 전담이다.
 ///
 /// **게시 직렬 큐가 이 인스턴스를 단독 소유한다** — `KeyboardAdapter.execute`가 그 큐 위에서만
 /// 불리므로 상태 접근이 직렬화된다. `@unchecked Sendable`은 컴파일러가 못 보는 그 사실의

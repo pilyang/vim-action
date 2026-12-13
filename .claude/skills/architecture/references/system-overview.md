@@ -50,7 +50,7 @@ graph LR
 - 메인 탭은 처음부터 active tap(`.defaultTap`)이고, 마스크는 keyDown + flagsChanged 다. flagsChanged 는 무수정 통과한다 — modifier 는 keyDown 의 flags 로 이미 엔진에 간다
 - run-loop 소스는 메인 런루프에 붙는다. 콜백은 그래서 `MainActor.assumeIsolated` 로 메인 격리를 가정한다
 - `EventTapController.handleKeyDown` 의 판정 순서: 마커 통과 → 실행 중단 래치 무효화 → 마스터 토글 off 통과 → 앱 게이트 통과 → `KeyTranslator` (nil 이면 통과) → `VimEngine.handle` → 결정 적용
-- 결정 적용: passthrough = 원본 통과, swallow = `nil`, replace = 원본을 삼키고 actions 를 주입된 **실행 sink** 로 넘긴다. sink 가 게시 직렬 큐 위에서 어댑터를 부른다 ([20260726_m2-execution-wiring-shape.md](../../decisions/references/20260726_m2-execution-wiring-shape.md))
+- 결정 적용: passthrough = 원본 통과, swallow = `nil`, replace = 원본을 삼키고 actions 를 주입된 **실행 sink** 로 넘긴다. sink 가 게시 직렬 큐 위에서 어댑터를 부른다
 - 앱 수준 게이트(config.yaml off 목록)는 엔진 진입 전이다 ([strategy-dispatch.md](strategy-dispatch.md))
 - 메뉴바 마스터 토글(`isInterceptionEnabled`)이 가로채기 on/off 를 지배하고, 백그라운드 워치독이 조용히 죽은 탭을 폴링·복구한다 ([reentrancy-and-safety.md](reentrancy-and-safety.md))
 - 메인 탭 포트는 `TapPortBox`(잠금 상자)에 둔다 — 킬 탭 스레드가 발동 시 같은 포트를 읽어 즉시 비활성화한다
