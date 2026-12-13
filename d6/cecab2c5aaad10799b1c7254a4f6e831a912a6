@@ -1,0 +1,176 @@
+VimAction/VisualKeyMapper.swift
+  s_a5870f3c164137::t_9a941d01fe797e 575
+.claude/skills/decisions/references/20260805_visual-refined-group-stroke-pacing.md
+  s_a5870f3c164137::t_5fa0fb35da2a9c 33
+.claude/skills/decisions/references/20260802_ax-reads-off-main-50ms-timeout.md
+  s_a5870f3c164137::t_1c91491a527b22 1-37
+.claude/skills/decisions/references/20260725_keyboard-first-mvp-build-order.md
+  s_a5870f3c164137::t_761c062052e17b 11
+.claude/skills/decisions/references/20260727_inner-word-anchor-via-word-end.md
+  s_a5870f3c164137::t_83f756afe62782 1
+Packages/VimActionCore/Sources/VimActionConfig/AppProfile.swift
+  s_a5870f3c164137::t_01b076c31d56db 76
+.claude/skills/decisions/references/20260806_charwise-paste-line-end-no-prefix.md
+  s_a5870f3c164137::t_02868399e2891e 15
+.claude/skills/decisions/references/20260728_visual-charwise-entry-inclusive-selection.md
+  s_a5870f3c164137::t_60afa8ee677894 26
+  s_a5870f3c164137::t_265c5e7412c25a 32
+VimActionTests/CommandKeyMapperTests.swift
+  s_a5870f3c164137::t_099743620fc849 229
+.claude/skills/decisions/references/20260730_command-key-mapper-scope.md
+  s_a5870f3c164137::t_ca84ef929f3150 35
+.claude/skills/decisions/SKILL.md
+  s_a5870f3c164137::t_ba2ba32af258ab 152-154
+  s_a5870f3c164137::t_eb80345b7993b3 165-168
+  s_a5870f3c164137::t_bcf35f8a1fd2c1 250-255
+VimAction/FocusedTextReader.swift
+  s_a5870f3c164137::t_070acf037bf69e 13
+  s_a5870f3c164137::t_68780f218c3742 61
+.claude/skills/decisions/references/20260723_visual-output-contract.md
+  s_a5870f3c164137::t_fb54e54e919baa 13
+VimAction/KeyboardAdapter.swift
+  s_a5870f3c164137::t_ad13bd249543bc 1621
+  s_a5870f3c164137::t_e73d31df21c0a1 909
+  s_a5870f3c164137::t_2d7649436b5276 22-24
+  s_a5870f3c164137::t_967c1c3a8a308c 561-565
+.claude/skills/decisions/references/20260806_scroll-line-count-priority-ladder.md
+  s_a5870f3c164137::t_3348b2bd300bc8 45
+.claude/skills/decisions/references/20260804_visual-switch-charwise-conditional.md
+  s_a5870f3c164137::t_1958ebf17075f4 11
+.claude/skills/decisions/references/20260804_visual-anchor-read-self-validation.md
+  s_a5870f3c164137::t_e9b8d3ac4e0529 36
+.claude/skills/decisions/references/20260803_keyboard-refinement-stale-read-direction.md
+  s_a5870f3c164137::t_23ddb2b62e233b 1-38
+Packages/VimActionCore/Sources/VimEngine/Key.swift
+  s_a5870f3c164137::t_88f381e978ee30 5-7
+VimActionTests/EditKeyMapperTests.swift
+  s_a5870f3c164137::t_68115d4819c247 417-418
+.claude/skills/decisions/references/20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md
+  s_a5870f3c164137::t_ace716bd5f651b 16
+.claude/skills/architecture/references/strategy-dispatch.md
+  s_a5870f3c164137::t_f8ae0cb78892f0 23
+  s_a5870f3c164137::t_ada2ff1b26fbc0 12,14,16,18,22,24-25,27-29,31,33,41,44,52-53,55,57,59-64,66-69,71,73,75-78,80,82,84-88
+VimAction/ExecutionAbortLatch.swift
+  s_a5870f3c164137::t_a84f3a21fa1155 22-23
+  s_a5870f3c164137::t_243257bad2bad7 10-14
+.claude/skills/architecture/references/focus-and-dispatch-reads.md
+  s_a5870f3c164137::t_6ff97c9161140c 13,15,17-27,29,31,33-37,39,41-46,48-49,51,53,55-59,61,63,65,67-73,75-78,80,82,84,86-91,93-97,99-133
+VimAction/CommandKeyMapper.swift
+  s_a5870f3c164137::t_627050a7467d5a 204
+.claude/skills/decisions/references/20260725_tap-main-runloop-and-callback-light.md
+  s_a5870f3c164137::t_e8e36f7106d50a 32
+.claude/skills/decisions/references/20260728_linewise-visual-line-wrap-accepted-edge.md
+  s_a5870f3c164137::t_8fb452c83052c5 29
+VimAction/DispatchContext.swift
+  s_a5870f3c164137::t_f7b80fa225ecec 20
+VimAction/FocusedTextAnalysis.swift
+  s_a5870f3c164137::t_899101b1874267 156
+  s_a5870f3c164137::t_f235f5961838af 273-274
+  s_a5870f3c164137::t_20ee00eaab4a10 44
+.claude/skills/decisions/references/20260801_element-family-resolution.md
+  s_a5870f3c164137::t_4f5c84fa5dd242 1-38
+.claude/skills/plans/references/m5-ax-adapter.md
+  s_a5870f3c164137::t_150e519b626bbe 146
+  s_a5870f3c164137::t_7d6db16e1ae679 16
+  s_a5870f3c164137::t_1213bb53961834 14
+  s_a5870f3c164137::t_318ffe0d35513b 22
+  s_a5870f3c164137::t_2d8dbf16c47aad 56
+  s_a5870f3c164137::t_ebcebf70fa096d 15
+  s_a5870f3c164137::t_907933455b13c6 27
+  s_a5870f3c164137::t_1babf8898e52d4 17
+.claude/skills/decisions/references/20260804_visual-backward-keyboard-reanchor.md
+  s_a5870f3c164137::t_c4b4b96a9ac607 17
+VimAction/FailureBurstCounter.swift
+  s_a5870f3c164137::t_ee0b3c06741bc4 18-22
+VimAction/FocusedElementResolver.swift
+  s_a5870f3c164137::t_5653050253340f 136
+  s_a5870f3c164137::t_d4b563d9f8eb0c 44
+  s_a5870f3c164137::t_bd0d07e4f7de8f 186
+  s_a5870f3c164137::t_ea015b67e5d9a7 30
+  s_a5870f3c164137::t_e162cdc18562e6 65
+  s_a5870f3c164137::t_efb102f2de7c51 15
+.claude/skills/decisions/references/20260730_paste-wise-trailing-newline-heuristic.md
+  s_a5870f3c164137::t_7bb40d3e95badc 30
+VimActionTests/FocusedElementResolverTests.swift
+  s_a5870f3c164137::t_c865461493e8a7 110
+  s_a5870f3c164137::t_4f66f26d26c864 19
+.claude/skills/decisions/references/20260726_m2-execution-wiring-shape.md
+  s_a5870f3c164137::t_dc782556ad30e0 21
+.claude/skills/decisions/references/20260726_kill-switch-tap-installation-lifecycle.md
+  s_a5870f3c164137::t_95c3397eb30673 1-40
+VimAction/AXRead.swift
+  s_a5870f3c164137::t_328525a92ccdb5 18
+VimAction/EditKeyMapper.swift
+  s_a5870f3c164137::t_730f6bee4ab381 53,55
+  s_a5870f3c164137::t_9c8095928982fd 131-132
+  s_a5870f3c164137::t_ef21f81ab8fe3e 260-261
+  s_a5870f3c164137::t_c9975b70a11aec 48
+  s_a5870f3c164137::t_96e13cb080e1c1 259
+VimAction/ViewportReader.swift
+  s_a5870f3c164137::t_fc8409dae2915f 18-21
+Packages/VimActionCore/Tests/VimEngineTests/CtrlComboFixtures.swift
+  s_a5870f3c164137::t_f2e334bfa99b59 12-13
+Packages/VimActionCore/Tests/VimEngineTests/FixtureSupport.swift
+  s_a5870f3c164137::t_bf5f8f34a606e6 9,11
+  s_a5870f3c164137::t_9acd7d4a2d9a5d 10
+Packages/VimActionCore/Sources/VimEngine/VimEngine.swift
+  s_a5870f3c164137::t_45b3a31d250686 446-449
+.claude/skills/decisions/references/20260728_visual-extend-stateless-no-linewise-rounding.md
+  s_a5870f3c164137::t_d718e38e0a6a14 64
+  s_a5870f3c164137::t_95853cca7bfc72 45
+.claude/skills/architecture/references/keyboard-adapter.md
+  s_a5870f3c164137::t_e9418159445e2d 112
+  s_a5870f3c164137::t_ed73dbe13695d5 126
+  s_a5870f3c164137::t_0074e49dff7479 49
+  s_a5870f3c164137::t_052c2e857d1dc7 85
+  s_a5870f3c164137::t_04c7fb23c1e46b 81,83
+  s_a5870f3c164137::t_c764823ff4a883 18
+  s_a5870f3c164137::t_64abb8efbd39c8 35
+  s_a5870f3c164137::t_e4d080e087532d 84
+.claude/skills/decisions/references/20260803_soft-wrap-linewise-not-resolved-by-window-read.md
+  s_a5870f3c164137::t_806c0300a6f27c 30
+VimAction/AXWriteEffects.swift
+  s_a5870f3c164137::t_b3b3b57ed2891d 72-73
+  s_a5870f3c164137::t_a916f4d767fcee 18-21
+.claude/skills/decisions/references/20260726_action-executor-nonisolated-sendable.md
+  s_a5870f3c164137::t_1fba727e53f70c 17
+.claude/skills/architecture/references/reentrancy-and-safety.md
+  s_a5870f3c164137::t_eb50bdd267aae8 13,15,30,32-33,35-36,40,46,48-57,60,63,66-67,69,71,73,77,79,82-84,86-90,93,95-101,103-109,112,115-124,127,131,133-134,137-155,157,160-163,165-167,169,171-173,175-176,182-194,196,198
+  s_a5870f3c164137::t_df53ff274a44df 59,74-75,81,85,128-129,136,156,158-159,168,179,181
+  s_a5870f3c164137::t_b7559742ccf4a8 34,38,42,44,61-62,64-65,91,111,113,126,135,164,170,177-178,180,195,197,199
+  s_a5870f3c164137::t_c690e61e30f1b2 110,114
+.claude/skills/architecture/references/mode-engine.md
+  s_a5870f3c164137::t_fb814c8d0aca84 58-59
+  s_a5870f3c164137::t_0536ad83aad296 123-124,126-128
+  s_a5870f3c164137::t_3d06723b567e0d 68
+  s_a5870f3c164137::t_e34c78114dca40 41
+  s_a5870f3c164137::t_d7621c18a7dd27 45-47
+  s_a5870f3c164137::t_e80075d068f394 53
+.claude/skills/decisions/references/20260801_kill-switch-trigger-semantics.md
+  s_a5870f3c164137::t_b78b3ec98c8114 1-11,13-22,24-29,31-40
+  s_a5870f3c164137::t_ed8bf5c18c1ae6 23
+  s_a5870f3c164137::t_8efb8bd71a950c 30
+  s_a5870f3c164137::t_686cdbb88b838f 12
+VimActionTests/KeyboardAdapterTests.swift
+  s_a5870f3c164137::t_677efd27fd2366 927
+  s_a5870f3c164137::t_0d84e95a5bf554 950
+  s_a5870f3c164137::t_c7b7060d98eec9 873
+.claude/skills/decisions/references/20260813_normal-cancel-escape-modifier-policy.md
+  s_a5870f3c164137::t_c7418a26389c45 1-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d6cecab2c5aaad10799b1c7254a4f6e831a912a6",
+  "prompts": {},
+  "sessions": {
+    "s_a5870f3c164137": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c8ea8af-7508-4b29-884b-4701ee45adcc",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "pilyang <pilyang.dev@gmail.com>"
+    }
+  }
+}
