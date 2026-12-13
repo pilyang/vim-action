@@ -10,9 +10,17 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# public 레포라 macOS 러너가 무료다 — 그래서 잡을 나눠 병렬로 돌려도 비용 부담이 없다
+# (private 전환 시 재검토). Xcode는 러너 이미지 롤링에 흔들리지 않게 DEVELOPER_DIR로
+# 고정하고, 올릴 때는 runs-on 라벨과 함께 올린다. UI·탭 통합 테스트는 러너에 TCC를
+# 줄 수 없어 넣지 않는다.
 env:
   DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
 
+# 세 잡의 name:이 곧 main branch protection의 required check 이름이다 — 이름을 바꾸면
+# protection도 함께 갱신한다(불일치하면 그 체크가 영원히 pending). required checks가
+# 없으면 `gh pr merge --auto`가 CI를 기다리지 않고 즉시 merge한다(실측).
+# strict=false·enforce_admins=false는 main에 docs를 직접 push하는 경로를 살려 두기 위해서다.
 jobs:
   engine-tests:
     name: Engine tests (VimActionCore)

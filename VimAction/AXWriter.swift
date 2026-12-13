@@ -41,7 +41,7 @@ nonisolated struct AXWriter: Sendable {
     /// 읽기 seam이 실패를 전부 `nil` 하나로 접는 것은 소비자 폴백이 하나뿐이라서였다
     /// (정확화를 포기하고 무상태 시퀀스로 간다). 쓰기는 소비자 행동이 갈린다 — 미지원
     /// 스킵과 실패 보고가 다른 경로이고, 그 판정은 default-deny 화이트리스트라 어댑터의
-    /// 순수 함수가 표로 검증한다 (`20260808_ax-write-failure-whitelist-no-fallback.md`).
+    /// 순수 함수가 표로 검증한다 (`20260813_ax-write-failure-whitelist-no-fallback-axes.md`).
     /// 여기서 분류·로깅·보고를 하면 그 표가 통로 안에 숨어 테스트할 수 없게 된다.
     ///
     /// **요소는 pid가 아니라 `AXUIElement`로 받는다.** 읽기(오프셋 계산)와 쓰기가 같은

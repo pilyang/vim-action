@@ -21,7 +21,9 @@ flowchart LR
     S2 --> O
 ```
 
-엔진은 `Packages/VimActionCore` 의 `VimEngine` 타깃이고 앱 타깃은 그 소비자다. 순수 Swift 모듈은 패키지를 늘리지 않고 이 패키지의 새 타깃으로 넣는다 ([20260712_single-core-spm-package.md](../../decisions/references/20260712_single-core-spm-package.md)).
+엔진은 `Packages/VimActionCore` 의 `VimEngine` 타깃이고 앱 타깃은 그 소비자다. 순수 Swift 모듈은 패키지를 늘리지 않고 이 패키지의 새 타깃으로 넣는다.
+
+> **why:** import 격리는 패키지가 아니라 타깃 의존 선언이 정한다. 그래서 모듈별 패키지로 쪼개도 격리 이득은 없고 매니페스트·Xcode 연결만 반복된다.
 
 ## 타입
 
@@ -120,4 +122,6 @@ flowchart LR
 - 소비자는 `VimAction` 에 exhaustive switch 를 걸지 않는다. 케이스 추가에 견디도록 `default:` 로 흡수한다
 - Shift 는 `Key.modifiers` 에 없다. 문자에 이미 반영된 Shift(`$`, `G`, `^`)는 그 `Character` 로 들어오고, modifiers 는 Ctrl/Option/Command 만 나른다. 이것이 탭 계층과 엔진 사이의 계약이다 ([20260712_key-representation-and-fixture-format.md](../../decisions/references/20260712_key-representation-and-fixture-format.md))
 
-> **why:** macOS 의존이 없어야 엔진이 결정론적이고 실제 앱 없이 전부 테스트된다. 엔진이 실행 방법을 모르기 때문에 두 어댑터가 교체 가능한 소비자가 된다. 관련 결정: [20260712_pure-swift-mode-engine.md](../../decisions/references/20260712_pure-swift-mode-engine.md), [20260712_swift-testing-for-engine-tests.md](../../decisions/references/20260712_swift-testing-for-engine-tests.md)
+> **why:** macOS 의존이 없어야 엔진이 결정론적이고 실제 앱 없이 전부 테스트된다. 엔진이 실행 방법을 모르기 때문에 두 어댑터가 교체 가능한 소비자가 된다. 관련 결정: [20260712_pure-swift-mode-engine.md](../../decisions/references/20260712_pure-swift-mode-engine.md)
+
+> **why:** 엔진 테스트는 Swift Testing 이다. 픽스처 테이블을 `@Test(arguments:)` 에 물리면 픽스처마다 독립 케이스로 리포트되고, XCTest 는 수동 루프라 실패 단위가 뭉개진다. UI 테스트 타깃만 XCTest 로 둔다.

@@ -75,7 +75,7 @@ nonisolated struct KeyboardAdapter: Sendable {
     /// **되읽어 검증 전용 재읽기 seam** — 선택 범위만 읽는다. `axWindow`와 갈린 이유가
     /// 검증의 존재 이유 그 자체다: 창 스냅샷은 액션당 1회 memo라 **쓰기 전** 값이고, 그것과
     /// 비교하면 검증이 자기 자신을 확인하는 장식이 된다. 그래서 이쪽은 memo가 없고 폴링
-    /// 간격마다 새로 부른다 (`20260808_ax-readback-verify-convergence-poll.md` 1항).
+    /// 간격마다 새로 부른다 (`20260809_ax-writes-position-delegates-commands.md`).
     private let axSelection: @Sendable (AXUIElement) -> NSRange?
 
     /// AX 쓰기 단일 통로. 주입 이유는 리더들과 같고 하나 더 있다 — 실제로 쓰면 테스트가
@@ -396,8 +396,7 @@ nonisolated struct KeyboardAdapter: Sendable {
                 guard sealOrder(before: action) else { return }
                 // ② 중단 래치는 **접두 쓰기 직전까지만**이다. 이 뒤 게시 그룹까지는 원자 그룹
                 //    ④라 질의가 없다 — 사이에서 끊기면 AX 선택이 화면에 잔류하고 다음 Normal
-                //    `x`가 그것을 통째로 잘라낸다
-                //    (`20260808_hybrid-prefix-atomic-with-first-group.md`).
+                //    `x`가 그것을 통째로 잘라낸다.
                 guard isCurrent() else {
                     #if DEBUG
                     Logger.eventTap.debug(
@@ -598,7 +597,7 @@ nonisolated struct KeyboardAdapter: Sendable {
     ///
     /// `AXRead.messagingTimeout`(50ms)과 공유하지 않는 것은 의미가 달라서다 — 그쪽은 병적
     /// 정지 차단기, 이쪽은 정상 앱의 적용 지연 대기다
-    /// (`20260808_ax-readback-verify-convergence-poll.md` 2항).
+    /// (`20260809_ax-writes-position-delegates-commands.md`).
     private static let readbackVerifyTimeout: TimeInterval = 0.040
 
     /// 접두 쓰기가 착지했는가 — **신선한 선택 전용 재읽기의 수렴 폴링**이다.
@@ -747,7 +746,7 @@ nonisolated struct KeyboardAdapter: Sendable {
         /// execute 루프(중단 래치·스냅샷·요약 로그)와 게이트 3종·부수효과를 그대로 공유하고
         /// **액션 분기 안쪽만** 갈린다. "AX 어댑터가 keyboard 어댑터를 부른다"(감사 안 되는
         /// 둘째 진입점)와 "디스패처가 액션 단위로 어댑터를 가른다"(execute당 계약 분열)는
-        /// 둘 다 기각됐다 (`20260808_ax-delegation-table-single-driver.md`).
+        /// 둘 다 기각됐다 (`20260809_ax-writes-position-delegates-commands.md`).
         ///
         /// `paced:`가 없는 것도 계약이다 — AX 쓰기는 합성 이벤트가 아니라 드롭 모드가 없어
         /// 페이싱 대상이 아니고, `paced`는 위임 전용 속성으로 남는다.
@@ -762,8 +761,9 @@ nonisolated struct KeyboardAdapter: Sendable {
         ///
         /// 접두 쓰기(및 되읽어 검증)와 **첫 게시 그룹 사이에는 중단 질의가 없다** — 원자 그룹
         /// ④다. 사이에서 끊기면 편집의 AX 선택이 화면에 잔류하고, 다음 Normal `x`
-        /// (`Shift-→, Cmd-X`)가 그것을 통째로 잘라낸다
-        /// (`20260808_hybrid-prefix-atomic-with-first-group.md`).
+        /// (`Shift-→, Cmd-X`)가 그것을 통째로 잘라낸다. 접두가 캐럿 이동뿐인 `.openLine`·
+        /// `.paste`도 같은 규칙이다 — 액션별로 가르면 ④가 표가 되고 얻는 것은 1타 분의
+        /// 반응성뿐이며, 사이에서 끊고 보정 게시를 하는 안은 "잔여 폐기"라는 중단의 의미를 깬다.
         ///
         /// **원자인 것은 첫 그룹뿐이다** — 둘째 그룹부터는 `.groups`와 **같은 청크·페이싱
         /// 경로**를 탄다. 그룹이 여럿인 액션은 `.paste` 하나이고(`1000p` = `Cmd-V` 1,000타),
@@ -948,7 +948,7 @@ nonisolated struct KeyboardAdapter: Sendable {
                 case .unproven:
                     // 창이 답하지 못했다 → 아래 위임으로 낙하한다. 쓰기 시도 **전**이라
                     // 이중 실행이 원리적으로 불가하며, 쓰기 시도 **후** 실패의 폴백 금지와는
-                    // 별개 축이다 (`20260808_ax-delegation-table-single-driver.md`).
+                    // 별개 축이다 (`20260813_ax-write-failure-whitelist-no-fallback-axes.md`).
                     break
                 }
             }
@@ -1039,13 +1039,12 @@ nonisolated struct KeyboardAdapter: Sendable {
                 case .unproven:
                     // 창이 답하지 못했다 → 아래 위임으로 낙하한다. 쓰기 시도 **전**이라 이중
                     // 실행이 원리적으로 불가하며, 쓰기 시도 **후** 실패의 폴백 금지와는 별개
-                    // 축이다 (`20260808_hybrid-prefix-failure-axes-clarified.md`).
+                    // 축이다 (`20260813_ax-write-failure-whitelist-no-fallback-axes.md`).
                     break
                 }
             }
             // 위임 낙하는 **이미 읽은 AX 창을 그대로** 정확화에 먹인다 — 256 창 재읽기는
-            // 액션당 왕복을 두 배로 만들고, 4096 창은 그 초집합이라 술어에 같은 답을 낸다
-            // (`20260808_ax-unproven-edit-delegation-reuses-ax-window.md`).
+            // 액션당 왕복을 두 배로 만들고, 4096 창은 그 초집합이라 술어에 같은 답을 낸다.
             let result: Mapping
             if let hybrid {
                 result = hybrid
@@ -1187,7 +1186,7 @@ nonisolated struct KeyboardAdapter: Sendable {
                 case .appendingLine(let offset):
                     // 마지막 줄(뒤 개행 없음)의 linewise `p` — 문서 끝 캐럿 + `[Return, Cmd-V]`
                     // 원자 그룹이다. naive 문서 끝 캐럿은 병합 훼손이 실측됐고, 캐럿 쓰기만으로는
-                    // 구분 개행을 만들 수 없다 (`20260808_last-line-linewise-paste-return-synthesis.md`).
+                    // 구분 개행을 만들 수 없다(실측은 `CommandKeyMapper.pasteDelegatedGroups` doc).
                     // 위임분이 `nil`이면(단일행 필드 — `Return`이 submit) 아래 위임으로 낙하해
                     // 현행 동작(`P` 퇴행) 그대로다.
                     if let groups = CommandKeyMapper.pasteDelegatedGroups(
@@ -1198,7 +1197,7 @@ nonisolated struct KeyboardAdapter: Sendable {
                     }
                 case .unproven:
                     // 창이 답하지 못했다 → 아래 위임으로 낙하한다. 쓰기 시도 **전**이라 이중
-                    // 실행이 원리적으로 불가하다 (`20260808_hybrid-prefix-failure-axes-clarified.md`).
+                    // 실행이 원리적으로 불가하다 (`20260813_ax-write-failure-whitelist-no-fallback-axes.md`).
                     break
                 }
             }
@@ -1206,8 +1205,7 @@ nonisolated struct KeyboardAdapter: Sendable {
             // (`P`·linewise는 왕복 0건 유지). 읽기 실패·pid 없음은 `nil`이라 현행 접두
             // 그대로다. 정확화가 접두를 비울 뿐 `nil`을 새로 만들지 않으므로 편집·Visual과
             // 달리 프로브는 그대로 둘이다. 위임 낙하는 **이미 읽은 AX 창을 그대로** 먹인다 —
-            // 한 액션은 창을 한 번만 읽는다
-            // (`20260808_ax-unproven-edit-delegation-reuses-ax-window.md`).
+            // 한 액션은 창을 한 번만 읽는다.
             let focused =
                 axFocused
                 ?? (CommandKeyMapper.pasteConsultsFocusedText(before: before, wise: wise)
@@ -1323,11 +1321,11 @@ nonisolated struct KeyboardAdapter: Sendable {
     /// 세션 중간에는 **위임으로 낙하하지 않는다** — AX가 써 넣은 범위 위에서는 앱이 어느 끝을
     /// 포커스로 보는지 미정의라 무상태 `Shift-→`가 앵커 반대쪽으로 자랄 수 있고, 뒤따르는 `d`가
     /// 엉뚱한 텍스트를 지운다(강등이 아니라 파괴 방향 동전 던지기)
-    /// (`20260808_ax-visual-session-path-pinning.md`). 그래서 중간의 모든 실패는 스킵이다.
+    /// (`20260810_ax-visual-session-path-pinned-no-stateless-fallback.md`). 그래서 중간의 모든 실패는 스킵이다.
     ///
     /// `.clearSelection`이 여기 오지 않는 것도 결정이다 — collapse는 게시 `←` 유지다(동기 AX
     /// 쓰기가 `Cmd-C` 게시를 상시 이겨 빈 복사가 됨이 실측
-    /// `20260808_ax-collapse-posted-arrow-not-caret-write.md`).
+    /// `20260809_ax-writes-position-delegates-commands.md`).
     private func axVisualMapping(
         for action: VimAction, family: ElementFamily, profile: ResolvedProfile,
         strategy: ProfileStrategy, text: FocusedTextSnapshot, axText: AXWindowSnapshot
@@ -1356,7 +1354,7 @@ nonisolated struct KeyboardAdapter: Sendable {
             guard visualAnchor.sessionPath == .accessibility else { return nil }
             // 프로파일이 이름한 모션은 **정직한 스킵**이다 — 재정의 시퀀스도 무상태 시퀀스라
             // 위임 금지의 뿌리가 그대로 적용되고, 사용자 지시("이 앱에서 이 키를 쓰지 마라")를
-            // 위반하지도 않는다 (`20260808_ax-visual-overridden-motion-honest-skip.md`).
+            // 위반하지도 않는다 (`20260810_ax-visual-session-path-pinned-no-stateless-fallback.md`).
             // disable은 기존 분류 그대로 집계한다.
             if profile.motionOverrides[motion] != nil {
                 guard MotionKeyMapper.selectionStrokes(for: motion, profile: profile) != nil else {
@@ -1550,7 +1548,7 @@ nonisolated struct KeyboardAdapter: Sendable {
     /// **Visual에는 ④를 적용하지 않는다.** 재정의 시퀀스도 무상태 시퀀스라 AX로 고정된 세션에서
     /// 위임하면 무상태 폴백 금지의 뿌리를 정면으로 어긴다 — 답은 위임이 아니라 정직한 스킵이고,
     /// 그 판정은 세션 경로를 아는 `axVisualMapping`이 한다
-    /// (`20260808_ax-visual-overridden-motion-honest-skip.md`). 여기서는 전략·계열만 본다.
+    /// (`20260810_ax-visual-session-path-pinned-no-stateless-fallback.md`). 여기서는 전략·계열만 본다.
     /// `.clearSelection`이 빠진 것도 결정이다 — collapse는 게시 `←` 유지다.
     ///
     /// `ElementFamily`에 exhaustive switch를 거는 것은 `survivesFilterGate`와 같은 규칙이다.

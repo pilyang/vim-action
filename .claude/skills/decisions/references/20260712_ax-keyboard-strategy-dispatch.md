@@ -19,5 +19,5 @@
 ## 영향 범위
 
 - 갱신한 architecture reference: [strategy-dispatch.md](../../architecture/references/strategy-dispatch.md)
-- 프로파일 스키마의 `strategy` / `keyboard_family` 필드: [20260712_yaml-three-layer-config.md](20260712_yaml-three-layer-config.md)
+- 프로파일 스키마의 `strategy` / `keyboard_family` 필드: [20260802_config-files-user-owned-yaml.md](20260802_config-files-user-owned-yaml.md)
 - 선택 알고리즘 요구사항: 워크스페이스 `docs/prd.md` §9

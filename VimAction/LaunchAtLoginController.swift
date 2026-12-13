@@ -17,6 +17,10 @@ import os
 ///
 /// `.enabled`만 on이다 — `.requiresApproval`(사용자가 껐다)·`.notFound`는 어느 쪽이든 로그인
 /// 시 실제로 뜨지 않으므로 on으로 보이면 거짓말이 된다.
+///
+/// opt-in이고 묵시적 등록 경로가 없다 — 요청하지 않은 로그인 항목 등록은 사용자에 대한
+/// 배신이다. `SMAppService.loginItem(identifier:)` 헬퍼는 앱 자신이 백그라운드 앱이라 띄울
+/// 대상이 없어 쓰지 않는다.
 @MainActor
 @Observable
 final class LaunchAtLoginController {

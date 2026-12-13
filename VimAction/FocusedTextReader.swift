@@ -40,7 +40,7 @@ nonisolated struct FocusedTextReader: Sendable {
     /// AX에서 소멸하고, 비용은 실측상 창 크기와 무관하다 — 8192단위 웜 p50이 TextEdit 0.37ms·
     /// Notion 0.26ms로 현행 512 창과 사실상 동일했다(세션 1 실측). 고정 상수라 "문서 크기 비례
     /// 읽기 금지" 불변식과도 충돌하지 않는다
-    /// (`20260808_ax-offset-layer-window-logical-lines.md`).
+    /// (`20260810_ax-offset-semantics-caret-model-vim-exact.md`).
     static let axWindowRadius = 4096
 
     private let readFocusedText: @Sendable (pid_t) -> FocusedText?
@@ -92,7 +92,7 @@ nonisolated struct FocusedTextReader: Sendable {
     ///
     /// **스냅샷도 memo도 만들지 않는 것이 계약의 전부다** — `AXWindowSnapshot`의 액션당 1회
     /// memo는 쓰기 **전** 값이라, 그것을 재사용하면 검증이 자기 자신을 확인하는 장식이 된다
-    /// (`20260808_ax-readback-verify-convergence-poll.md` 1항).
+    /// (`20260809_ax-writes-position-delegates-commands.md`).
     static func readSelection(_ element: AXUIElement) -> NSRange? {
         copyRange(element, kAXSelectedTextRangeAttribute)
     }

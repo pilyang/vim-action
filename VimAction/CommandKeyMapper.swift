@@ -123,8 +123,10 @@ nonisolated enum CommandKeyMapper {
     /// 계약이다(`paste` 재정의·`new_line` 재정의가 두 경로에서 갈리지 않는다).
     ///
     /// `appendsLine`은 **마지막 줄(뒤 개행 없음)의 linewise `p`** 다 — 문서 끝 캐럿만으로는
-    /// 구분 개행을 만들 수 없어 첫 그룹이 `[Return, Cmd-V]`가 된다
-    /// (`20260808_last-line-linewise-paste-return-synthesis.md`). 개행이 `newLine(profile)`을
+    /// 구분 개행을 만들 수 없어 첫 그룹이 `[Return, Cmd-V]`(원자 그룹)가 된다. TextEdit 실측
+    /// (문서 `alpha\nbravo`, 클립보드 `PASTE\n`): 다음 줄 시작 캐럿 + `Cmd-V`는 정확하고,
+    /// 문서 끝 캐럿 + `Cmd-V`는 `alpha\nbravoPASTE\n`으로 병합 훼손이며, 문서 끝 캐럿 +
+    /// `Return` + `Cmd-V`는 위치가 정확하고 끝 개행 1개가 남는다(수용). 개행이 `newLine(profile)`을
     /// 타는 것은 `o`/`O`와 같은 이유다 — 줄을 만드는 키는 앱마다 다르다.
     ///
     /// **`appendsLine`은 `.textField`·`open_line` disable에서 `nil`이다** — 단일행 필드는 항상
@@ -213,6 +215,7 @@ nonisolated enum CommandKeyMapper {
     /// 안 된다 — `Return`이 전송인 앱에서 disable을 택한 사용자에게 개행 합성이 메시지를
     /// 보낸다. `o`/`O`는 어댑터의 `actions:` 게이트가 앞서지만 마지막 줄 linewise `p`의 개행
     /// 합성은 `.paste` 액션이라 그 게이트를 지나지 않으므로, 방어선이 여기 있어야 한다.
+    /// 어댑터 게이트에 `.paste`용 특례를 두면 액션↔`ConfigAction` 대응이 1:1이 아니게 된다.
     private static func newLine(_ profile: ResolvedProfile) -> [KeyStroke]? {
         guard !profile.newLineDisabled else { return nil }
         return profile.newLineStrokes ?? [returnKey]

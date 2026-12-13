@@ -34,5 +34,5 @@
 
 부분 supersede 2건 — 결정 자체가 아니라 "배포 타깃 26.5" 전제만 무효화한다:
 
-- [20260802_app-icon-icon-composer.md](20260802_app-icon-icon-composer.md) — "배포 타깃이 26.5라 구버전 폴백용 appiconset 불필요" 전제만 무효. `.icon` 단독 채택·appiconset 제거 결정은 유지하되, 14~15에서는 Xcode가 `.icon`에서 자동 생성하는 평면화 폴백에 의존하게 된다.
-- [20260809_permission-discoverability-push.md](20260809_permission-discoverability-push.md) — "배포 타깃이 26.5라 가용성 가드 불필요" 근거만 교체. 채택한 `openSettings`가 마침 macOS 14+라 14.0 하한에서도 가드 없이 유효 — 결론 유지.
+- [20260802_app-icon-icon-composer-only.md](20260802_app-icon-icon-composer-only.md) — "배포 타깃이 26.5라 구버전 폴백용 appiconset 불필요" 전제만 무효. `.icon` 단독 채택·appiconset 제거 결정은 유지하되, 14~15에서는 Xcode가 `.icon`에서 자동 생성하는 평면화 폴백에 의존하게 된다.
+- 미허용 발견성 push 결정(설정 창 자동 오픈) — "배포 타깃이 26.5라 가용성 가드 불필요" 근거만 교체. 채택한 `openSettings`가 마침 macOS 14+라 14.0 하한에서도 가드 없이 유효 — 결론 유지.

@@ -40,6 +40,9 @@ struct CheckForUpdatesView: View {
 /// Sparkle이 소유하고(UserDefaults `SUEnableAutomaticChecks`), 여기는 그 값을 읽고 쓸 뿐이다.
 /// 사용자가 아직 Sparkle의 최초 동의 프롬프트(두 번째 실행 시)에 답하지 않았어도, 이 토글을
 /// 켜면 그 자체가 동의 기록이 되어 프롬프트는 더 뜨지 않는다.
+///
+/// 자동 확인을 기본 켬으로 강제하지 않는 것은 누락이 아니라 선택이다 — 동의 없는 백그라운드
+/// 네트워크 요청을 피하고, Sparkle 표준 프롬프트가 추가 코드 없이 동의를 받는다.
 struct UpdaterSettingsToggle: View {
     private let updater: SPUUpdater
     @State private var automaticallyChecksForUpdates: Bool

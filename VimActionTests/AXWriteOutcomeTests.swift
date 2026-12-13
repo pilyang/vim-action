@@ -62,7 +62,7 @@ private let axWriteOutcomeFixtures: [AXWriteOutcomeFixture] = [
 ]
 
 /// AX 쓰기 결과 분류의 계약 — **default-deny 화이트리스트**
-/// (`20260808_ax-write-failure-whitelist-no-fallback.md`)를 전수 스윕으로 고정한다.
+/// (`20260813_ax-write-failure-whitelist-no-fallback-axes.md`)를 전수 스윕으로 고정한다.
 /// `AXWriterTests`가 "코드가 통로에서 접히지 않고 도착한다"를 고정하고, 여기서 그 도착한
 /// 코드가 어느 소비자 행동으로 가는지가 닫힌다.
 struct AXWriteOutcomeClassificationTests {

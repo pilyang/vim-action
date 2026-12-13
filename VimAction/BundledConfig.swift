@@ -10,11 +10,11 @@ import os
 /// 문자열로 꺼내 넘긴다. 원본은 `VimAction/BundledConfig/` 하위 yaml 3개다.
 ///
 /// 번들 기본값은 병합 계층이 아니라 **첫 실행 시딩용 초기 내용**이다
-/// (`20260802_bundled-defaults-seeded-not-merged.md`) — 런타임 동작은 항상
+/// (`20260802_config-files-user-owned-yaml.md`) — 런타임 동작은 항상
 /// `~/.config/vim-action/`의 사용자 파일만 읽는다.
 nonisolated enum BundledConfig {
     /// 동봉 프로파일 대상 앱 — 설치 즉시 위험 해소(Slack의 Return=전송) + 프로파일
-    /// 작성 시의 실물 예시 문서 역할 (`20260802_bundled-default-profiles-slack-notion.md`).
+    /// 작성 시의 실물 예시 문서 역할 (`20260802_config-files-user-owned-yaml.md`).
     static let profileBundleIDs = ["com.tinyspeck.slackmacgap", "notion.id"]
 
     static func config() -> String? {

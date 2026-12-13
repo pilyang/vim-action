@@ -118,7 +118,7 @@ nonisolated enum VisualAnchorContext: Equatable, Sendable {
 /// (`20260804_visual-anchor-state-collaborator.md`).
 nonisolated final class VisualAnchorTracker: @unchecked Sendable {
     /// 이 Visual 세션의 실행 경로 — 진입에서 정해지고 세션 내내 바뀌지 않는다
-    /// (`20260808_ax-visual-session-path-pinning.md`).
+    /// (`20260810_ax-visual-session-path-pinned-no-stateless-fallback.md`).
     enum Path: Equatable, Sendable {
         case keyboard
         case accessibility

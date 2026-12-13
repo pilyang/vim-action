@@ -471,7 +471,7 @@ struct KeyboardAdapterHybridEditTests {
     }
 
     /// yank는 오퍼레이터 뒤에 **게시 `←`** 가 붙는다 — AX 캐럿 쓰기는 게시를 상시 이겨
-    /// 빈 복사가 되는 것이 실측됐다 (`20260808_ax-collapse-posted-arrow-not-caret-write.md`).
+    /// 빈 복사가 되는 것이 실측됐다 (`20260809_ax-writes-position-delegates-commands.md`).
     /// 한 그룹이라 사이가 끊기지 않는다.
     @Test("yank collapse는 같은 게시 스트림의 ←다")
     func yankCollapseStaysPosted() {

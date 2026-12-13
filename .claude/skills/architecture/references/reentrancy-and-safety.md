@@ -12,7 +12,7 @@ paths:
 
 ## 현재 구조
 
-1. 모든 출력은 **프리미티브마다 단일 통로**를 거친다 — 합성 이벤트 게시는 `ActionExecutor`, AX 속성 쓰기는 `AXWriter`, `NSPasteboard`는 `PasteWiseResolver`/`Clipboard` seam. 우회 경로가 생기면 감사할 수 없다는 규칙은 통로마다 동일하다. **마커는 `ActionExecutor`만의 책임이다** — AX 쓰기는 탭으로 되돌아오지 않아 마커 개념 자체가 없다. 실패 보고의 수렴 지점은 통로가 아니라 어댑터다 ([20260808_ax-writer-per-primitive-channel.md](../../decisions/references/20260808_ax-writer-per-primitive-channel.md)).
+1. 모든 출력은 **프리미티브마다 단일 통로**를 거친다 — 합성 이벤트 게시는 `ActionExecutor`, AX 속성 쓰기는 `AXWriter`, `NSPasteboard`는 `PasteWiseResolver`/`Clipboard` seam. 우회 경로가 생기면 감사할 수 없다는 규칙은 통로마다 동일하다. **마커는 `ActionExecutor`만의 책임이다** — AX 쓰기는 탭으로 되돌아오지 않아 마커 개념 자체가 없다. 실패 보고의 수렴 지점은 통로가 아니라 어댑터다.
 2. 합성한 모든 `CGEvent`에는 게시 전에 비공개 `userData` 마커(`CGEvent.setIntegerValueField(.eventSourceUserData, …)`)를 찍고, 이벤트 탭은 마킹된 이벤트를 재해석 없이 통과시킨다.
 3. 안전장치 단축키(고정 `Ctrl-Option-Cmd-Esc`)는 메인 탭과 **별도의 `CGEventTap`** 으로 `kCGHIDEventTap`에 최고 우선순위로, **전용 스레드의 자체 런루프**에 설치한다.
 
@@ -37,7 +37,7 @@ sequenceDiagram
 4. **깔끔한 SIGTERM 처리** — 종료 전 탭 제거. 메인 탭과 킬 탭이 각자 `willTerminate` 옵저버로 자기 탭만 정리한다(생명주기 비공유). 킬 탭은 런루프 소스를 따로 제거하지 않는다 — 포트 invalidate가 소스를 무효화해 전용 스레드의 `CFRunLoopRun`이 스스로 반환한다.
 5. **보안 입력 인식** — Secure Event Input은 이벤트 **배달만 억제하며 탭 활성화에는 관여하지 않는다**(실측). 따라서 되살리기가 먼저다 — 워치독은 SEI 여부와 무관하게 재활성화를 시도하고, `IsSecureEventInputEnabled()` 확인은 그것이 실패한 뒤에만 한다. `Status.secureInput`은 "**재활성화 실패 + SEI 동시 관측**"이며 `.failed`의 하위 표시 구분이다(메뉴바 `lock.square`) — 원인 판정이 아니라 덜 놀라운 표시다 ([20260726_secure-input-suppresses-delivery-not-enablement.md](../../decisions/references/20260726_secure-input-suppresses-delivery-not-enablement.md), [20260719_secure-input-status.md](../../decisions/references/20260719_secure-input-status.md)).
 
-   **메뉴바 글리프 우선순위**(`AppState.menuBarGlyph`, 파생 값들도 같은 사다리): 탭 고장 `square.dashed` > 마스터 토글 off `square.slash` > **앱별 disabled `minus.square`** > Secure Input `lock.square` > 모드 글리프. 넓은 상태가 좁은 상태를 이기고, 사용자 의도(영구)가 OS의 일시 억제를 이긴다. 앱별 disabled의 **표시** 판정은 `FrontmostAppGate.lastNonSelfBundleID`이고 **게이트** 판정은 계속 `frontmostBundleID`다(축 분리 — [profiles-and-config.md](profiles-and-config.md)). fill은 "키 차단 여부" 축이라 통과 상태인 `minus.square`는 미채움이다 ([20260814_menubar-disabled-app-indicator.md](../../decisions/references/20260814_menubar-disabled-app-indicator.md)).
+   **메뉴바 글리프 우선순위**(`AppState.menuBarGlyph`, 파생 값들도 같은 사다리): 탭 고장 `square.dashed` > 마스터 토글 off `square.slash` > **앱별 disabled `minus.square`** > Secure Input `lock.square` > 모드 글리프. 넓은 상태가 좁은 상태를 이기고, 사용자 의도(영구)가 OS의 일시 억제를 이긴다. 앱별 disabled의 **표시** 판정은 `FrontmostAppGate.lastNonSelfBundleID`이고 **게이트** 판정은 계속 `frontmostBundleID`다(축 분리 — [profiles-and-config.md](profiles-and-config.md)). fill은 "키 차단 여부" 축이라 통과 상태인 `minus.square`는 미채움이다. 앱별 off에 `square.slash`를 재사용하지 않는다 — 전역 off(메뉴바 토글)와 이 앱 off(`config.yaml`·'Disable for This App')는 해제 행동이 다르다.
 6. **탭 자동복구 워치독** — 콜백의 `tapDisabledBy*` 재활성화는 콜백이 전달되지 못하는 완전 정지/장기 스톨에서 무력하므로, 별도 백그라운드 타이머가 `CGEventTapIsEnabled()`를 2초 폴링해 **정지/스톨이 풀린 뒤에도** 죽은 채 방치된 탭을 다시 켠다 ([20260713_tap-reenable-watchdog-polling.md](../../decisions/references/20260713_tap-reenable-watchdog-polling.md)). 스톨 "중"에는 재활성화를 보류한다(스톨 게이트 — 직전 status 홉 미소비를 신호로 틱 스킵): 스톨 중 되살린 탭은 키를 처리하지 못한 채 잡아두기만 한다. status 홉은 FIFO(`main.async`), 토글 off의 최종 disable은 워치독 시리얼 큐 뒤에 게시해 in-flight 틱 경합을 봉인한다 ([20260719_watchdog-stall-gate-post-stall-recovery.md](../../decisions/references/20260719_watchdog-stall-gate-post-stall-recovery.md)).
 7. **실행 중단 래치** — 게시 중인 합성 이벤트 버스트를 도중에 끊는 신호(`ExecutionAbortLatch`). **형태는 세대 카운터**: 실행 1건은 dispatch 시점에 `beginRun()`으로 자기 세대를 받고, 어댑터가 청크 사이마다 `isCurrent(run)`을 묻는다. 무효화 주체 셋이 `invalidate()`로 세대만 올린다 — **새 사용자 입력**(`handleKeyDown`), **마스터 토글 off**(didSet 맨 앞), **킬스위치**(`triggerKillSwitch` 맨 앞). **해제 API가 없다** — 새 실행이 이전 실행을 밀어내므로 "해제를 빠뜨리면 영구 보류"라는 조용한 고장이 구조적으로 없다. 소유자는 컨트롤러이고 게시 sink 팩토리에 주입된다. `beginRun()`은 **게시 큐 밖**(탭 콜백 스레드)에서 불려야 한다 — 큐 안이면 이미 도는 버스트가 끝난 뒤에야 세대가 오른다 ([20260730_execution-abort-generation-latch.md](../../decisions/references/20260730_execution-abort-generation-latch.md)).
 
@@ -56,7 +56,7 @@ sequenceDiagram
 
 **stale 선택 위험**: 엔진은 Visual에서 탈출 콤보를 받으면 `clearSelection` 없이 passthrough+Insert로 빠지므로(결정이 배타적 — "남는 화면 선택은 수용") 살아 있는 선택이 Normal로 넘어올 수 있고, Normal `x`(`Shift-→, Cmd-X`)가 그 선택을 통째로 잘라낸다(마우스 선택도 같은 경로). 원자 그룹 규칙 ②(아래 불변식)가 여기서 나왔다.
 
-**실패 보고 배선**: 첫 실호출 경로는 `AXWriter` 쪽이다(Keyboard 게시 경로는 오류를 돌려주지 않아 보고가 없다). 분류는 default-deny 화이트리스트([ax-adapter.md](ax-adapter.md) — 실보고는 `.failure`만, `.illegalArgument`·`.cannotComplete`는 관측·경합 스킵 유지 확정 [20260813_illegalargument-cannotcomplete-observation-kept.md](../../decisions/references/20260813_illegalargument-cannotcomplete-observation-kept.md)), 실패 시 keyboard 폴백 없음, 첫 실패에서 execute 잔여 통째 스킵(보고 1회 구조 보장). **실패 시각은 게시 큐에서 캡처해 `at:`으로 전달한다** — 메인 스톨 후 홉이 뭉쳐 착지하면 거짓 트립이 나기 때문이며, auto 강등 신호(`noteAutoAXUnavailable`)도 같은 배선이다 ([20260808_ax-write-failure-whitelist-no-fallback.md](../../decisions/references/20260808_ax-write-failure-whitelist-no-fallback.md)).
+**실패 보고 배선**: 첫 실호출 경로는 `AXWriter` 쪽이다(Keyboard 게시 경로는 오류를 돌려주지 않아 보고가 없다). 분류는 default-deny 화이트리스트([ax-adapter.md](ax-adapter.md) — 실보고는 `.failure`만, `.illegalArgument`·`.cannotComplete`는 관측·경합 스킵 유지 확정), 실패 시 keyboard 폴백 없음, 첫 실패에서 execute 잔여 통째 스킵(보고 1회 구조 보장). **실패 시각은 게시 큐에서 캡처해 `at:`으로 전달한다** — 메인 스톨 후 홉이 뭉쳐 착지하면 거짓 트립이 나기 때문이며, auto 강등 신호(`noteAutoAXUnavailable`)도 같은 배선이다 ([20260813_ax-write-failure-whitelist-no-fallback-axes.md](../../decisions/references/20260813_ax-write-failure-whitelist-no-fallback-axes.md)).
 
 효과 실행은 `AXWriteEffects`(execute 1회 수명)가 맡는다 — 분류 결과를 보고·요약 로그·전용 버킷으로 바꾸는 유일한 자리이며, **보고는 인스턴스당 1회로 접힌다**. 배선은 컨트롤러 → sink(`reportFailure:`) → `KeyboardAdapter(reportExecutionFailure:now:)` → `axWriteEffects(bundleID:)`이고, 컨트롤러 쪽 클로저가 `main.async` 홉만 얹는다.
 
@@ -77,7 +77,7 @@ sequenceDiagram
 - **킬 요청 래치가 서 있으면 아무도 탭을 되살리지 않는다** — 콜백 재활성화와 워치독 틱 둘 다 게이트 대상이다.
 - **실행 중단 래치의 무효화는 마커 가드 뒤다** — 앞에 두면 우리가 게시한 합성 이벤트가 자기 버스트를 끊는다(항상 첫 청크 만에 죽는 조용한 고장).
 - **실행 중단은 결정 종류를 가리지 않는다** — passthrough·swallow·replace 전부가 잔여를 폐기한다(버스트 중 passthrough 타이핑이 문서를 오염시키는 순서 역전이 실증 근거).
-- **청크 경계는 원자 그룹 사이에만 온다** — ① 액션 1개의 전체 시퀀스 ② `.edit(_, .selection)`과 뒤따르는 `clearSelection` 사이(끊기면 살아 있는 선택이 Normal로 넘어온다 — 판정은 액션 진입 시점) ③ `.paste`의 `접두 + 첫 Cmd-V` ④ 하이브리드의 `AX 접두 쓰기(및 되읽어 검증) + 첫 게시 그룹`(래치 질의는 접두 쓰기 직전까지만 — [20260808_hybrid-prefix-atomic-with-first-group.md](../../decisions/references/20260808_hybrid-prefix-atomic-with-first-group.md)). ④가 덮는 것은 첫 그룹까지다 — 다중 그룹 하이브리드(`.paste`)의 둘째 그룹부터는 ③과 같은 모양이다.
+- **청크 경계는 원자 그룹 사이에만 온다** — ① 액션 1개의 전체 시퀀스 ② `.edit(_, .selection)`과 뒤따르는 `clearSelection` 사이(끊기면 살아 있는 선택이 Normal로 넘어온다 — 판정은 액션 진입 시점) ③ `.paste`의 `접두 + 첫 Cmd-V` ④ 하이브리드의 `AX 접두 쓰기(및 되읽어 검증) + 첫 게시 그룹`(래치 질의는 접두 쓰기 직전까지만 — 접두가 캐럿 이동뿐인 `.openLine`·`.paste`도 같다. 액션별로 가르면 ④가 표가 되고 얻는 것은 1타 분 반응성뿐이다). ④가 덮는 것은 첫 그룹까지다 — 다중 그룹 하이브리드(`.paste`)의 둘째 그룹부터는 ③과 같은 모양이다.
 - **`.paste`만 액션 내부가 갈라진다** — 카운트가 곱해지는 유일한 액션이라 매퍼(`pasteStrokeGroups`)가 직접 그룹을 낸다. 다른 액션은 평평한 `[KeyStroke]?`를 어댑터가 단일 그룹으로 감싼다.
 
 ## 근거 요약

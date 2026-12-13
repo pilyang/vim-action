@@ -26,4 +26,4 @@ Normal 모드의 `Cmd`/`Option` 미매핑 콤보 처리를 "삼킴 / passthrough
 
 - 갱신한 architecture reference: 없음 — 엔진·설정 스키마·디스패치 어디에도 구조 변경이 없다. 결정의 효과는 설정 UI 문구 한 줄뿐이다.
 - 앱: `VimAction/SettingsView.swift` — `GeneralTab`의 Behavior 섹션, 탈출 토글 아래 보조 설명 문장 보강.
-- 관련 결정: [20260714_normal-mode-escape-modifiers.md](20260714_normal-mode-escape-modifiers.md) (탈출 옵션 자체), [20260712_unmapped-modifier-passthrough.md](20260712_unmapped-modifier-passthrough.md) (통과 규칙), [20260801_userdefaults-yaml-ownership.md](20260801_userdefaults-yaml-ownership.md) (탈출 옵션이 UserDefaults 소유인 근거).
+- 관련 결정: [20260714_normal-mode-escape-modifiers.md](20260714_normal-mode-escape-modifiers.md) (탈출 옵션 자체), [20260712_unmapped-modifier-passthrough.md](20260712_unmapped-modifier-passthrough.md) (통과 규칙), [20260809_settings-storage-boundary-and-ui-writes.md](20260809_settings-storage-boundary-and-ui-writes.md) (탈출 옵션이 UserDefaults 소유인 근거).

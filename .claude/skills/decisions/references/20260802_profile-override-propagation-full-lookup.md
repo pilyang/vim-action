@@ -28,5 +28,5 @@
 ## 영향 범위
 
 - 갱신한 architecture reference: [profiles-and-config.md](../../architecture/references/profiles-and-config.md)
-- [20260801_profile-motion-override-unit.md](20260801_profile-motion-override-unit.md)의 "편집·Visual 자동 전파"를 명령 접두·collapse까지 **확장**한다 (supersede 아님 — 그 결정의 전파 범위 기술이 부분집합이었을 뿐 방향이 같다).
+- [20260802_profile-override-model-v1.md](20260802_profile-override-model-v1.md)의 "편집·Visual 자동 전파"를 명령 접두·collapse까지 **확장**한다 (supersede 아님 — 그 결정의 전파 범위 기술이 부분집합이었을 뿐 방향이 같다).
 - 수용한 대가: 모션 하나의 재정의·disable이 그 모션을 조각으로 쓰는 어휘 전체에 미친다 — `char_left` disable이 yank를, `line_down` disable이 scroll을 함께 접는다. 사용자 문서화 대상.

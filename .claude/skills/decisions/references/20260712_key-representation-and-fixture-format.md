@@ -24,4 +24,4 @@
 
 - 갱신한 architecture reference: [mode-engine.md](../../architecture/references/mode-engine.md)
 - 생성한 코드: `Sources/VimEngine/Key.swift`, `Tests/VimEngineTests/FixtureSupport.swift`·`ModeTransitionTests.swift`
-- 관련 결정: [20260712_swift-testing-for-engine-tests.md](20260712_swift-testing-for-engine-tests.md) (픽스처를 무엇으로 돌리는가), [20260712_single-core-spm-package.md](20260712_single-core-spm-package.md) (어디에 사는가)
+- 픽스처를 무엇으로 돌리는가(Swift Testing)와 어디에 사는가(단일 코어 SPM 패키지): [mode-engine.md](../../architecture/references/mode-engine.md)

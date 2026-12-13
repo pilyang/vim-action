@@ -23,7 +23,7 @@ PRD §7.7·로드맵 Stage 4의 "선택적 온스크린 HUD 모드 인디케이�
 - **전환 확인** ("방금 Esc가 먹었나?"): 전환 직후 한 번 보이면 충분하다. macOS가 입력 소스 전환 때 캐럿 아래에 잠깐 띄우는 인디케이터와 같은 방식이다. Insert 진입도 뜨게 해야 `i`·`a`·`Esc` 전부가 확인된다.
 - **사후 인지** ("딴 데 갔다 와서 지금 Normal이었나?"): 순간 표시는 이미 사라진 뒤라 소용없다. 이때 무심코 `x`·`dd`가 나가 글이 지워지는 사고가 난다. 모드는 전역이라 앱을 옮겨도 Normal이 유지되므로 이 사고는 앱 전환 뒤에 특히 잦다. Vim이 커서 모양으로 상태를 상시 노출하는 것, macOS가 Caps Lock이 켜진 동안 표시를 남기는 것과 같은 논리로 **위험한 모드에 있는 동안만** 상시 표시한다.
 - **Insert 무표시**: Insert는 기본 상태이자 "그냥 타이핑하면 되는" 상태라 표시가 있으면 소음이다. 상시 배지가 "지금 위험한 모드다"를 뜻하려면 기본 상태에는 없어야 한다.
-- **메뉴바 사다리 재사용**: 사다리 위 상태(disabled 앱·Secure Input 등)에서 모드 라벨을 띄우면 [20260814_menubar-disabled-app-indicator.md](20260814_menubar-disabled-app-indicator.md)가 메뉴바에서 없앤 "가로채지 않는데 Normal이라고 말하는" 거짓말을 화면 한가운데서 되풀이하게 된다.
+- **메뉴바 사다리 재사용**: 사다리 위 상태(disabled 앱·Secure Input 등)에서 모드 라벨을 띄우면 메뉴바 disabled 앱 인디케이터([reentrancy-and-safety.md](../../architecture/references/reentrancy-and-safety.md) 완화책 ⑤)가 메뉴바에서 없앤 "가로채지 않는데 Normal이라고 말하는" 거짓말을 화면 한가운데서 되풀이하게 된다.
 
 ## 검토한 대안
 

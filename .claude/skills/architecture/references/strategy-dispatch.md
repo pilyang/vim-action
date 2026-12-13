@@ -24,7 +24,7 @@ paths:
 
 ### 앱 수준 게이트
 
-앱 수준 게이트는 **탭 콜백의 엔진 진입 전**에 판정한다: 최전면 앱이 `config.yaml`의 앱별 off 목록이면 번역·엔진 없이 원본 키를 통과시키고, 엔진 모드 상태는 동결한다(리셋 없음). 판정 위치는 마커 가드·마스터 토글 가드 뒤, 번역 앞이다. 최전면 bundleID는 `@MainActor` 캐시가 `NSWorkspace` 앱 활성화 알림으로 갱신하고 콜백은 캐시만 읽는다 — 디스패치 시점 게이트는 삼킨 뒤 실행만 막아 "죽은 키"가 되므로 기각됐다 ([20260726_m2-app-gate-pre-engine-passthrough.md](../../decisions/references/20260726_m2-app-gate-pre-engine-passthrough.md), [20260801_app-enable-config-yaml-only.md](../../decisions/references/20260801_app-enable-config-yaml-only.md)).
+앱 수준 게이트는 **탭 콜백의 엔진 진입 전**에 판정한다: 최전면 앱이 `config.yaml`의 앱별 off 목록이면 번역·엔진 없이 원본 키를 통과시키고, 엔진 모드 상태는 동결한다(리셋 없음). 판정 위치는 마커 가드·마스터 토글 가드 뒤, 번역 앞이다. 최전면 bundleID는 `@MainActor` 캐시가 `NSWorkspace` 앱 활성화 알림으로 갱신하고 콜백은 캐시만 읽는다 — 디스패치 시점 게이트는 삼킨 뒤 실행만 막아 "죽은 키"가 되므로 기각됐다 ([20260726_m2-app-gate-pre-engine-passthrough.md](../../decisions/references/20260726_m2-app-gate-pre-engine-passthrough.md), [20260802_config-files-user-owned-yaml.md](../../decisions/references/20260802_config-files-user-owned-yaml.md)).
 
 ### 선택 플로우 (VimAction마다 실행)
 
@@ -54,7 +54,7 @@ flowchart TD
 1. 실효 전략이 accessibility가 아님 (auto는 접힌 판정 기준 — [auto-strategy-probe.md](auto-strategy-probe.md))
 2. 계열이 `.nonText`·`.unresolved` (원본 family 기준 — force-text 치환은 keyboard 쪽에만 닿는다)
 3. `j`·`k` (오프셋 대입은 희망 열을 잃는다 — [ax-adapter.md](ax-adapter.md) 위임 표)
-4. **프로파일 `motions:`에 그 액션이 이름한 모션 항목이 있음** — strokes 재정의든 disable이든, 재정의는 사용자 지시라 AX가 덮어쓰지 않는다(스크롤 사다리와 같은 우선순위) ([20260808_profile-motion-override-outranks-ax.md](../../decisions/references/20260808_profile-motion-override-outranks-ax.md))
+4. **프로파일 `motions:`에 그 액션이 이름한 모션 항목이 있음** — strokes 재정의든 disable이든, 재정의는 사용자 지시라 AX가 덮어쓰지 않는다(스크롤 사다리와 같은 우선순위 — AX 가 조용히 덮으면 그 지시를 반증할 수 없다)
 
 넷째 가드의 대상은 "범위가 이름한 모션"까지다 — `dw`의 `w`, `cw`의 리타깃 `e`, `dk`의 `k`. `dd`·`diw`가 내부적으로 쓰는 조합(`lineStart` 등)은 사용자가 그 액션에 대해 지시한 모션이 아니고, 거기까지 보려면 `EditKeyMapper`의 조립표가 어댑터로 복사돼 두 곳이 갈라진다. `.openLine`·`.paste`에는 넷째 가드의 대상이 아예 없다 — 접두의 내부 분해는 이름한 모션이 아니며, 사용자가 지시할 수 있는 `open_line`·`paste` 스트로크는 위임분에 남아 매퍼를 그대로 지난다. `actions:` disable은 `mapping` 최상단이라 이 판정보다 앞이다.
 

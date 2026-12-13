@@ -20,6 +20,8 @@ import Foundation
 /// `NSWindow.didBecomeKeyNotification`은 **오지 않는다**. 반대로 닫힘은 `willClose`를
 /// 쓴다 — `onDisappear`는 리렌더에도 뜰 수 있어 설정 창이 열린 채 Dock 아이콘이
 /// 사라질 수 있다. `onAppear`가 재오픈에도 매번 오는 것은 실기기에서 확인했다.
+/// Dock 아이콘을 클릭했을 때 창을 앞으로 가져오는 것은 AppKit 기본 동작이라
+/// `applicationShouldHandleReopen` delegate가 필요 없다(실기기 확인).
 ///
 /// 닫히는 창이 설정 창인지는 **설정 뷰가 직접 넘겨준 창과의 동일성**으로 판정한다 — "titled
 /// 비-패널이면 설정 창"이라는 술어 판정은 쓰지 않는다. Sparkle이 'Checking for updates…'

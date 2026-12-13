@@ -13,7 +13,7 @@ import VimEngine
 /// 갈린다.** Analysis는 비ASCII를 `other`로 두어 런이 길게 세어지고 정확화가 **포기**하는 쪽으로
 /// 떨어지지만(그쪽의 보수 방향), 여기서는 비ASCII가 `keyword`여야 CJK 문서의 `w`·`b`·`e`가
 /// 성립한다. 같은 extension에 `runClass`가 둘 공존하면 호출부가 조용히 잘못 고른다
-/// (`20260808_ax-offset-layer-window-logical-lines.md`).
+/// (`20260810_ax-offset-semantics-caret-model-vim-exact.md`).
 ///
 /// **UTF-16 배관은 공유한다** — 절대↔창 상대 변환과 `window.utf16.count == windowRange.length`
 /// 가드는 `FocusedText.offsetInWindow`를 그대로 쓴다.
@@ -83,7 +83,7 @@ nonisolated enum FocusedTextOffsets {
         /// **마지막 줄(뒤 개행 없음)의 linewise `p`** — 문서 끝 캐럿에 쓰고 게시 그룹이
         /// `[Return, Cmd-V]`여야 한다. naive 문서 끝 캐럿 + `Cmd-V`는 마지막 줄에 이어붙는
         /// 병합 훼손이 실측됐고, 캐럿 쓰기만으로는 구분 개행을 만들 수 없다
-        /// (`20260808_last-line-linewise-paste-return-synthesis.md`).
+        /// (실측은 `CommandKeyMapper.pasteDelegatedGroups` doc).
         case appendingLine(Int)
         case unproven
     }
@@ -156,9 +156,10 @@ nonisolated enum FocusedTextOffsets {
     /// `.edit(op, range)`의 범위 — AX 범위 쓰기가 겨냥할 절대 구간이다.
     ///
     /// 답은 `EditKeyMapper`의 정확화 표와 같아야 한다(수단만 다르다). 표가 **침묵하는** 자리
-    /// 셋은 keyboard가 창을 못 물어봐서 비워 둔 곳이라 Vim 시맨틱을 따른다 — 마지막 줄
-    /// linewise의 앞 개행 흡수, 줄 끝 단어 `dw`의 개행 미포함, linewise 카운트 클램프
-    /// (전부 실측 확인, `20260809_ax-span-vim-exact-where-table-is-silent.md`).
+    /// 셋은 keyboard가 창을 못 물어봐서 비워 둔 곳이라 Vim 시맨틱을 따른다 — 줄 끝 단어
+    /// `dw`의 개행 미포함, linewise 카운트 클램프, 0줄 이동만 무효
+    /// (전부 실측 확인, `20260810_ax-offset-semantics-caret-model-vim-exact.md`). 마지막 줄
+    /// linewise의 앞 개행은 흡수하지 않는다(`spanOverLines` doc).
     ///
     /// 살아 있는 선택 위에서는 출발점을 증명할 수 없어 전부 `.unproven`이다 — 정확화 표의
     /// 공통 발동 조건과 같은 규칙이고, `.selection`(Visual 편집)이 여기로 오면 위임 결과가
@@ -737,7 +738,7 @@ nonisolated enum FocusedTextOffsets {
         /// 구조체(linewise 플래그 + 줄 텍스트)라 이 문제가 없지만 우리는 그 모양을 표현할 수
         /// 없고, 그 클립보드는 이어지는 `p`(빈 줄 하나 추가)·외부 앱 붙여넣기·wise 휴리스틱
         /// (끝 글자만 보므로 charwise로 오판) 전부에서 틀린다. 빈 줄 1개가 남는 편차를 택한다
-        /// (keyboard와 같은 답, `20260809_no-leading-newline-absorb-clipboard-is-the-register.md`).
+        /// (keyboard와 같은 답, `20260810_ax-offset-semantics-caret-model-vim-exact.md`).
         private func spanOverLines(
             from first: Int, lastLineEnd last: Int, op: VimAction.Operator
         ) -> Span {

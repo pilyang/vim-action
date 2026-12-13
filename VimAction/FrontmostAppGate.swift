@@ -75,6 +75,9 @@ final class FrontmostAppGate {
     /// 메뉴 조작(메뉴 클릭, 리로드 실패 알림의 `NSApp.activate`, Preferences 창)이
     /// VimAction을 최전면으로 만들어도 "직전에 쓰던 앱"이 흔들리지 않게 한다.
     ///
+    /// `AppState` 미러가 아니라 게이트가 이 캐시를 소유한다 — 활성화 알림 구독과 시드가
+    /// 여기 있고, 미러를 두면 콜백 시점과 동등성 early-return이 어긋날 때 조용히 드리프트한다.
+    ///
     /// **게이트 판정에는 쓰지 않는다** — 판정은 계속 `frontmostBundleID`다. 이걸로 판정하면
     /// 다른 앱으로 갔는데 disable이 따라오는 오동작이 된다.
     private(set) var lastNonSelfBundleID: String?

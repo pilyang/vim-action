@@ -36,4 +36,4 @@
 - 코드: `VimAction/KeyTranslator.swift`(`hasQwertyCommandKeys` 잠금 상자 + 행동 검사 + 재진입 가드), `VimAction/KeyboardAdapter.swift`(`Mapping.layoutBlocked`·게이트·별도 요약 로그·주입 seam)
 - 테스트: `KeyboardAdapterTests.swift` — `KeyboardAdapterLayoutGateTests` 4건(보류 대상/비대상, 부수효과 선행, 실행 중 재판정)
 - 갱신한 architecture reference: [strategy-dispatch.md](../../architecture/references/strategy-dispatch.md)
-- 관련: [Cmd-Z 위험 등급 확대](20260730_cmd-z-ansi-layout-escalation.md)(이 문서가 그 판정 항목의 이행), [게이트 해제 심사 ①](20260801_release-block-gate-lifted.md)
+- 관련: [Cmd-Z 위험 등급 확대](20260730_cmd-z-ansi-layout-escalation.md)(이 문서가 그 판정 항목의 이행)

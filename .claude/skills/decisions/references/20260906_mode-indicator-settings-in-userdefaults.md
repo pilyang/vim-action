@@ -10,15 +10,15 @@
 
 ## 배경·근거 (왜)
 
-- [20260801_userdefaults-yaml-ownership.md](20260801_userdefaults-yaml-ownership.md)의 경계 기준 — "사용자가 파일로 관리하고 싶은 설정"은 YAML, "앱이 스스로 쓰는 상태·Settings UI 토글"은 UserDefaults. 인디케이터는 표시 취향이지 앱별 동작 정의가 아니고, 탈출 옵션(`normalModeEscapeEnabled`)과 같은 부류다.
-- YAML로 두면 Settings UI가 YAML을 써야 하는데 UI 쓰기는 라인 편집 예외로만 허용된다([20260809_config-yaml-line-edit-writes.md](20260809_config-yaml-line-edit-writes.md)). 토글 하나 때문에 라인 편집 표면을 넓힐 이유가 없다.
+- [20260809_settings-storage-boundary-and-ui-writes.md](20260809_settings-storage-boundary-and-ui-writes.md)의 경계 기준 — "사용자가 파일로 관리하고 싶은 설정"은 YAML, "앱이 스스로 쓰는 상태·Settings UI 토글"은 UserDefaults. 인디케이터는 표시 취향이지 앱별 동작 정의가 아니고, 탈출 옵션(`normalModeEscapeEnabled`)과 같은 부류다.
+- YAML로 두면 Settings UI가 YAML을 써야 하는데 UI 쓰기는 라인 편집 예외로만 허용된다([20260809_settings-storage-boundary-and-ui-writes.md](20260809_settings-storage-boundary-and-ui-writes.md)). 토글 하나 때문에 라인 편집 표면을 넓힐 이유가 없다.
 - dotfiles로 동기화할 동기가 약하다 — 표시 취향은 기기마다 달라도 무방하다. 수요가 실증되면 탈출 옵션과 함께 additive로 이관한다.
 - **기본 on인 이유**: 이 기능은 "모드를 모르고 타이핑하는 사고"를 막는 안전 장치 성격이라 기본으로 켜져 있어야 첫 실행 사용자를 보호한다. PRD의 "선택적"은 끌 수 있음을 뜻한다.
 
 ## 검토한 대안
 
 - **config.yaml 소유**: 기각 — 위 경계·UI 쓰기 충돌.
-- **둘 다(YAML 우선 + UI 미러)**: 기각 — 이중 소유는 [20260812_launch-at-login-smappservice-status-ssot.md](20260812_launch-at-login-smappservice-status-ssot.md)가 피한 "어긋나는 두 진실"을 만든다.
+- **둘 다(YAML 우선 + UI 미러)**: 기각 — 이중 소유는 로그인 시 자동 시작이 미러를 두지 않아 피한([app-shell.md](../../architecture/references/app-shell.md)) "어긋나는 두 진실"을 만든다.
 
 ## 영향 범위
 

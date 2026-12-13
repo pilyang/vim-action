@@ -71,7 +71,7 @@ nonisolated struct AXWriteEffects {
     /// 안에서만 돌므로 보고는 메인 홉을 타는데(`20260725_failure-burst-autodisable-shape.md`
     /// 4항), 홉이 착지한 시각으로 세면 메인 스톨 뒤 뭉쳐 착지한 보고들이 1초 창에 몰려
     /// **거짓 트립**한다. 시각만 실어 보내면 창 판정은 실제로 실패가 난 시점을 본다
-    /// (`20260808_ax-write-failure-whitelist-no-fallback.md` 구조 규칙 ②).
+    /// (`20260813_ax-write-failure-whitelist-no-fallback-axes.md`).
     ///
     /// `.failure` 외에는 보고하지 않는다 — 보고 의미론이 "실행을 시도했는데 깨졌다"뿐이라는
     /// default-deny의 실행 측 절반이다. 스킵 클래스들은 집계만 되고 요약에서 갈라져 나간다.
@@ -145,7 +145,7 @@ nonisolated struct AXWriteEffects {
     /// 도그푸딩 중 켜 둔 stream이 아니라 **사후에** 읽히는 판정 데이터라 디스크에 영속돼야
     /// 하고(`.info`는 macOS가 메모리에만 두다 버린다 —
     /// `20260814_observation-notice-promotion-and-probe-completion-log.md`), `.debug`로 두면
-    /// 승격 재심사가 볼 것이 남지 않는다 (`20260808_ax-illegal-argument-observation-log-level.md`).
+    /// 재심사가 볼 것이 남지 않는다.
     private static let summaryRows: [(outcome: AXWriteOutcome, level: OSLogType, label: String)] = [
         (.failure, .error, "AX 쓰기 실패 — 보고됨"),
         (.illegalArgument, .default, "AX 쓰기 거부(illegalArgument) — 관측 전용"),

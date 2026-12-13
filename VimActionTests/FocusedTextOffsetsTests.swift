@@ -1066,7 +1066,7 @@ struct FocusedTextOffsetsTests {
     /// **`ddp` 관통** — 두 함수를 이어 붙여 idiom 전체를 고정한다. 어느 한쪽만 보면 잡히지
     /// 않는 회귀가 여기 있다: 마지막 줄 `dd`가 앞 개행을 흡수하면 클립보드가 `"\nl3"`가 되어
     /// 이어지는 `p`가 빈 줄을 만든다(도그푸딩 실측). 클립보드가 곧 레지스터라 잘라내는 범위가
-    /// 레지스터의 모양을 정한다 (`20260809_no-leading-newline-absorb-clipboard-is-the-register.md`).
+    /// 레지스터의 모양을 정한다 (`20260810_ax-offset-semantics-caret-model-vim-exact.md`).
     @Test("ddp — 마지막 줄에서 두 줄이 교환된다")
     func lastLineDeleteThenPasteSwapsLines() {
         // ① `dd`는 줄 시작부터 문서 끝까지 — 앞 개행을 남긴다(빈 줄 1개 잔류).

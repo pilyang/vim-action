@@ -1,12 +1,17 @@
-# 릴리스 파이프라인 — tag(v*) push 트리거 (20260810_tag-push-release-pipeline).
+# 릴리스 파이프라인 — tag(v*) push 트리거.
 #
 # 흐름: 릴리스 노트 추출(annotated tag 본문) → 빌드(Developer ID 서명, 1단계에서 확정한 오버라이드
 # 그대로) → DMG 패키징(create-dmg) → 공증(notarytool, ASC API 키) + 스테이플
 # → generate_appcast(EdDSA 서명 + 노트 임베드) → GitHub Release 업로드
 # → Homebrew cask bump (pilyang/homebrew-tap).
 #
+# 공증 자격증명은 Apple ID가 아니라 ASC API 키다(2FA와 무관하고 스코프가 좁다). 로컬 수동 릴리스는
+# 서명·공증·EdDSA 키 3종을 손으로 다뤄야 해서 정규 경로로는 쓰지 않는다.
+#
 # 버전은 tag에서 파생한다: v1.2.3 → MARKETING_VERSION=1.2.3, CURRENT_PROJECT_VERSION=1.2.3
 # (CFBundleVersion이 Sparkle의 비교 대상 sparkle:version이 된다 — semver 증가가 곧 단조 증가).
+# 별도 빌드 번호는 두지 않는다(같은 버전을 재발행하지 않는다). 수용한 엣지: 로컬 빌드
+# (CFBundleVersion=1)는 1 > 0.x라 업데이트가 제안되지 않는다 — 릴리스 DMG를 한 번 수동 설치하면 해소된다.
 #
 # 릴리스 노트도 tag에서 파생한다: annotated tag 본문 하나가 원본이고, 앱 업데이트 다이얼로그
 # (appcast <description>)와 GitHub Release 본문이 모두 여기서 나온다 (작성 규칙은 CLAUDE.md).
@@ -19,7 +24,8 @@
 #   TAP_PUSH_TOKEN          — pilyang/homebrew-tap 한정 fine-grained PAT (Contents: write)
 #
 # 주의: appcast는 `releases/latest/download/appcast.xml` 고정 URL로 소비되므로
-# 정식 릴리스만 non-prerelease로 발행해야 한다 (20260810_appcast-hosting-github-releases).
+# 정식 릴리스만 non-prerelease로 발행해야 한다. GitHub Releases 자산인 이유: DMG를 어차피 거기
+# 올리므로 추가 인프라와 커밋이 0이다 — Pages나 raw URL은 릴리스마다 레포 커밋을 만든다.
 name: Release
 
 on:
@@ -35,7 +41,10 @@ env:
   SPARKLE_VERSION: 2.9.5
   # 위 버전 배포 tarball(Sparkle-$SPARKLE_VERSION.tar.xz)의 SHA-256 — 버전을 올리면 반드시 함께 갱신.
   # 서명 자재가 살아 있는 잡에서 실행되는 툴이라 다운로드를 다이제스트로 고정한다
-  # (SPM 의존성의 Package.resolved 핀과 같은 원칙).
+  # (SPM 의존성의 Package.resolved 핀과 같은 원칙). 태그 핀(@v4, v1.3.0)은 재지정할 수 있어
+  # 콘텐츠 고정이 아니다 — 풀 SHA나 다이제스트만 인정한다. 값은 실측을 독립 소스(Homebrew
+  # cask 등)와 교차 확인해 갱신한다. 위협 모델: EdDSA 개인키를 받는 도구가 바뀌면
+  # SUPublicEDKey를 통과하는 위조 업데이트 서명이 가능해진다.
   SPARKLE_SHA256: 015336b601493e05c237964954bff6191370003d94edefe663724c88840d73cc
 
 jobs:
@@ -97,6 +106,9 @@ jobs:
 
       # 1단계에서 확정한 서명 오버라이드 그대로 (CLAUDE.md·플랜 참고).
       # CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO 필수 — 기본값이 get-task-allow를 주입해 공증 거부.
+      # ENABLE_HARDENED_RUNTIME은 pbxproj 앱 타깃의 두 config에 고정돼 있어 여기 오버라이드는
+      # 가독성을 위한 중복이다(속성의 진실은 pbxproj). Debug도 YES인데 디버깅이 되는 것은 기본
+      # INJECT_BASE_ENTITLEMENTS가 get-task-allow를 넣기 때문이고, 릴리스만 그것을 NO로 끈다(두 설정은 짝).
       - name: Build Release (Developer ID, Hardened Runtime)
         run: >
           xcodebuild build
@@ -118,6 +130,9 @@ jobs:
       # Xcode 임베드가 재서명하지 않아 공증이 거부된다(v0.1.0 첫 제출 Invalid 실측) —
       # Sparkle 공식 custom signing 순서대로 안쪽부터 재서명하고 마지막에 앱 씰을 다시 만든다.
       # Downloader.xpc만 --preserve-metadata=entitlements — 샌드박스 엔타이틀먼트를 지닌 유일한 컴포넌트.
+      # `codesign --deep` 통째 재서명은 중첩 코드의 entitlements를 뭉개 Apple이 권장하지 않고,
+      # archive/export 전환은 build 오버라이드 체계를 버려야 해서 쓰지 않는다.
+      # Sparkle을 올려 컴포넌트 구성이 바뀌면 이 경로 목록을 점검한다.
       - name: Re-sign Sparkle nested components
         run: |
           APP="build/Build/Products/Release/VimAction.app"
@@ -132,6 +147,9 @@ jobs:
           codesign -f -s "$ID" -o runtime --timestamp "$APP"
           codesign --verify --deep --strict "$APP"
 
+      # 배포물은 DMG 하나로 Sparkle과 cask가 함께 쓴다. Applications 끌어넣기 화면이 다운로드
+      # 폴더에서 실행되는 사고(Translocation, TCC 부여 대상이 흔들림)를 줄인다. zip은 설치 UX가
+      # 없고, 채널별로 포맷을 나누면 자산과 공증 대상만 늘어난다.
       - name: Package DMG
         run: |
           # create-dmg는 셸 스크립트라 설치가 불필요하다 — brew(핀 없는 가변 최신) 대신
@@ -239,6 +257,8 @@ jobs:
 
       # tap 레포(pilyang/homebrew-tap)의 cask version·sha256을 교체해 푸시한다.
       # 기본 GITHUB_TOKEN은 다른 레포에 푸시할 수 없어 tap 한정 fine-grained PAT를 쓴다.
+      # personal tap인 이유: 본진 homebrew-cask의 notability 기준(대략 75 stars 또는 30
+      # forks/watchers)에 못 미친다. 기준에 도달하면 본진에 제출한다(공증 요건은 이미 충족).
       - name: Bump Homebrew cask
         env:
           TAP_PUSH_TOKEN: ${{ secrets.TAP_PUSH_TOKEN }}

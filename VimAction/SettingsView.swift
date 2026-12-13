@@ -45,7 +45,8 @@ struct SettingsView: View {
         }
         // 탭마다 내용 높이가 다르지만 창은 한 크기로 고정한다 — 탭을 옮길 때마다 창이
         // 리사이즈되는 편보다 자리가 안 움직이는 편이 낫다. 넘치는 내용(Diagnostics를
-        // 펼친 General)은 그룹 Form 자체가 스크롤한다.
+        // 펼친 General)은 그룹 Form 자체가 스크롤한다. 높이를 주지 않으면 greedy한 grouped
+        // Form 때문에 창이 임의 높이(실측 450pt)로 굳고, 긴 탭이 스크롤 없이 잘린다.
         .frame(width: 460, height: 560)
         // 설정 창이 열려 있는 동안만 Dock 아이콘을 노출한다. `onAppear`가 유일하게
         // 신뢰할 수 있는 열림 신호인 이유(창이 key가 되지 않는다)와 닫힘을 창 알림이
@@ -278,7 +279,7 @@ private struct IndicatorTab: View {
 
 /// 설정 파일 상태 — **읽기 전용이다.** 설정 편집은 파일이 소유한다. UI가 쓰는 것은 메뉴바의
 /// 앱별 토글 하나뿐이고, 그마저도 재직렬화가 아니라 그 앱의 줄만 고치는 라인 편집이다
-/// (20260809_config-yaml-line-edit-writes).
+/// (20260809_settings-storage-boundary-and-ui-writes).
 private struct AppsTab: View {
     let appState: AppState
 

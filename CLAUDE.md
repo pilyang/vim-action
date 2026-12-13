@@ -102,3 +102,11 @@ tccutil reset Accessibility dev.pilyang.VimAction
 ```
 
 재부여되면 앱 내 1초 폴링이 재시작 없이 감지해 탭을 설치합니다.
+
+## README 데모 미디어 재생성
+
+`docs/assets/`의 미디어(demo.gif · how-it-works.gif · menubar-*.png · icon.png)는 손으로 다시 만들지 않고, 메인 체크아웃의 `assets/readme/`에 있는 소스 녹화·스크린샷에서 Swift 스크립트(`render-demo-gif.swift`·`render-howitworks-gif.swift`)로 재생성합니다. 렌더는 AVFoundation·CoreGraphics·ImageIO만 쓰며 ffmpeg 등 외부 도구에 의존하지 않습니다.
+
+- `assets/readme/`는 **git 비추적**이라 백업은 사용자 몫입니다.
+- `menubar-secure-input.png`는 실제 캡처가 아니라 앱이 쓰는 `lock.square` SF Symbol을 캡처 배경 위에 렌더한 것입니다.
+- `icon.png`는 설치된 `/Applications/VimAction.app`의 시스템 렌더링 아이콘을 `NSWorkspace.shared.icon(forFile:)`로 추출한 것입니다 — 앱 아이콘이 바뀌면 같은 방법으로 다시 추출합니다.

@@ -38,6 +38,8 @@ struct VimActionApp: App {
             Divider()
             // 설정 상태 상시 노출 — 시작 시 로드 에러도 여기서 보인다 (`ConfigError`는
             // 로그로 부족하다는 계약: config.yaml 통째 무효 = off 앱이 전부 켜진 상태).
+            // 시작 시 로드 에러는 팝업하지 않는다 — 앱을 켰을 뿐인데 모달이 뜨는 것은
+            // 침습적이고, 상시 상태 라인이 다음 메뉴 열기에서 반드시 보인다.
             Text(
                 configStatusText(
                     profileCount: appState.configStore.resolvedProfiles.count,
@@ -45,7 +47,7 @@ struct VimActionApp: App {
             Button("Reload Config") {
                 guard !appState.reloadConfig() else { return }
                 // 실패만 알림으로 — 클릭 직후 메뉴가 닫히므로 "클릭한 자리에서 가시화"는
-                // 알림이 맡는다 (20260802_config-reload-manual-menubar-trigger).
+                // 알림이 맡는다 (20260802_config-files-user-owned-yaml).
                 // LSUIElement라 activate 없이는 알림이 다른 창 뒤로 깔린다. activate가
                 // 최전면 캐시를 자기 자신으로 덮지만, 아래 편의 기능이 겨누는 것은
                 // `FrontmostAppGate`의 비자신 캐시라 대상 앱은 그대로 유지된다.
@@ -62,7 +64,9 @@ struct VimActionApp: App {
             Button("Open config.yaml") { appState.openConfigFile() }
             Divider()
             // 최전면 앱 편의 기능 — 설정의 모든 진입점이 bundle id인데 그것을 조회하기가
-            // 어렵다는 마찰을 없앤다 (20260802_menubar-frontmost-app-conveniences).
+            // 어렵다는 마찰을 없앤다. 메뉴바에 두는 것은 대상이 "지금 쓰던 앱"이라 Settings
+            // 창을 오가는 왕복 자체가 이 기능이 없애려는 마찰이기 때문이다. scaffold는 없는
+            // 파일만 만들므로 재직렬화 금지와 충돌하지 않는다.
             // 대상은 비자신 캐시라 메뉴를 여는 행위가 자기 자신을 최전면으로 만들어도 유지된다.
             if let bundleID = appState.frontmostTargetBundleID {
                 Text("Frontmost: \(bundleID)")
@@ -122,7 +126,8 @@ struct VimActionApp: App {
 /// 렌더된다** — 그래서 이 자리가 유일하게 쓸 수 있는 뷰 컨텍스트다.
 ///
 /// (macOS 13까지 쓰이던 `NSApp.sendAction(Selector(("showSettingsWindow:")))`는 macOS 14부터
-/// 무동작이라 대안이 아니다.)
+/// 무동작이라 대안이 아니다.) 이 라벨 경로가 깨지면 `Settings` **앞에** 선언한 숨은 1×1
+/// `Window` 씬을 `openSettings` 호출 호스트로 쓰는 패턴으로 강등한다.
 private struct MenuBarLabel: View {
     let appState: AppState
 
