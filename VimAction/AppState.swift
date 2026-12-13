@@ -26,7 +26,7 @@ final class AppState {
     /// disable 집합을 푸시할 핸들이 필요해서다 (컨트롤러는 설정 계층을 모른다).
     private let frontmostAppGate: FrontmostAppGate
     /// auto 전략 프로브 — 게이트와 같은 이유로 AppState가 만들어 주입한다: 설정 리로드가
-    /// 판정 캐시를 비울 핸들이 필요하다 (`20260813_auto-probe-async-cached-verdict-pid-lifetime.md`).
+    /// 판정 캐시를 비울 핸들이 필요하다 (`20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md`).
     private let axTrustProber: AXTrustProber
     /// 설정 창이 열린 동안만 Dock 아이콘을 노출한다. 열림은 `SettingsView.onAppear`가
     /// 알려주고 닫힘은 컨트롤러가 창 알림으로 스스로 잡으므로, `bootstrap`이 아니라 여기
@@ -224,7 +224,7 @@ final class AppState {
     func hasProfile(for bundleID: String) -> Bool { configStore.hasProfile(for: bundleID) }
 
     /// 메뉴 "Strategy:" 줄 — 비자신 최전면 앱의 (선언 전략, 판정)을 표시 문구로 접는다
-    /// (`20260813_auto-trusted-runtime-demotion-and-observability.md`의 메뉴바 표시).
+    /// (architecture `auto-strategy-probe.md`의 관측).
     ///
     /// pid는 게이트의 비자신 짝(`lastNonSelfProcessID`)에서 온다 — 호출자(메뉴)가 넘기는
     /// `bundleID`와 같은 알림에서 한 짝으로 갱신된 값이라 라벨과 판정이 다른 앱을 가리키지
@@ -371,8 +371,8 @@ nonisolated extension Mode {
 
     /// 이 모드일 때 상시 배지를 남기는가. **Insert만 아니다** — Insert는 기본 상태이자
     /// "그냥 타이핑하면 되는" 상태라 표시가 있으면 소음이고, 배지가 "지금 위험한 모드다"를
-    /// 뜻하려면 기본 상태에는 없어야 한다 (`20260906_mode-indicator-hybrid-display-policy.md`
-    /// 결정 2). 순간 표시는 이것과 무관하게 전 모드에서 뜬다 — `i`·`a`·`Esc` 전부가 확인돼야
+    /// 뜻하려면 기본 상태에는 없어야 한다 (`20260914_mode-indicator-display-policy.md`).
+    /// 순간 표시는 이것과 무관하게 전 모드에서 뜬다 — `i`·`a`·`Esc` 전부가 확인돼야
     /// 전환 피드백이 완성된다.
     var showsPersistentBadge: Bool { self != .insert }
 

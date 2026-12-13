@@ -67,8 +67,7 @@ struct ModeIndicatorColorHexTests {
 }
 
 /// 모드 → 색 표. 세 모드가 같은 규칙을 타고(모델에 예외가 없다) VISUAL·V-LINE만 한 색을 나눠
-/// 쓰는 것이 결정이다 (`20260916_mode-indicator-per-mode-colors.md`,
-/// `20260916_mode-indicator-insert-color.md`).
+/// 쓰는 것이 결정이다 (근거는 `ModeIndicatorColor.color(for:normal:insert:visual:)` 주석).
 struct ModeIndicatorColorForModeTests {
     private let normal = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)
     private let insert = NSColor(srgbRed: 0, green: 1, blue: 0, alpha: 1)

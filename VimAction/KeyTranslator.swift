@@ -16,6 +16,11 @@ import VimEngine
 /// 임의의 `CGEvent`에 대해 답이 정의된 total function이다.
 /// TIS API가 메인 스레드를 요구하므로 `@MainActor`에 고정한다 —
 /// 탭 콜백은 메인 런루프에서 돌므로 런타임 제약 변화는 없다.
+///
+/// 문자 키는 현재 입력 소스가 아니라 ASCII-capable 레이아웃으로 번역한다 — 한글 입력 소스에서
+/// `keyboardGetUnicodeString`을 쓰면 `w`가 `ㅈ`이 되어 Normal 키가 전부 죽는다. keycode→문자
+/// 고정표는 Dvorak 사용자를 깨뜨려 기각했다. ASCII-capable 번역은 대체 ASCII 레이아웃을
+/// 존중하고 테스트를 로컬 입력 소스와 무관하게 만든다.
 @MainActor
 enum KeyTranslator {
     static func translate(_ event: CGEvent) -> Key? {

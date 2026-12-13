@@ -60,7 +60,7 @@ nonisolated struct ResolvedProfile: Equatable, Sendable {
 
     /// 프로파일 **파일이 없는** 앱 — 빈 프로파일 파일과 같은 값이다. `AppProfile()`을 통과시켜
     /// 파서 기본값과 **같은 상수**에서 전략을 받는다(기본값이 두 곳으로 갈리지 않는다 —
-    /// `20260813_bundled-default-strategy-auto-flip-gated.md`).
+    /// `AppProfile.defaultStrategy`).
     static let noProfile = ResolvedProfile(AppProfile())
 
     private init() {

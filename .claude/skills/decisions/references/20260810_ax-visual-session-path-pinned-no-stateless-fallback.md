@@ -16,7 +16,7 @@
 - 실측 ① AX 로 범위를 쓴 뒤 앱은 범위 시작을 앵커, 끝을 포커스로 본다: TextEdit `[33,36)` 에 `Shift-↑` → `[23,33)` 5/5, Notion 도 손 실측으로 같다. 후진형 세션에서는 어떤 무상태 키로도 위쪽 가장자리를 밀 수 없고, 무상태 확장은 앵커 반대쪽으로 자라 뒤따르는 `d` 가 엉뚱한 텍스트를 지운다
 - 실측 ② TextEdit 는 서로게이트 쌍 한가운데 범위 `[3,1]` 을 조용히 `[2,2]` 로 클램프한다. Visual `.ax` 는 뒤에 게시가 없어 되읽어 검증이 걸리지 않으므로 검증이 깨진 뒤의 화면 선택은 AX 가 쓴 범위다 — pin 이 상태 폐기보다 오래 살아야 하는 이유다
 - 실측 ③ Notion 은 블록을 넘는 선택을 `AXSelectedTextRange` `[0,0)` 으로 보고한다(화면엔 선택·서식 툴바, 같은 시각 로그 37건). `characterCount` 180→503 은 선택 소멸이 아니라 더 큰 컨테이너로의 포커스 이동이다
-- 그래서 AX Visual 세션은 Notion 에서 블록 하나를 벗어나지 못한다(스킵 로그 19건). Notion 을 AX 에서 빼는 결정은 [20260813_ax-trust-deny-list-code-constant.md](20260813_ax-trust-deny-list-code-constant.md) 가 잇는다
+- 그래서 AX Visual 세션은 Notion 에서 블록 하나를 벗어나지 못한다(스킵 로그 19건). Notion 을 AX 에서 빼는 결정은 [20260818_auto-probe-layer1-deny-list-and-browser-class.md](20260818_auto-probe-layer1-deny-list-and-browser-class.md) 가 잇는다
 - 재정의 시퀀스도 무상태 시퀀스다. 스킵은 "이 앱에서 이 키를 쓰지 마라"는 지시를 어기지 않고 스킵 로그로 반증할 수 있다
 - 트래커 공유: 논리 앵커는 전략 전환의 충분통계라 한 앱 안에서 전략이 갈려도 세션이 이어지고, 마우스 클릭이 두 상태 중 하나만 죽이는 조합이 없다
 - 세션 중 위임 액션(`Ctrl-d`·`u`·`p`)이 선택을 바꿀 수 있어 자가 검증은 AX 에서도 필요하다. 세션 액션 앞에는 언제나 `beginSelection` 이 있어 낡은 pin 이 남을 창은 없다

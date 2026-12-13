@@ -15,7 +15,7 @@ import AppKit
 /// flash가 양방향으로 더 커서 배지를 완전히 덮는다 — 전환 직후 1초간 flash만 보이고
 /// 페이드아웃하며 배지가 드러난다. 캐럿이 있는 앱에서는 flash가 캐럿 아래, 배지가 요소 모서리라
 /// 전환 직후 1초간 같은 라벨 둘이 함께 보인다 — flash는 캐럿부터, 배지는 요소부터라는 결정의
-/// 직접 결과다 (`20260906_mode-indicator-anchor-ladder-event-driven.md` 결정 2). 테두리
+/// 직접 결과다 (`20260906_mode-indicator-anchor-ladder.md`). 테두리
 /// 스타일의 모서리 라벨도 배지 스타일이고 같은 층이다.
 enum ModeIndicatorStyle {
     /// 모드 전환 순간 표시. 한 단계 크고 진하다.
@@ -70,8 +70,7 @@ final class ModeIndicatorPillView: NSView {
         }
     }
 
-    /// 사용자가 고른 모드 색. `nil`은 미설정 — 그때는 시스템 강조색으로 그린다
-    /// (`20260916_mode-indicator-per-mode-colors.md`).
+    /// 사용자가 고른 모드 색. `nil`은 미설정 — 그때는 시스템 강조색으로 그린다.
     var fillColor: NSColor? {
         didSet { needsDisplay = true }
     }
@@ -121,7 +120,7 @@ final class ModeIndicatorPillView: NSView {
 /// `orderFrontRegardless()`만 쓰고 `makeKey…`·`NSApp.activate` 계열은 부르지 않는다.
 /// VimAction이 활성화되면 `FrontmostAppGate`의 최전면 캐시가 자기 자신으로 덮여 앱별
 /// disable 판정과 메뉴 편의 기능이 흔들린다. 설정 조합은 스파이크에서 앱 7종을 200ms 주기로
-/// 순환시켜 검증한 것 그대로다 (플랜 `20260906_onscreen-mode-indicator.md`).
+/// 순환시켜 검증한 것 그대로다 (`20260906_mode-indicator-anchor-ladder.md`).
 ///
 /// 인스턴스는 둘이다 — 순간 표시용과 상시 배지용. 스타일만 다르고 나머지는 같아서 타입을
 /// 나누지 않는다. 테두리 패널(`ModeIndicatorBorderPanel`)만 내용이 달라 타입이 다르지만,

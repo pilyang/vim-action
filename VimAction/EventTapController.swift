@@ -30,7 +30,8 @@ final class EventTapController {
         case failed
         /// 재활성화가 먹지 않았고, 그 시점에 OS Secure Event Input(비밀번호 입력 등)이
         /// 함께 관측된 상태. `.failed`의 하위 구분이지 별개의 원인이 아니다 — SEI는
-        /// 이벤트 *배달*만 억제할 뿐 탭 활성화를 막지 않는다 (macOS 26.5 실측).
+        /// 이벤트 *배달*만 억제할 뿐 탭 활성화를 막지 않는다 (macOS 26.5 실측 —
+        /// `20260726_secure-input-delivery-only-revive-first.md`).
         ///
         /// 그래도 나눠 두는 이유: 이 조합에서는 어차피 키가 우리에게 오지 않으므로,
         /// 사용자에게 "고장"보다 덜 놀라운 표시가 정직하다. 워치독은 이 상태에서도
@@ -50,7 +51,7 @@ final class EventTapController {
     /// 해방(포트는 유지) + 엔진 Insert 리셋 + `handleKeyDown` 번역 전 가드(탭이 어떤
     /// 이유로든 살아 있어도 전부 통과하는 이중 방어). 이 가드는 최상단이 아니라 마커
     /// 가드 **다음**이다 — 마커는 상태 무관 불변식이라 어떤 상태 가드보다 앞선다
-    /// (20260725_marker-guard-highest-precedence). off 중에는 아무도 탭을 되살리지
+    /// (`handleKeyDown`의 마커 가드 주석). off 중에는 아무도 탭을 되살리지
     /// 않는다 — 콜백의 `tapDisabledBy*` 재활성화도 게이트되며, 복귀 경로는 on 분기의
     /// 선제 tapEnable뿐이다.
     ///
@@ -154,7 +155,7 @@ final class EventTapController {
     /// auto 전략 프로브 협력자 — 게이트·리졸버와 나란한 자리이고 규칙도 같다: **콜백은
     /// 판정 캐시만 읽고**(딕셔너리 조회 1회), 프로브의 AX 접촉은 전부 전용 큐 위다.
     /// 콜백이 하는 나머지 하나는 `.replace` 디스패치 뒤 트리거 신호(`noteReplaceDispatch` —
-    /// 플래그 부기 + enqueue뿐)다 (`20260813_auto-probe-async-cached-verdict-pid-lifetime.md`).
+    /// 플래그 부기 + enqueue뿐)다 (`20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md`).
     @ObservationIgnored private let axTrustProber: AXTrustProber
 
     /// 실행 시퀀스의 유일한 출구. 기본값(`keyboardActionSink`)이 게시 직렬 큐와
@@ -432,9 +433,9 @@ final class EventTapController {
         }
         tapPort = port
 
-        // 스파이크는 메인 런루프에 부착한다: 콜백이 거의 no-op이고 프로젝트의 MainActor 기본
-        // 격리와 정합. 엔진 연결 전에 전용 CFRunLoop 스레드 필요 여부를 재검토할 것 —
-        // 아래 재활성화 로그 빈도가 판단 데이터가 된다.
+        // 메인 런루프에 부착한다 — 전용 CFRunLoop 스레드는 재검토 끝에 기각됐다. 탭 생존은
+        // 스레드 배치가 아니라 콜백 경량 불변식이 지킨다
+        // (`20260725_tap-main-runloop-and-callback-light.md` — 재검토 조건도 거기 있다).
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
         runLoopSource = source
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
@@ -574,6 +575,11 @@ final class EventTapController {
     /// 직접 호출한다 — SIGSTOP류 완전 정지에서 깨어난 직후, 메인 큐 적체와 무관하게
     /// 첫 틱이 즉시 복구·로그할 수 있어야 한다. status 반영만 main.async 홉
     /// (폴링은 메인을 기다리지 않는다).
+    ///
+    /// 실측(2026-07-13): SIGSTOP 중 키 입력 → OS가 탭을 타임아웃 비활성화하지만
+    /// `tapDisabledByTimeout`은 정지된 프로세스에 배달되지 못해 유실되고, SIGCONT 뒤에도
+    /// 재전송되지 않는다. 그래서 SIGSTOP으로는 콜백 재활성화 경로를 검증할 수 없다
+    /// (정지가 아니라 지연을 일으켜야 한다).
     private func startWatchdog() {
         guard watchdogTimer == nil, isInterceptionEnabled, let tapPort else { return }
         // CFMachPort 강캡처 — 스레드 안전 C API 대상이라 bg 호출이 안전하고, stop()이
@@ -597,6 +603,8 @@ final class EventTapController {
             //    스톨 중엔 그대로 두는 게 올바른 degrade다.
             // ② 홉 미적재: 장기 스톨에 홉이 2초당 1건씩 메인 큐에 붇는 것을 막는다
             //    (pending 최대 1건). 복구는 스톨 해소 → 홉 소진 → 다음 틱(≤2초)이 한다.
+            // 전제: 탭 소스가 메인 런루프에 있다. 탭을 전용 스레드로 옮기면(탭 런루프 유지
+            // 결정의 재검토 조건) 이 게이트를 다시 판단한다.
             guard !watchdogHopPending.withLock({ $0 }) else { return }
             // 킬스위치 게이트: 이 틱은 토글 가드 없이 enableAndCheck를 부르므로
             // (토글 반영은 didSet의 stopWatchdog 몫이고 그건 메인 홉 뒤다) 발동 직후
@@ -647,7 +655,8 @@ final class EventTapController {
         case recovered
         /// 재활성화 후에도 비활성 — 가로채기 불능.
         case dead
-        /// 탭 비활성이나 Secure Event Input이 원인 — 재활성화 미시도 (OS 보호 존중).
+        /// 재활성화 후에도 비활성이고 그때 Secure Event Input이 함께 관측됐다 — `.dead`의 표시
+        /// 구분이지 원인이 아니다 (재활성화는 이미 시도했다. `watchdogTick` 주석 참고).
         case secureInput
     }
 
@@ -869,7 +878,7 @@ final class EventTapController {
             // 전략은 **여기서 접는다** — 실행 계층은 `.auto`를 모른다. pid는 리졸버의 것을
             // 컨텍스트와 같은 값으로 쓴다 — 판정을 pid에 묶고 소비 시 같은 출처로 조회해야
             // 번들 ID(게이트)와 pid(리졸버)가 별개 옵저버라 생기는 앱 전환 어긋남 창이 닫힌다
-            // (`20260813_auto-probe-async-cached-verdict-pid-lifetime.md`).
+            // (`20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md`).
             let processID = focusedElement.observedProcessID
             let effective = effectiveStrategy(
                 profile.strategy, verdict: axTrustProber.verdict(for: processID))

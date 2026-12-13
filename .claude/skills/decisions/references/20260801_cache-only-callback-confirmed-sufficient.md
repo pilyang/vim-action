@@ -6,7 +6,7 @@
 
 ## 결정
 
-탭 콜백이 **캐시만 읽는** 형태를 유지한다 — 키 입력 시점에 라이브 AX 읽기를 섞을 이유가 실측에서 나오지 않았다. [콜백 경량 불변식](20260725_callback-light-invariant.md)이 실기기 검증으로 위임한 확인 항목 ②의 이행이며, 캐시가 담는 값은 계열 하나로 충분하다는 것도 함께 확정한다.
+탭 콜백이 **캐시만 읽는** 형태를 유지한다 — 키 입력 시점에 라이브 AX 읽기를 섞을 이유가 실측에서 나오지 않았다. [콜백 경량 불변식](20260725_tap-main-runloop-and-callback-light.md)이 실기기 검증으로 위임한 확인 항목 ②의 이행이며, 캐시가 담는 값은 계열 하나로 충분하다는 것도 함께 확정한다.
 
 ## 배경·근거 (왜)
 
@@ -29,4 +29,4 @@
 
 - 콜백 경량 불변식의 확인 항목 ②가 닫힌다 — 남은 위임 항목은 3ms 캡 재계측(이미 [캐시 형태 결정](20260801_focused-role-cache-shape.md)이 이행, `strategy: auto` 프로브의 supersede는 M5로 보류)
 - 코드 변경 없음 — 현행 배선의 확정이다
-- 관련: [콜백 경량 불변식](20260725_callback-light-invariant.md), [캐시 형태](20260801_focused-role-cache-shape.md), [미확정 창](20260801_unresolved-window-after-app-switch.md)
+- 관련: [콜백 경량 불변식](20260725_tap-main-runloop-and-callback-light.md), [캐시 형태](20260801_focused-role-cache-shape.md), [미확정 창](20260801_unresolved-window-after-app-switch.md)

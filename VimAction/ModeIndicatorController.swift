@@ -19,11 +19,11 @@ nonisolated enum ModeIndicatorPresentationStyle: String, Sendable {
     case badge
     /// 포커스 창을 두르는 강조색 테두리 + 창 안쪽 모서리 라벨 — 설정에서 고르는 대체 스타일이다.
     /// 창 단위 표시는 어느 입력칸인지 말하지 못해 기본이 아니다
-    /// (`20260914_mode-indicator-optin-flash-only-and-window-border.md`).
+    /// (`20260914_mode-indicator-display-policy.md`).
     case windowBorder
     /// 포커스 창이 있는 디스플레이를 두르는 강조색 테두리 + 모서리 라벨 — 설정에서 고르는
     /// 대체 스타일이다. 계속 켜진 색 프레임은 피로가 커서 기본이 아니다
-    /// (`20260906_mode-indicator-hybrid-display-policy.md` 결정 5).
+    /// (`20260914_mode-indicator-display-policy.md`).
     case screenBorder
 
     /// 두 테두리 스타일은 패널 하나(`ModeIndicatorBorderPanel`)를 나눠 쓴다. 숨김 판정이 이
@@ -40,12 +40,12 @@ nonisolated enum ModeIndicatorPresentationStyle: String, Sendable {
 /// 모드·사다리·기하를 잇는 조율자 — 화면에 떠 있는 것의 단일 소유자.
 ///
 /// 겹은 둘이다. **순간 표시(flash)** 는 모드가 바뀔 때마다 ~1초 떴다 사라지고, **상시 표시**는
-/// 비-Insert 모드 동안 계속 붙어 있는다 (`20260906_mode-indicator-hybrid-display-policy.md`).
+/// 비-Insert 모드 동안 계속 붙어 있는다 (`20260914_mode-indicator-display-policy.md`).
 /// 상시 표시는 설정으로 끌 수 있고(그러면 flash만 남는다 — `isPersistentEnabled`), 형태는
 /// 셋 중 하나다 — 요소 모서리의 배지(기본), 포커스 창 테두리, 화면 테두리
 /// (`ModeIndicatorPresentationStyle`).
 /// 갱신은 **이벤트 기반만**이다 — 타이머 폴링도, 키마다 재배치도 없다
-/// (`20260906_mode-indicator-anchor-ladder-event-driven.md` 결정 3). 트리거는 다섯이고 전부
+/// (`20260906_mode-indicator-anchor-ladder.md`). 트리거는 다섯이고 전부
 /// 아래 `reconcile` 하나로 모인다: 모드 전환 / 앵커 이벤트(포커스·앱 활성화·창 이동·리사이즈·
 /// 디스플레이 재구성) / 사다리 변화 / 설정(토글·상시 표시·스타일).
 @MainActor
@@ -82,8 +82,7 @@ final class ModeIndicatorController {
         /// 라벨이 아니라 **모드**를 싣는다 — 떠 있는 패널에 색을 밀어 넣으려면 그것이 지금 어느
         /// 모드를 보여 주는지 알아야 한다. `mode → label`은 단사라(NORMAL·INSERT·VISUAL·V-LINE)
         /// 동등성 의미는 라벨을 실었을 때와 같다. **색 자체는 싣지 않는다**: 실으면
-        /// `desired != current`가 색 변경에도 참이 되어 기하가 그대로인데 AX 재읽기가 난다
-        /// (`20260916_mode-indicator-per-mode-colors.md`).
+        /// `desired != current`가 색 변경에도 참이 되어 기하가 그대로인데 AX 재읽기가 난다.
         var mode: Mode
         /// Insert는 항상 `false`다 — flash는 뜨되 상시 표시는 남지 않는다. 상시 표시가 "지금
         /// 위험한 모드다"를 뜻하려면 기본 상태(Insert)에는 없어야 한다. 상시 표시를 끈
@@ -104,7 +103,7 @@ final class ModeIndicatorController {
     /// 표시 조건은 메뉴바 사다리를 그대로 재사용한다 — `.mode`가 아니면(탭 고장·마스터 off·
     /// 앱별 disabled·Secure Input) 아무것도 띄우지 않는다. 가로채지 않는 상태에서 모드 라벨을
     /// 띄우면 메뉴바에서 없앤 "가로채지 않는데 Normal이라고 말하는" 거짓말을 화면 한가운데서
-    /// 되풀이하게 된다 (`20260906_mode-indicator-hybrid-display-policy.md` 결정 3).
+    /// 되풀이하게 된다 (`20260914_mode-indicator-display-policy.md`).
     nonisolated static func presentation(
         isEnabled: Bool, isPersistentEnabled: Bool, style: ModeIndicatorPresentationStyle,
         inputs: Inputs
@@ -190,6 +189,10 @@ final class ModeIndicatorController {
     /// **`oldValue != new` 가드가 없는 것이 의도다**: 영속과 재도색은 AX도 기하도 건드리지 않아
     /// 반복 호출이 무해하고(Picker 드래그 중 연속 호출이 곧 라이브 프리뷰다), `NSColor` 동등성은
     /// 같은 색이라도 색공간 인스턴스에 따라 거짓 음성이 나 가드 쪽이 오히려 신뢰할 수 없다.
+    ///
+    /// "강조색 사용" 토글 + Bool 키는 기각했다 — 토글을 색 키의 nil 여부에서 파생하면 끄고도
+    /// 색을 고르기 전까지 되돌아가고, 독립 키로 두면 끄는 순간 강조색을 키에 스냅샷해야 한다.
+    /// "미설정 = 강조색" + Reset 버튼이 색 키만으로 닫힌다.
     var normalColor: NSColor? {
         didSet {
             persist(normalColor, forKey: PreferenceKeys.onScreenModeIndicatorNormalColor)
@@ -198,8 +201,7 @@ final class ModeIndicatorController {
     }
 
     /// Insert 모드 인디케이터 색 — `normalColor`와 같은 소유 모델·같은 규칙. Insert에는 상시
-    /// 표시가 없으므로 이 색이 보이는 곳은 전환 순간의 INSERT flash뿐이다
-    /// (`20260916_mode-indicator-insert-color.md`).
+    /// 표시가 없으므로 이 색이 보이는 곳은 전환 순간의 INSERT flash뿐이다.
     var insertColor: NSColor? {
         didSet {
             persist(insertColor, forKey: PreferenceKeys.onScreenModeIndicatorInsertColor)
@@ -308,7 +310,7 @@ final class ModeIndicatorController {
 
     /// 모드가 바뀌었다. **탭 콜백의 동기 구간에서 불린다** — 여기서 하는 일은 판정(순수) +
     /// 요청 대입 + 큐 적재 1회뿐이고, AX 읽기와 `NSScreen` 조회는 전부 뒤로 밀린다
-    /// (콜백 경량 불변식, `20260725_callback-light-invariant.md`).
+    /// (콜백 경량 불변식, `20260725_tap-main-runloop-and-callback-light.md`).
     func modeDidChange(_ inputs: Inputs) {
         lastInputs = inputs
         reconcile(flashes: true, rereadGeometry: true)
@@ -509,7 +511,7 @@ final class ModeIndicatorController {
     }
 
     /// 떠 있는 패널을 **기하 재읽기 없이** 다시 칠한다 — 색은 기하와 무관하므로 색 변경이 AX
-    /// 왕복을 내면 안 된다(`20260916_mode-indicator-per-mode-colors.md`).
+    /// 왕복을 내면 안 된다.
     ///
     /// **`reconcile`을 타지 않는 별도 경로인 것이 요점이다**: 색을 바꾸는 자리는 설정 창이고,
     /// 그때는 우리가 최전면이라 `reconcile`이 자기 pid 가지에서 읽지도 `current`를 건드리지도

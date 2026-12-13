@@ -34,7 +34,7 @@ nonisolated enum ElementFamily: Sendable, CaseIterable {
 /// 포커스 요소 계열 캐시 — 키 입력마다 AX를 재탐지하지 않기 위한 리졸버.
 ///
 /// `FrontmostAppGate`와 같은 형태다: `@MainActor` 캐시를 알림이 갱신하고, **탭 콜백은
-/// 캐시만 읽는다**(콜백 경량 불변식, `20260725_callback-light-invariant.md`).
+/// 캐시만 읽는다**(콜백 경량 불변식, `20260725_tap-main-runloop-and-callback-light.md`).
 ///
 /// 다만 앱 게이트와 달리 갱신에 **AX 호출**이 든다. 그래서 읽기는 메인이 아니라 전용 직렬
 /// 큐에서 한다 — 메인 스레드는 AX 호출을 아예 하지 않으므로 콜백 경량 불변식보다 강한

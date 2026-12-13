@@ -31,9 +31,9 @@ nonisolated struct AXWriteEffects {
         let first: VimAction
     }
 
-    /// 관측 로그가 앱을 특정하는 수단. `.illegalArgument` 빈도는 **D1 종료 시 보고 승격
-    /// 재심사의 판정 데이터**인데, 어느 앱이 거부했는지 모르면 "오프셋 공간 불일치"라는 신호가
-    /// 아무 데도 쓸 수 없는 숫자가 된다.
+    /// 관측 로그가 앱을 특정하는 수단. `.illegalArgument` 빈도는 **비-0 표본이 다시 나오면
+    /// 보고 승격을 재심사하는 판정 데이터**인데, 어느 앱이 거부했는지 모르면 "오프셋 공간
+    /// 불일치"라는 신호가 아무 데도 쓸 수 없는 숫자가 된다.
     private let bundleID: String?
 
     /// 실패 보고 seam — `EventTapController.reportExecutionFailure(at:)`로 가는 통로다.
@@ -94,9 +94,9 @@ nonisolated struct AXWriteEffects {
     /// 되읽어 검증(파괴 단계 게시 전 선택 착지 확인)이 상한 안에 수렴하지 못했다.
     ///
     /// **보고가 아니다** — 쓰기는 `.success`였고 파괴 단계는 시도 전이다. 남기는 것은 전용
-    /// 버킷의 **상시 `.info`** 한 줄이며 `.illegalArgument` 관측 로그와 같은 규칙·같은
+    /// 버킷의 **상시 `.notice`** 한 줄이며 `.illegalArgument` 관측 로그와 같은 규칙·같은
     /// 이유다: 이 빈도와 번들 ID가 Visual 양단 검증 승격과 오프셋 공간 문제 판정의 **사후
-    /// 회수 데이터**다(`log show --info`).
+    /// 회수 데이터**다(`log show`).
     ///
     /// 실행 흐름(무동작 + execute 잔여 중단)은 여기서 정하지 않는다 — `apply`와 같은 규칙으로
     /// 호출자(실행 드라이버) 몫이다.
@@ -143,8 +143,7 @@ nonisolated struct AXWriteEffects {
     ///
     /// `.illegalArgument`만 `.default`이고 `#if DEBUG` 밖인 것이 관례에서 벗어난 자리다: 이 로그는
     /// 도그푸딩 중 켜 둔 stream이 아니라 **사후에** 읽히는 판정 데이터라 디스크에 영속돼야
-    /// 하고(`.info`는 macOS가 메모리에만 두다 버린다 —
-    /// `20260814_observation-notice-promotion-and-probe-completion-log.md`), `.debug`로 두면
+    /// 하고(`.info`는 macOS가 메모리에만 두다 버린다), `.debug`로 두면
     /// 재심사가 볼 것이 남지 않는다.
     private static let summaryRows: [(outcome: AXWriteOutcome, level: OSLogType, label: String)] = [
         (.failure, .error, "AX 쓰기 실패 — 보고됨"),

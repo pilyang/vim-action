@@ -27,12 +27,10 @@ nonisolated enum PreferenceKeys {
     static let onScreenModeIndicatorStyle = "onScreenModeIndicatorStyle"
     /// Normal 모드 인디케이터 색 — sRGB `#RRGGBBAA` 문자열(대문자 8자리). **기본값 상수가 없는
     /// 것이 설계다**: 기본은 값의 부재(키 없음 = 시스템 강조색)라 설정을 건드리지 않은 사용자에게
-    /// 외양 변화가 없다. 못 읽는 값도 부재로 접힌다
-    /// (`20260916_mode-indicator-per-mode-colors.md`).
+    /// 외양 변화가 없다. 못 읽는 값도 부재로 접힌다.
     static let onScreenModeIndicatorNormalColor = "onScreenModeIndicatorNormalColor"
     /// Insert 모드 인디케이터 색 — 위와 같은 형식·같은 기본값 규칙. Insert에는 상시 표시가
-    /// 없으므로 이 색이 보이는 곳은 전환 순간의 INSERT flash뿐이다
-    /// (`20260916_mode-indicator-insert-color.md`).
+    /// 없으므로 이 색이 보이는 곳은 전환 순간의 INSERT flash뿐이다.
     static let onScreenModeIndicatorInsertColor = "onScreenModeIndicatorInsertColor"
     /// Visual 모드(VISUAL·V-LINE 공유) 인디케이터 색 — 위와 같은 형식·같은 기본값 규칙.
     static let onScreenModeIndicatorVisualColor = "onScreenModeIndicatorVisualColor"
@@ -43,15 +41,14 @@ nonisolated enum PreferenceKeys {
     static let normalModeEscapeEnabledDefault = true
     /// 인디케이터의 제품 기본값 — ModeIndicatorController init이 읽는다. **on인 것이 결정이다**:
     /// 이 기능은 "모드를 모르고 타이핑하는 사고"를 막는 안전 장치라 첫 실행 사용자를 보호해야
-    /// 한다 (`20260906_mode-indicator-settings-in-userdefaults.md`).
+    /// 한다.
     static let onScreenModeIndicatorEnabledDefault = true
     /// 상시 표시의 제품 기본값 — on. 하이브리드 정책(전환 시 순간 표시 + 비-Insert 상시 표시)이
     /// 기본이고, 순간 표시만 남기는 것은 설정에서 고르는 opt-out이다
-    /// (`20260914_mode-indicator-optin-flash-only-and-window-border.md`).
+    /// (`20260914_mode-indicator-display-policy.md`).
     static let onScreenModeIndicatorPersistentEnabledDefault = true
     /// 스타일의 제품 기본값 — 배지다. 창·화면 테두리는 설정에서 고르는 대체 스타일이다
-    /// (`20260906_mode-indicator-hybrid-display-policy.md` 결정 5,
-    /// `20260914_mode-indicator-optin-flash-only-and-window-border.md`). 없는 값·모르는 값도 이것이다.
+    /// (`20260914_mode-indicator-display-policy.md`). 없는 값·모르는 값도 이것이다.
     static let onScreenModeIndicatorStyleDefault = ModeIndicatorPresentationStyle.badge
 }
 

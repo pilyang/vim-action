@@ -9,59 +9,103 @@ paths:
 
 # auto 전략 프로브
 
-## 현재 구조
+## 흐름
 
-`strategy: auto` 앱의 라우팅은 **비동기 캐시 판정**이다: 리졸버 밖의 별도 협력자(`AXTrustProber`)가 전용 직렬 큐에서 판정하고(`AXRead` 50ms 상속 — 콜백·메인 스레드 AX 무접촉 불변식 유지), 결과는 `@MainActor` 판정 캐시에 실린다. **캐시 키·수명은 pid**(앱 실행 1회) — 앱 재시작이 곧 재프로브이고, 번들 ID(게이트)와 pid(리졸버)의 이원 캐시 경합 창도 pid 조회가 닫는다. 콜백은 스냅샷 시점에 `(profile.strategy, verdict[pid]) → 실효 전략`을 순수 함수로 접어 `DispatchContext`에 싣고, `usesAXWrite`는 접힌 전략만 본다(판정 단일 지점 계약 불변) ([20260813_auto-probe-async-cached-verdict-pid-lifetime.md](../../decisions/references/20260813_auto-probe-async-cached-verdict-pid-lifetime.md)).
+```mermaid
+flowchart TD
+    R["그 앱의 .replace 디스패치<br/>(콜백: noteReplaceDispatch — 부기 + enqueue 만)"] --> D{"probeDecision"}
+    D -->|"명시 accessibility + 계층 1"| O["override .notice 1회 (pid 당)"]
+    D -->|"auto + 계층 1"| L1["즉시 untrusted<br/>.denyList / .browser (종단)"]
+    D -->|"auto + pending 또는 재장전된 untrusted"| Q["프로브 전용 직렬 큐"]
+    Q --> E{"요소 실증"}
+    E -->|통과| G{"기하 실증"}
+    G -->|통과| W{"읽기·settable 실증"}
+    E -.->|"콜드 형태 실패"| WK["AXManualAccessibility 기상 (pid 당 1회)<br/>+ 백오프 재시도"]
+    W -.->|"읽기 실패"| WK
+    WK -.-> E
+    W -->|통과| T["trusted"]
+    E & G & W -->|탈락| U["untrusted"]
+    T & U --> C["@MainActor 판정 캐시 (키 = pid)"]
+    C --> F["콜백: effectiveStrategy(profile.strategy, verdict[pid])<br/>→ DispatchContext"]
+    A[".axUnavailable (auto 라우팅 실행)<br/>게시 큐 시각 캡처 → main hop"] --> N["noteAutoAXUnavailable<br/>10초 창 안 3회 → .runtime 강등 (종단)"]
+    N --> C
+```
 
-**프로브 트리거는 그 앱의 첫 `.replace` 디스패치**다(콜백은 플래그만 세우고 프로브는 큐에서) — vim 키를 안 쓰는 앱은 AX 왕복 0건이고, Electron 기상 개입도 그 앱들에 한정된다. 마스터 토글 off·config.yaml off 앱은 프로브를 돌리지 않고, 설정 리로드는 판정 캐시를 비운다.
+- 협력자는 `AXTrustProber` 하나다. 리졸버 밖 별도 타입이고 리졸버 큐와 다른 전용 직렬 큐를 쓴다. AX 읽기는 `AXRead` 50ms 를 상속한다
+- 콜백은 캐시 조회(딕셔너리 1회)만 하고 실효 전략으로 접어 `DispatchContext` 에 싣는다. `usesAXWrite` 는 접힌 전략만 본다 — 실행 계층에 `.auto` 는 도달하지 않는다
+- 판정 조회 pid 는 리졸버 `observedProcessID` 다. 같은 출처로 조회해야 게이트(번들 ID)와 리졸버(pid)가 별개 옵저버라 생기는 짝 어긋남 창이 닫힌다
+- 마스터 토글 off·`config.yaml` off 앱은 `.replace` 가 없어 프로브도 없다. 설정 리로드는 `clearVerdicts` 로 캐시를 비우고, 세대 토큰이 그 전에 큐에 실린 결과를 버린다
 
-### 판정 계층 — default-deny, 전부 통과해야 trusted
+> **why:** 판정 구조(별도 협력자·pid 수명·첫 디스패치 트리거·단조성·런타임 강등)의 근거와 기각한 대안: [20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md](../../decisions/references/20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md)
 
-([20260813_ax-lie-detection-read-attestation-settable.md](../../decisions/references/20260813_ax-lie-detection-read-attestation-settable.md))
+## 판정 계층
 
-1. **계층 1 — AX 무접촉 탈락, 두 축** (둘 다 즉시 untrusted·재시도 없음·pid 수명 종단, **auto 판정에만 적용** — 명시 `strategy: accessibility`가 이기며 override는 `.notice` 1회):
-   - ⓐ **거부 목록**(`.denyList`) — 코드 상수, 초기값 `{notion.id}`. 등재 기준은 "프로브 신호가 잡지 못함이 실측된 거짓말 앱" ([20260813_ax-trust-deny-list-code-constant.md](../../decisions/references/20260813_ax-trust-deny-list-code-constant.md)).
-   - ⓑ **브라우저 클래스**(`.browser`) — 정적 목록이 아니라 LaunchServices의 **https URL 핸들러 등록 앱** 집합(`NSWorkspace.urlsForApplications(toOpen:)`, 앱 시작 시 1회 계산해 프로버에 주입 — 테스트 기본은 빈 집합, 라이브 조회는 `forCurrentEnvironment()` 프로덕션 분기뿐). pid 단위 판정은 브라우저의 요소 이질성(네이티브 URL바 vs 사이트마다 다른 웹 콘텐츠 편집기)을 못 담아 URL바 trusted가 웹 콘텐츠로 전염하기 때문이다. 요소가 https `AXWebArea` 하위인지 보는 per-element 판정은 PR-E `per_element`로 이월 ([20260818_browser-class-auto-untrusted.md](../../decisions/references/20260818_browser-class-auto-untrusted.md)).
-2. **요소 실증** — 포커스 요소 존재 + `AXSelectedTextRange` 속성 노출. **리졸버 family 값은 재사용하지 않는다**(그쪽 폴백은 `.textArea` 허용 방향, 이쪽은 default-deny) — 같은 검사를 재실행하되 신호 수집은 리졸버의 속성 목록 패스에 얹을 수 있다(값이 아니라 패스의 재사용). **콜드 형태 실패(요소 없음·미노출·읽기 실패 — settable=false 단독 제외) 시 그 앱에 `AXManualAccessibility=true`를 1회 쓰고 유계 재시도** — Electron 트리 기상. 기상을 쓴 실행은 재시도 4회·지수 백오프(200/400/800/1600ms, 프로브 전용 큐 위), 이미 깨운 앱의 재프로브는 2회·백오프. 트리거가 계층 2 탈락 한정이 아닌 것은 "요소는 보이는데 읽기만 콜드"인 반콜드 형태(Chromium auto-disable) 때문이다 ([20260814_probe-wake-on-cold-form-and-backoff.md](../../decisions/references/20260814_probe-wake-on-cold-form-and-backoff.md), [20260813_electron-tree-wake-on-probe-failure.md](../../decisions/references/20260813_electron-tree-wake-on-probe-failure.md)).
-3. **요소 기하 실증**(`.geometry`) — 포커스 요소 `AXSize` 1회 읽기, **짧은 변 4pt 미만 또는 미노출이면 untrusted**. 숨은 입력 편집기(캔버스 렌더 + 숨은 contenteditable — Google Docs류)는 요소·읽기·settable·되읽기를 전부 통과해 기하만이 갈라 준다. **확정 답변**이라 콜드 형태가 아니다 — 재시도·기상 없음(settable=false 단독과 같은 편) ([20260818_hidden-input-geometry-signal.md](../../decisions/references/20260818_hidden-input-geometry-signal.md)).
-4. **읽기·쓰기 가능성 실증**(`.readWrite`) — `selectedRange` 값·`characterCount`·`StringForRange` 창 읽기 + `AXUIElementIsAttributeSettable(selectedTextRange)`(무돌연변이 쓰기 축). **값을 바꾸는 쓰기 왕복은 없다**(캐럿·활성 선택·IME·타이핑 레이스가 전부 프로브 위험). visible 정합 검사도 없다(소비자는 `provenViewport`가 하류에서 가드).
+default-deny 다. 전부 통과해야 trusted 이고, 탈락 계층(`AXTrustProbeLayer`)은 관측 로그에 실린다.
 
-### 판정 수명과 강등
+| 계층 | 케이스 | 검사 | 재시도·기상 |
+|---|---|---|---|
+| 1 ⓐ 거부 목록 | `.denyList` | 코드 상수 `axTrustDenyList` = `{notion.id}`. AX 무접촉 | 없음, 종단 |
+| 1 ⓑ 브라우저 클래스 | `.browser` | https URL 핸들러로 등록된 앱(`NSWorkspace.urlsForApplications(toOpen:)`). AX 무접촉 | 없음, 종단 |
+| 2 요소 | `.element` | 포커스 요소 존재 + 속성 이름 목록에 `AXSelectedTextRange` | 콜드 형태 → 기상 + 재시도 |
+| 3 기하 | `.geometry` | `AXSize` 1회, 짧은 변 4pt 미만 또는 미노출이면 탈락 | 없음 (확정 답변) |
+| 4 읽기·쓰기 | `.readWrite` | `FocusedTextReader.read`(반경 4096 — 실행 경로와 같은 읽기 3종) + `AXUIElementIsAttributeSettable(AXSelectedTextRange)` | 읽기 실패만 콜드 형태. settable=false 단독은 확정 답변 |
 
-pending(캐시 부재)·untrusted = key-mapping(완전 기능 — auto는 점진 강화), trusted = accessibility와 동일 라우팅. **프로브는 trusted 방향으로만 캐시를 움직이고, 반증은 런타임 증거뿐이다**: auto가 라우팅한 실행의 `.axUnavailable`이 슬라이딩 창 안 임계(10초 안 3회 — 도그푸딩 조절값 상수, `FailureBurstCounter` 재사용. 결정 문언 "연속 N회"의 창 근사다 — 신호가 execute당 최대 1건이고 표적 실패는 지속 상태라 실질 동일하며, 성공 리셋 seam을 새로 뚫지 않는다·사용자 확정)에 닿으면 untrusted(`.runtime`)로 강등한다(pid 수명 sticky — 왕복 없음). 진입점은 `update`(프로브 전용·단조성 가드)와 나란한 별도 간선 `noteAutoAXUnavailable`(신호는 어댑터 `.axUnavailable` 분기 → 게시 큐 시각 캡처 → main hop — `reportFailure` 선례 동형)이고, 강등은 **종단**이다 — 활성화 재장전과 늦게 착지한 프로브의 상향 덮어쓰기 모두 같은 가드(`Entry.isTerminal`)가 막는다. 실패한 액션은 현행대로 접고 **다음 액션부터** keyboard라 "쓰기 후 폴백 금지"와 충돌하지 않는다. 되읽어 검증 불일치는 강등 신호가 아니다(정상 앱 오탐 실측 — 관측 버킷만) ([20260813_auto-trusted-runtime-demotion-and-observability.md](../../decisions/references/20260813_auto-trusted-runtime-demotion-and-observability.md)).
+- 계층 1 은 auto 에만 적용된다. 명시 `strategy: accessibility` 가 이기고 override 는 pid 당 `.notice` 1회다
+- 브라우저 집합은 앱 시작 시 1회 계산해 생성자로 주입한다. 생성자 기본값은 빈 집합이고 라이브 조회는 `forCurrentEnvironment()` 의 프로덕션 분기뿐이다 — 테스트가 개발 머신의 브라우저 목록을 물려받지 않는다
+- 요소 실증은 리졸버 family 값을 재사용하지 않고 같은 검사를 다시 한다. 리졸버는 수정하지 않는다
+- 값을 바꾸는 쓰기 왕복과 visible 정합 검사는 없다. 신호(`AXTrustProbeSignals`)는 Bool 만 싣는다 — 창 본문이 로그로 새는 경로가 타입 수준에서 막힌다
+- 콜드 형태(`isColdFormFailure`) = 요소 없음·미노출·읽기 실패. 기상을 쓴 실행은 재시도 4회(`postWakeRetryCount`), 대기는 `coldRetryDelay << n`(200·400·800·1600ms), 이미 깨운 앱은 2회(`coldRetryCount`). 판정은 마지막 수집의 신호로 낸다
+- 요소가 https `AXWebArea` 하위인지 보는 per-element 판정 (예정 — `per_element` 스키마와 함께)
 
-untrusted(비종단)는 앱 활성화에서 재장전된다. keyboard로 진입한 Visual 세션 중 판정 착지는 세션 경로 pin이 막고, **AX로 pin된 Visual 세션 × 강등의 교차는 미결 질문**([strategy-dispatch.md](strategy-dispatch.md)) — 단 그 세션의 파괴 축 `.edit(op, .selection)`만은 위임 직전 재검증 가드가 강등 뒤에도 잡는다(가드 기준이 실효 전략이 아니라 `sessionPath` — [ax-adapter.md](ax-adapter.md)).
+> **why:** 신호 구성(기하 축, settable, 왕복·visible 제외)의 근거: [20260818_auto-probe-default-deny-signals.md](../../decisions/references/20260818_auto-probe-default-deny-signals.md). 계층 1 두 축: [20260818_auto-probe-layer1-deny-list-and-browser-class.md](../../decisions/references/20260818_auto-probe-layer1-deny-list-and-browser-class.md). 기상 트리거와 백오프: [20260814_probe-electron-tree-wake.md](../../decisions/references/20260814_probe-electron-tree-wake.md)
 
-**선택 보고 진실성 축은 프로브가 원리적으로 못 본다**(프로브 시점에 살아 있는 선택이 없다) — 검출자는 런타임 Visual 자가 검증과 `.edit(op, .selection)` 위임 직전 선택 재검증이다(구현은 [ax-adapter.md](ax-adapter.md), [20260813_visual-selection-edit-pre-delegation-guard.md](../../decisions/references/20260813_visual-selection-edit-pre-delegation-guard.md)).
+## 판정 수명과 강등
 
-### 관측
+| 판정 | 라우팅 | 바뀌는 길 |
+|---|---|---|
+| pending (캐시 부재) | keyboard | 프로브 완료 |
+| untrusted (계층 2~4) | keyboard | 앱 활성화가 재프로브 자격을 재장전(즉시 프로브 아님), 다음 `.replace` 가 재프로브. pid 당 `reProbeAttemptCap`(3)회 |
+| untrusted (`.denyList`·`.browser`·`.runtime`) | keyboard | 없음 — `Entry.isTerminal`. 앱 재실행만 백지로 되돌린다 |
+| trusted | accessibility 와 동일 | 런타임 강등만 |
 
-릴리스에서 생존·디스크 영속되는 `.notice` 로그 4종 — auto 기본값 게이트·거부 목록 성장의 판정 데이터를 `log show`로 사후 회수한다 ([20260814_observation-notice-promotion-and-probe-completion-log.md](../../decisions/references/20260814_observation-notice-promotion-and-probe-completion-log.md)):
+- 캐시 키·수명은 pid 다. `didTerminateApplication` 이 엔트리를 회수한다 — 회수가 없으면 pid 재사용이 낡은 판정을 무관한 앱에 승계시킨다
+- `update`(프로브 완료 전용)에는 단조성 가드가 있다: trusted 를 내리지 않고, 종단 판정을 덮지 않는다
+- 강등 진입점 `noteAutoAXUnavailable` 은 `update` 와 나란한 별도 간선이고, trusted 를 내리는 유일한 경로다. 창은 `FailureBurstCounter`(`demotionWindow` 10초, `demotionThreshold` 3)를 그대로 재사용한다
+- 신호는 어댑터 `.axUnavailable` 분기가 auto 라우팅일 때만 낸다. 시각은 게시 큐에서 캡처한다(`reportFailure` 와 같은 배선 — [reentrancy-and-safety.md](reentrancy-and-safety.md))
+- 실패한 그 액션은 접히고 다음 키의 콜백 접기가 untrusted 를 읽는다. 되읽어 검증 불일치는 강등 신호가 아니다(관측 버킷만)
+- keyboard 로 진입한 Visual 세션 중 판정 착지는 세션 경로 pin 이 막는다. AX 로 pin 된 세션 × 강등은 미결 질문이다([strategy-dispatch.md](strategy-dispatch.md)) — 그 세션의 파괴 축 `.edit(op, .selection)` 은 위임 직전 재검증 가드가 강등 뒤에도 잡는다(기준이 `sessionPath` — [ax-adapter.md](ax-adapter.md))
+- 선택 보고의 진실성은 프로브가 볼 수 없다(프로브 시점에 살아 있는 선택이 없다). 검출자는 런타임 Visual 자가 검증과 위임 직전 재검증이다
 
-- **판정 전이** (번들 ID + 판정 + 탈락 계층)
-- **auto발 `.axUnavailable` 요약** (어댑터 `.axUnavailable` 분기에서 auto 유래일 때만 상시·출처 라벨 포함 — 명시 accessibility의 같은 스킵은 DEBUG 그대로라 섞이지 않는다)
-- **강등 이벤트** (강등 1줄이 판정 전이와 강등 관측을 겸한다)
-- **untrusted 프로브 완료** (신호 Bool 5종(요소·노출·기하·읽기·settable) + 기상 여부 + 재프로브 횟수 — untrusted → untrusted 재프로브는 전이 로그의 사각이었다)
+## 관측
 
-메뉴바가 최전면 앱의 현재 판정을 표시한다 — "Frontmost:" 줄 아래 `Strategy: AX / Keyboard / probing…` 1줄(`strategyStatusText(declared:verdict:)` 순수 함수 — 접기는 pending·untrusted를 못 가른다), **pid는 게이트 비자신 (bundleID, pid) 짝**(메뉴 열림의 자기 pid 오표시 봉쇄 — [20260814_menu-verdict-pid-from-gate-non-self-pair.md](../../decisions/references/20260814_menu-verdict-pid-from-gate-non-self-pair.md)), 프로버는 `@Observable`(발화는 실제 전이에만).
+사후 판독용이라 전부 `.notice`(디스크 영속, `log show` 로 회수)다. 레벨 정책은 [reentrancy-and-safety.md](reentrancy-and-safety.md).
 
-### 번들 기본 전략
+| 로그 | 내용 |
+|---|---|
+| 판정 전이 | 번들 ID + 판정 + 탈락 계층. 실제 전이에만 |
+| auto 발 `.axUnavailable` 요약 | 출처 라벨 포함. 명시 accessibility 의 같은 스킵은 DEBUG 라 섞이지 않는다 |
+| 강등 | 1줄이 판정 전이와 강등 이벤트를 겸한다 |
+| untrusted 프로브 완료 | 신호 Bool 5종(요소·노출·기하·읽기·settable) + 기상 여부 + 재프로브 횟수. untrusted → untrusted 재프로브는 전이 로그에 잡히지 않는다 |
+| 계층 1 override | 명시 accessibility 가 계층 1 을 이겼다. pid 당 1회 |
 
-**`defaultStrategy` 단일 상수 = `auto`** (2026-08-14 도그푸딩 게이트 통과 후 전환 완료) — 파서 기본값(필드 없음)과 프로파일 부재 경로가 함께 소비하고, `ResolvedProfile.empty`(builtIn 재조회 센티널)는 keyboard로 남는다 ([20260813_bundled-default-strategy-auto-flip-gated.md](../../decisions/references/20260813_bundled-default-strategy-auto-flip-gated.md)).
+메뉴바는 "Frontmost:" 줄 아래에 `Strategy: AX / Keyboard / probing…` 1줄을 그린다.
 
-## 불변식·계약
+- 문구는 순수 함수 `strategyStatusText(declared:verdict:)` 다. 실효 전략 접기는 pending 과 untrusted 를 둘 다 keyboard 로 접어 쓸 수 없다
+- 조회 pid 는 게이트의 비자신 짝 `lastNonSelfProcessID` 다(디스패치 경로는 계속 리졸버 pid). 메뉴를 열면 VimAction 이 최전면이 될 수 있어 리졸버 pid 로는 자기 pid 의 pending 이 표시된다
+- `AXTrustProber` 는 `@Observable` 이고 발화는 실제 엔트리 변이에만 일어난다
 
-- **auto 판정 캐시는 프로브로는 trusted 방향으로만 움직인다** — 반증(강등)은 런타임 증거뿐이고, 강등은 pid 수명 sticky다. 판정이 왕복(플립플롭)하는 경로는 없다.
-- 프로브의 AX 호출은 전용 직렬 큐 위에서만 — 콜백·메인 스레드 AX 무접촉 불변식을 상속한다.
-- 계층 1(거부 목록·브라우저 클래스)은 auto에만 적용된다 — 명시 `strategy: accessibility`는 항상 이긴다.
+## 번들 기본 전략
 
-## 근거 요약
+- `AppProfile.defaultStrategy` = `auto`, 단일 상수다. 파서 기본값(필드 없음)과 프로파일 부재 경로(`ResolvedProfile.noProfile`)가 함께 소비한다
+- `ResolvedProfile.empty` 는 builtIn 재조회 센티널이라 keyboard 로 남는다. 매퍼는 전략을 보지 않아 동작 차이가 없다
+- 전역 off 수단은 앱별 프로파일 명시와 마스터 토글뿐이다. `config.yaml` 전역 전략 키는 없다([profiles-and-config.md](profiles-and-config.md))
 
-너무 많은 앱이 AX 지원을 거짓말하므로 auto는 default-deny로 실증된 앱만 AX에 태우되, 판정 실패의 대가는 "완전 기능인 keyboard"라 안전 방향이 보장된다. `auto` 파싱이 D2로 앞당겨진 경위는 [20260813_auto-parsing-in-d2.md](../../decisions/references/20260813_auto-parsing-in-d2.md).
+> **why:** auto 의 자리는 기본값이다. 앱 단위 opt-in auto 는 가치가 얇다 — AX 를 믿으면 `accessibility` 를 명시하면 되고, "모르니 알아서"가 필요한 자리가 곧 기본값이다. keyboard 기본은 검증 기간의 과도기였다.
 
-## 관련
+## 불변식·제약
 
-- 디스패치에서의 위치·미결 질문: [strategy-dispatch.md](strategy-dispatch.md)
-- trusted 라우팅의 실행: [ax-adapter.md](ax-adapter.md)
-- 프로파일 스키마 (`strategy` 필드): [profiles-and-config.md](profiles-and-config.md)
-- 관측 로그 레벨 정책: [reentrancy-and-safety.md](reentrancy-and-safety.md)
+- 판정 캐시는 프로브로는 trusted 방향으로만 움직인다. 반증은 런타임 강등뿐이고 종단이라 판정이 왕복하는 경로가 없다
+- 프로브의 AX 호출은 프로브 전용 큐 위에서만 한다 — 콜백·메인 스레드 AX 무접촉 불변식을 상속한다. 기상 쓰기도 `AXWriter` 단일 통로를 지난다
+- 계층 1 은 auto 에만 적용된다. 명시 전략은 판정을 보지 않는다
+- 판정 실패의 대가는 완전 기능인 keyboard 다. auto 는 점진 강화이지 "실패하면 무동작"이 아니다
+- 단위 테스트(XCTest)에서 `forCurrentEnvironment()` 는 격리된 `NotificationCenter` 와 드롭 schedule 을 쓴다 — 라이브 AX 접촉과 기상 쓰기가 없다. 프로브 동작을 검증하는 테스트는 seam 을 명시 주입한다

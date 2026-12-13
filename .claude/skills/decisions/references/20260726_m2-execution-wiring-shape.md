@@ -31,4 +31,4 @@
 - 갱신한 architecture reference: [reentrancy-and-safety.md](../../architecture/references/reentrancy-and-safety.md) (과도기 문단 — 실행 계층에 호출자가 생겼다)
 - 앱: `EventTapController`(주입 3종 + `keyboardActionSink`, `.replace` 분기가 `dispatchActions` 호출), 신규 `FrontmostAppGate`(`forCurrentEnvironment`).
 - 테스트: `ExecutionWiringTests`(게이트 통과·모드 동결·sink 전달), `FrontmostAppGateTests`. 기존 컨트롤러 테스트는 기본값이 무해해져 변경 없이 통과한다.
-- 관련 결정: [20260725_callback-light-invariant.md](20260725_callback-light-invariant.md)(실행은 콜백 밖), [20260726_m2-app-gate-pre-engine-passthrough.md](20260726_m2-app-gate-pre-engine-passthrough.md)(게이트 위치), [20260726_motion-keystroke-mapping-contract.md](20260726_motion-keystroke-mapping-contract.md)(큐 위에서 변환).
+- 관련 결정: [20260725_tap-main-runloop-and-callback-light.md](20260725_tap-main-runloop-and-callback-light.md)(실행은 콜백 밖), [20260726_m2-app-gate-pre-engine-passthrough.md](20260726_m2-app-gate-pre-engine-passthrough.md)(게이트 위치), [20260726_motion-keystroke-mapping-contract.md](20260726_motion-keystroke-mapping-contract.md)(큐 위에서 변환).

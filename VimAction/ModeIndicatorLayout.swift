@@ -78,7 +78,7 @@ nonisolated enum ModeIndicatorLayout {
     /// 배지가 캐럿을 따라다니지 않는 것이 결정이다: 따라다니려면 키마다(그리고 관측되지 않는
     /// 마우스 스크롤마다) AX를 다시 읽어야 하고, 안 읽으면 배지가 엉뚱한 자리에 남는다. 1초 뒤
     /// 사라지는 flash에는 그 드리프트가 없어 캐럿을 쓸 수 있다
-    /// (`20260906_mode-indicator-anchor-ladder-event-driven.md` 결정 2). 알약 이름(flash/badge)이
+    /// (`20260906_mode-indicator-anchor-ladder.md`). 알약 이름(flash/badge)이
     /// 아니라 첫 단 이름인 것은 `ModeIndicatorStyle`과 케이스 이름이 겹치지 않게 하기 위해서다.
     enum Ladder {
         case caretFirst
@@ -155,7 +155,7 @@ nonisolated enum ModeIndicatorLayout {
     /// AX(좌상단 원점) → AppKit(좌하단 원점). **주 화면 높이 하나로 뒤집는 전역 변환**이며,
     /// 주 디스플레이 왼쪽에 붙은 보조 디스플레이(AX x 음수)에서도 픽셀 정렬이 맞음이
     /// 실측됐다 — 디스플레이별 개별 변환은 필요 없다
-    /// (`20260906_mode-indicator-anchor-ladder-event-driven.md` 결정 6).
+    /// (`20260906_mode-indicator-anchor-ladder.md`).
     static func flip(_ rect: CGRect, primaryScreenMaxY: CGFloat) -> CGRect {
         CGRect(
             x: rect.minX, y: primaryScreenMaxY - rect.maxY,

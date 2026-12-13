@@ -10,7 +10,7 @@ import VimEngine
 /// 모르고(소유·영속·반영은 `ModeIndicatorController`), 그래서 전부 표로 검증된다.
 ///
 /// 저장 형식이 sRGB `#RRGGBBAA` 문자열인 이유: `defaults`로 읽고 쓸 수 있고, 파싱·직렬화가 순수
-/// 함수이며, 외양(라이트/다크)에 묶이지 않는다 (`20260916_mode-indicator-per-mode-colors.md`).
+/// 함수이며, 외양(라이트/다크)에 묶이지 않는다.
 nonisolated enum ModeIndicatorColor {
     /// 저장 문자열 → 색. `#` + 정확히 8자리 hex만 받고 대소문자는 관용한다 — 사용자가
     /// `defaults write`로 직접 넣을 수 있는 값이라서다. 그 밖은 전부 `nil`(= 미설정 = 강조색):
@@ -47,9 +47,10 @@ nonisolated enum ModeIndicatorColor {
     /// 모드 → 사용자 색. `nil`이면 시스템 강조색으로 그린다(미설정의 표현이다).
     ///
     /// 세 모드가 같은 규칙을 탄다 — 모델에 예외가 없다("모드별 색, 미설정은 강조색").
-    /// Insert에는 상시 표시가 없으므로 그 색이 보이는 곳은 전환 순간의 INSERT flash뿐이고
-    /// (`20260916_mode-indicator-insert-color.md`), VISUAL·V-LINE은 한 색을 나눠 쓴다: 둘은 같은
-    /// 모드 계열이고, 색은 모드 계열을 가르는 두 번째 신호다(첫째는 항상 동반되는 라벨).
+    /// Insert에는 상시 표시가 없으므로 그 색이 보이는 곳은 전환 순간의 INSERT flash뿐이다 —
+    /// 그래도 Insert를 Normal 색으로 그리지 않는 것은, 그러면 Insert 진입 flash의 전환이 색으로
+    /// 보이지 않기 때문이다. VISUAL·V-LINE은 한 색을 나눠 쓴다: 둘은 같은 모드 계열이고, 색은
+    /// 모드 계열을 가르는 두 번째 신호다(첫째는 항상 동반되는 라벨).
     static func color(for mode: Mode, normal: NSColor?, insert: NSColor?, visual: NSColor?)
         -> NSColor?
     {

@@ -69,7 +69,7 @@ nonisolated struct KeyboardAdapter: Sendable {
     /// 묻지 않는다 — keyboard 전략 앱은 이 경로로 인한 AX 왕복이 0건이다)와, **AX로 pin된
     /// Visual 세션의 `.edit(_, .selection)` 위임 직전 가드**. 후자는 `sessionPath` 기준이라
     /// **런타임 강등 뒤에도** 그 액션 1건에 한해 묻는다 — pin된 화면 선택이 AX가 쓴 범위라
-    /// 위험이 전략과 무관하게 그대로다 (`20260813_visual-selection-edit-pre-delegation-guard.md`).
+    /// 위험이 전략과 무관하게 그대로다 (architecture `ax-adapter.md`).
     private let axWindow: @Sendable (AXUIElement) -> FocusedText?
 
     /// **되읽어 검증 전용 재읽기 seam** — 선택 범위만 읽는다. `axWindow`와 갈린 이유가
@@ -896,7 +896,7 @@ nonisolated struct KeyboardAdapter: Sendable {
         // AX 강등(`.nonText`·`.unresolved` → keyboard)·`unproven` 위임의 keyboard 낙하는
         // 같은 mapping 호출 안의 순차 낙하라 이 값을 자연히 승계한다 — force-text는
         // "이 앱의 role 보고를 믿지 말라"는 사용자 지시라 keyboard 실행이 어느 경로로
-        // 오든 일관 적용이다 (`20260813_force-text-keyboard-family-substitution.md`).
+        // 오든 일관 적용이다 (architecture `keyboard-adapter.md`).
         let effectiveFamily =
             profile.keyboardFamily == .forceText ? ElementFamily.textArea : family
         // 비텍스트 걸러내기는 **여기 한 곳**이다 — 매퍼가 아니라 어댑터인 이유가 셋 있고,
@@ -963,7 +963,7 @@ nonisolated struct KeyboardAdapter: Sendable {
             // 액션이 아니라 읽기 없이 맨 `Cmd-X`/`Cmd-C`로 나간다 — 방어선이 정확히 파괴
             // 단계 앞에서만 비어 있었다. 앱이 우리가 쓴 범위를 재정규화·클램프한 위의
             // `Cmd-X`는 **앱의 선택**(우리 의도보다 크거나 다른 범위)을 자른다
-            // (`20260813_visual-selection-edit-pre-delegation-guard.md`).
+            // (architecture `ax-adapter.md`).
             //
             // 가드 기준은 `sessionPath`이지 실효 전략이 아니다 — 런타임 강등 뒤에도 pin된
             // 세션의 화면 선택은 AX가 쓴 범위라 위험이 그대로다(pin 세션 스킵 중 유일한

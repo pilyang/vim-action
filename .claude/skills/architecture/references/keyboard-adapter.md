@@ -20,7 +20,9 @@ paths:
 두 계열:
 
 - **key-mapping**: 리졸버를 참조해 요소 인식 시퀀스 선택. 기본값.
-- **force-text**: 항상 TextArea 시퀀스. 프로파일 명시 선택 전용(`keyboard_family: force_text`), 자동 감지·자동 폴백 없음. 구현은 실효 계열 치환 — `KeyboardAdapter.mapping` 진입부 한 곳의 로컬 `effectiveFamily`가 **keyboard 실행 쪽에만** 흐른다(걸러내기 게이트·매퍼 호출·매퍼 내부 `.nonText` 봉쇄·하이브리드 위임분 진입점). `usesAXWrite`·AX 분기의 계열 판정은 **원본 family**를 유지한다 — 치환이 AX까지 새면 비텍스트 요소에 AX 쓰기가 나가고 `.unresolved` 창이 뚫린다. AX 강등·`unproven` 위임이 낳는 keyboard 실행은 같은 `mapping` 호출 안의 순차 낙하라 치환을 자연히 승계한다. execute 요약 로그의 계열 표기는 원본이다(감사 목적). 회귀 테스트는 `KeyboardAdapterForceTextAXTests` ([20260813_force-text-keyboard-family-substitution.md](../../decisions/references/20260813_force-text-keyboard-family-substitution.md)).
+- **force-text**: 항상 TextArea 시퀀스. 프로파일 명시 선택 전용(`keyboard_family: force_text`), 자동 감지·자동 폴백 없음. 구현은 실효 계열 치환 — `KeyboardAdapter.mapping` 진입부 한 곳의 로컬 `effectiveFamily`가 **keyboard 실행 쪽에만** 흐른다(걸러내기 게이트·매퍼 호출·매퍼 내부 `.nonText` 봉쇄·하이브리드 위임분 진입점). `usesAXWrite`·AX 분기의 계열 판정은 **원본 family**를 유지한다 — 치환이 AX까지 새면 비텍스트 요소에 AX 쓰기가 나가고 `.unresolved` 창이 뚫린다. AX 강등·`unproven` 위임이 낳는 keyboard 실행은 같은 `mapping` 호출 안의 순차 낙하라 치환을 자연히 승계한다. execute 요약 로그의 계열 표기는 원본이다(감사 목적). 회귀 테스트는 `KeyboardAdapterForceTextAXTests`.
+
+> **why:** force-text 를 자동으로 고르지 않는 것은 그것이 비텍스트 걸러내기(Finder `dd` 를 막는 층)를 버리기 때문이다 — 자동 선택은 리졸버 오보 1건을 파괴 시퀀스로 승격하고, 도그푸딩 전 기간에 필요했던 사례는 0건이다. 전략(AX/keyboard)과 계열(요소 인식/우회)은 별개 축이라 `strategy` 값이 아니라 `keyboard_family` 필드다.
 
 **걸러내기 표** — 계열이 실제로 가르는 전부다:
 

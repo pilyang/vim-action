@@ -349,7 +349,7 @@ private let autoProfile = ResolvedProfile(AppProfile(strategy: .auto))
 
 /// 강등 신호의 출처 판별 — `.axUnavailable`은 **auto가 라우팅한 실행에서만** 신호를 내고,
 /// 명시 accessibility·keyboard 경로에서는 어느 쪽으로도 섞이지 않는다 (결정 문언
-/// `20260813_auto-trusted-runtime-demotion-and-observability.md`).
+/// `20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md`).
 struct KeyboardAdapterAutoAXUnavailableTests {
     @Test("auto 유래 요소·읽기 실패는 pid·시각을 실어 1회 보고한다")
     func autoOriginFailureReportsOnce() {
@@ -1552,7 +1552,7 @@ struct KeyboardAdapterVisualAXTests {
 
 /// force-text × AX — 치환은 keyboard 실행 쪽에만 닿고 `usesAXWrite`·AX 분기의 계열 판정은
 /// **원본 계열**을 유지한다는 결정의 회귀 고정
-/// (`20260813_force-text-keyboard-family-substitution.md`). 결정이 명시한 두 경로 —
+/// (architecture `keyboard-adapter.md`). 결정이 명시한 두 경로 —
 /// AX 강등(`.nonText`·`.unresolved` → keyboard 낙하)과 `unproven` 위임의 재진입 —
 /// 각각에서 force_text 적용을 단언한다. keyboard 단독 축은 `KeyboardAdapterForceTextTests`.
 struct KeyboardAdapterForceTextAXTests {
@@ -1643,7 +1643,7 @@ struct KeyboardAdapterForceTextAXTests {
 }
 
 /// AX로 pin된 Visual 세션의 `.edit(op, .selection)` 위임 직전 재검증 가드
-/// (`20260813_visual-selection-edit-pre-delegation-guard.md`) — 앱이 우리가 쓴 범위를
+/// (architecture `ax-adapter.md`) — 앱이 우리가 쓴 범위를
 /// 재정규화·클램프한 위의 맨 `Cmd-X`가 **앱의 선택**을 자르는 파괴 경로를 닫는다.
 /// 술어는 기존 자가 검증(앵커 쪽 끝 + pid + 비어 있지 않음) 재사용이다.
 struct KeyboardAdapterVisualSelectionEditGuardTests {

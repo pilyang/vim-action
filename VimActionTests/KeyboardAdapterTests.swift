@@ -1009,7 +1009,7 @@ struct KeyboardAdapterElementFamilyTests {
 
 /// force-text 계열 — `keyboard_family: force_text` 프로파일은 keyboard 실행의 실효 계열을
 /// `.textArea`로 치환한다(요소 감지 우회 — "이 앱의 role 보고를 믿지 말라"는 사용자 지시,
-/// `20260813_force-text-keyboard-family-substitution.md`). 걸러내기 게이트·매퍼 호출·
+/// architecture `keyboard-adapter.md`). 걸러내기 게이트·매퍼 호출·
 /// 하이브리드 위임분이 같은 치환값을 본다는 계약의 keyboard 단독 축이다 — AX 쪽
 /// (`usesAXWrite`는 원본 계열)은 `KeyboardAdapterForceTextAXTests`가 고정한다.
 struct KeyboardAdapterForceTextTests {

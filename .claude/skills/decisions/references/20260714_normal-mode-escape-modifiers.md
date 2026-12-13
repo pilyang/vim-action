@@ -12,7 +12,7 @@ Spotlight·Raycast·AeroSpace 등 macOS 런처/윈도우 매니저는 `Cmd`/`Opt
 
 - **`Ctrl`은 기본 탈출 modifier에서 제외**한다. 향후 `Ctrl-d`(반 페이지 스크롤) 등 Vim 키가 `Ctrl` 콤보를 매핑으로 소비할 것이라, `Ctrl`을 탈출 신호로 두면 그때 충돌한다.
 - **pending 엣지 (사용자 확정 2026-07-14)**: `g` 같은 pending 상태에서 탈출 콤보가 와도 pending을 버리고 탈출한다 (`g` 직후 `Cmd+Space`가 Spotlight를 못 열면 탈출 옵션의 취지가 깨진다). 그래서 탈출 콤보 판정을 `step`(커맨드 진행) *진입 전* cross-cutting 규칙으로 둔다 — Esc 정확 매치 폐기와 같은 계층.
-- **대상 셋을 `Configuration` 주입으로** 둔 이유: 엔진은 순수 Swift 결정론 타깃이라 UserDefaults·설정 UI를 몰라야 한다. 앱이 설정을 번역해 주입하면 엔진은 "이 modifier들이 탈출 신호"라는 값만 알면 된다. 앱 계층의 소유·영속 모델은 [20260718_interception-toggle-semantics.md](20260718_interception-toggle-semantics.md)와 통일했다.
+- **대상 셋을 `Configuration` 주입으로** 둔 이유: 엔진은 순수 Swift 결정론 타깃이라 UserDefaults·설정 UI를 몰라야 한다. 앱이 설정을 번역해 주입하면 엔진은 "이 modifier들이 탈출 신호"라는 값만 알면 된다. 앱 계층의 소유·영속 모델은 가로채기 마스터 토글(`isInterceptionEnabled`)과 통일했다.
 
 ## 검토한 대안
 

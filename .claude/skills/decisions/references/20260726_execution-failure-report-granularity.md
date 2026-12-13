@@ -28,7 +28,7 @@ action마다 보고하면 이 숫자가 그대로 카운터에 들어간다. 실
 
 이 결정이 닫지 **않은** 것들 — 실행 계층을 배선할 때 함께 정한다.
 
-1. **백그라운드 실행 큐에서의 보고 배선.** 실행은 콜백 밖 직렬 큐로 나가는데([20260725_callback-light-invariant.md](20260725_callback-light-invariant.md)) `reportExecutionFailure`는 `EventTapController`의 MainActor 격리 안에 있다. 그대로 두면 백그라운드 큐가 매 실패마다 메인으로 홉해야 한다.
+1. **백그라운드 실행 큐에서의 보고 배선.** 실행은 콜백 밖 직렬 큐로 나가는데([20260725_tap-main-runloop-and-callback-light.md](20260725_tap-main-runloop-and-callback-light.md)) `reportExecutionFailure`는 `EventTapController`의 MainActor 격리 안에 있다. 그대로 두면 백그라운드 큐가 매 실패마다 메인으로 홉해야 한다.
    **주의 — 이 항목은 닫힌 결정을 건드린다.** [20260725_failure-burst-autodisable-shape.md](20260725_failure-burst-autodisable-shape.md) 결정 **4항**이 "카운터는 컨트롤러의 MainActor 격리 안에서만 쓴다 — 별도 잠금·큐를 두지 않는다"로 이미 정했고, `FailureBurstCounter`의 doc 주석도 같은 불변식을 적고 있다. 카운터를 오프메인으로 옮기는 형태를 택하려면 **4항을 supersede하는 새 결정이 필요하다**. 값 타입이라는 점은 근거가 되지 않는다 — `reports` 배열을 가진 `mutating struct`라 오프메인 이동은 곧 가변 상태를 다른 격리로 옮기는 것이고, 4항이 금지한 바로 그것이다. 홉 유지로 갈지 supersede로 갈지는 실행 큐 형태가 정해진 뒤 판단한다.
 2. **자동 트립의 재시작 영속.** 트립은 기존 소프트 off의 didSet을 재사용하므로 `isInterceptionEnabled=false`가 UserDefaults에 기록되어 **재시작 후에도 꺼진 채**로 남고, 메뉴바 표시도 사용자가 직접 끈 off와 동일하다. off 의미론을 하나로 유지한 결과라 의도적이지만, 재시작은 일시적 실패 원인이 사라졌을 가능성이 가장 높은 시점이라 영속이 옳은지는 미검증이다. 실사용 데이터가 생긴 뒤 재평가한다.
 3. **1초/5회 임계의 재검증 — 키 입력 단위 기준.** 위 "해결하지 못하는 것"이 남긴 숙제다. 자동반복 keyDown을 보고에서 제외할지(반복 플래그로 거를지), 임계를 올릴지, 창을 늘릴지 중 무엇으로 특이도를 확보할지 실행 계층이 실제 실패를 내기 시작한 뒤 정한다. 지금 상수를 바꾸는 것은 실패 데이터 없이 다른 미검증 상수로 갈아타는 것일 뿐이다.

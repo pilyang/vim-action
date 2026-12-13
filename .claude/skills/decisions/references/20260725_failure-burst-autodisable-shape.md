@@ -30,4 +30,4 @@
 - 갱신한 architecture reference: [reentrancy-and-safety.md](../../architecture/references/reentrancy-and-safety.md)
 - 코드: `VimAction/FailureBurstCounter.swift`(신설), `EventTapController.reportExecutionFailure`
 - **후속 마일스톤 계약**: 실행 계층(Keyboard 어댑터)의 실패 지점들은 이 `reportExecutionFailure`로 모인다. 현재는 엔진이 throw하지 않고 어댑터도 없어 호출자가 없다 — 존재하지 않는 오류원을 억지로 감싸지 않는다.
-- 관련 결정: [20260718_interception-toggle-semantics.md](20260718_interception-toggle-semantics.md)(재사용하는 소프트 off 경로), [20260712_synthetic-event-marker-and-failsafe.md](20260712_synthetic-event-marker-and-failsafe.md)
+- 관련: 재사용하는 소프트 off 경로는 `isInterceptionEnabled` didSet, 안전장치 구조는 [reentrancy-and-safety.md](../../architecture/references/reentrancy-and-safety.md)

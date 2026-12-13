@@ -15,8 +15,8 @@ import VimActionConfig
 ///
 /// 리졸버 밖의 **별도 타입**인 것이 계약이다: 리졸버는 pid 하나만 아는 계약인데 프로브는
 /// 번들 ID(거부 목록)·프로파일(auto 여부) 의존을 끌어온다 — 리졸버에 얹으면 그 계약이
-/// 오염되고, 읽기 큐를 공유하면 프로브 최악 ~600ms가 계열 판정을 지연시켜 `.unresolved`
-/// 창이 수백 ms로 넓어진다 (`20260813_auto-probe-async-cached-verdict-pid-lifetime.md`).
+/// 오염되고, 읽기 큐를 공유하면 프로브 최악 ~3s(기상 후 백오프)가 계열 판정을 지연시켜
+/// `.unresolved` 창이 그만큼 넓어진다 (`20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md`).
 ///
 /// **판정 캐시의 키·수명은 pid**(앱 실행 1회)다 — 앱 재시작이 곧 재프로브이고, 번들 ID
 /// (게이트)와 pid(리졸버)가 별개 옵저버 캐시라 생기는 앱 전환 어긋남 창도 소비 시
@@ -52,7 +52,7 @@ final class AXTrustProber {
     /// execute(키 입력 1건)를 통째로 접어 키 입력당 최대 1건이고, 표적 실패(트리 수면·요소
     /// 핸들 무효화)는 지속 상태라 타이핑 페이스의 창 안 3회는 실질적으로 연속 3회다 —
     /// 실행 경로에 성공 보고 seam을 새로 뚫지 않는 쪽을 택했다
-    /// (`20260813_auto-trusted-runtime-demotion-and-observability.md`).
+    /// (`20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md`).
     nonisolated static let demotionThreshold = 3
     /// 위 강등 창의 길이(초) — 도그푸딩 조절값.
     nonisolated static let demotionWindow: TimeInterval = 10
@@ -61,12 +61,12 @@ final class AXTrustProber {
     nonisolated static let coldRetryCount = 2
     /// 기상을 쓴 실행의 재시도 상한 — Chromium은 기상(접근성 활성화) 뒤 트리 빌드에 수 초가
     /// 걸려(도그푸딩 실측: 웜 트리는 50ms 예산에 0.1~2.6ms, 콜드는 ~450ms 예산 전패) 백오프로
-    /// 최대 ~3s를 덮는다 (`20260814_probe-wake-on-cold-form-and-backoff.md`).
+    /// 최대 ~3s를 덮는다 (`20260814_probe-electron-tree-wake.md`).
     nonisolated static let postWakeRetryCount = 4
     /// 재시도 백오프의 기저 지연 — n번째 대기는 `coldRetryDelay << n`이다 (200·400·800·1600ms).
     nonisolated static let coldRetryDelay: TimeInterval = 0.2
     /// Electron 트리 기상 속성. SDK 상수가 없어 문자열이다
-    /// (`20260813_electron-tree-wake-on-probe-failure.md`).
+    /// (`20260814_probe-electron-tree-wake.md`).
     nonisolated static let manualAccessibilityAttribute = "AXManualAccessibility"
 
     /// 프로덕션 프로버 생성. 단위 테스트(TEST_HOST=앱 프로세스)에서는 라이브 알림을 구독하지
@@ -90,7 +90,7 @@ final class AXTrustProber {
     /// 끝이 없고, https 핸들러 등록은 브라우저의 정의 그 자체다). 앱 시작 시 1회 계산한다 —
     /// 실행 중 새로 설치된 브라우저는 다음 실행부터 잡히고, 그때까지의 동작은 D2 이전과 같다.
     /// 오탐(https 핸들러를 등록하는 유틸리티 — Hammerspoon·iTerm 실측)은 그 앱이 keyboard로
-    /// 도는 것뿐이라 안전 방향이다 (`20260818_browser-class-auto-untrusted.md`).
+    /// 도는 것뿐이라 안전 방향이다 (`20260818_auto-probe-layer1-deny-list-and-browser-class.md`).
     nonisolated static func browsersViaLaunchServices() -> Set<String> {
         guard let probeURL = URL(string: "https://example.com") else { return [] }
         return Set(
@@ -112,7 +112,7 @@ final class AXTrustProber {
         /// 거부 목록 override `.notice`를 이미 남겼는가 — pid당 1회.
         var overrideLogged = false
         /// 이 앱에 `AXManualAccessibility` 기상 쓰기를 이미 했는가 — **pid당 1회**이며
-        /// 재프로브에도 승계된다 (`20260813_electron-tree-wake-on-probe-failure.md`).
+        /// 재프로브에도 승계된다 (`20260814_probe-electron-tree-wake.md`).
         var wokeTree = false
         /// auto가 라우팅한 실행의 `.axUnavailable` 슬라이딩 창 — trusted에서만 굴러가고
         /// (`noteAutoAXUnavailable`), 임계 도달이 곧 런타임 강등이다. `FailureBurstCounter`를
@@ -238,7 +238,7 @@ final class AXTrustProber {
     /// 우선순위가 결정 문언 그대로다: 명시 전략은 프로브 대상이 아니고(판정도 안 본다 —
     /// `effectiveStrategy`), 명시 `accessibility` + 계층 1 조합만 override 관측을 남긴다.
     /// auto에서는 계층 1 → pending → untrusted(재장전·상한) → trusted(sticky) 순으로
-    /// 갈린다 (`20260813_ax-trust-deny-list-code-constant.md`). `isDenyListed`는 계층 1
+    /// 갈린다 (`20260818_auto-probe-layer1-deny-list-and-browser-class.md`). `isDenyListed`는 계층 1
     /// 두 축(거부 목록·브라우저 클래스)의 합이다 — 이 함수는 어느 축인지 가르지 않는다.
     nonisolated static func probeDecision(
         declaredStrategy: ProfileStrategy,
@@ -300,7 +300,7 @@ final class AXTrustProber {
             entry.overrideLogged = true
             entries[processID] = entry
             // 이 조합의 도그푸딩 실사례가 아직 없다 — 이 로그가 첫 관측 데이터다
-            // (`20260813_ax-trust-deny-list-code-constant.md`).
+            // (`20260818_auto-probe-layer1-deny-list-and-browser-class.md`).
             Logger.eventTap.notice(
                 "AX 신뢰 계층 1 override — 명시 accessibility가 이긴다 (\(Self.layerLabel(layerOne), privacy: .public)) [\(bundleID, privacy: .public)]"
             )
@@ -331,9 +331,8 @@ final class AXTrustProber {
     /// 금지 — 그쪽은 반대로 trusted에서만 내려간다).
     /// 실제 전이에만 판정 전이 `.notice` 1줄(번들 ID + 판정 + 탈락 계층)을 남긴다 — default
     /// 레벨이라 릴리스에서 생존하고 **디스크에 영속**돼 `log show`로 사후 회수된다 (`.info`는
-    /// macOS가 메모리에만 두다 버려 도그푸딩 하루치가 증발했다 —
-    /// `20260814_observation-notice-promotion-and-probe-completion-log.md`). **창 본문은 신호
-    /// 타입이 Bool뿐이라 실릴 수 없다** (`20260813_auto-trusted-runtime-demotion-and-observability.md`).
+    /// macOS가 메모리에만 두다 버려 도그푸딩 하루치가 증발했다). **창 본문은 신호 타입이
+    /// Bool뿐이라 실릴 수 없다** (`AXTrustProbeSignals`).
     func update(
         verdict: AXTrustVerdict, failedLayer: AXTrustProbeLayer?, for processID: pid_t,
         bundleID: String?
@@ -368,7 +367,7 @@ final class AXTrustProber {
     /// 막는다)를 우회하지 않고 **나란히** 서 있는 별도 간선이며, trusted를 끌어내리는 유일한
     /// 경로다. 창 안 임계 도달이면 untrusted로 강등하고, 실패한 그 액션은 이미 접혔으므로
     /// (재실행 없음 — "쓰기 후 폴백 금지"와 무충돌) 다음 키의 콜백 접기가 untrusted를 읽는
-    /// 것이 효과의 전부다 (`20260813_auto-trusted-runtime-demotion-and-observability.md`).
+    /// 것이 효과의 전부다 (`20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md`).
     ///
     /// 엔트리가 없으면 만들지 않고 버린다 — 이 신호는 항상 trusted 엔트리가 있던 시점에
     /// 출발하므로 부재는 종료 회수·클리어의 증거이고, 되살리면 회수가 무의미해진다
@@ -434,8 +433,7 @@ final class AXTrustProber {
         entries[processID] = entry
         // untrusted 완료는 신호 Bool 5종까지 남긴다 — untrusted → untrusted 재프로브는
         // `update`의 전이 가드에 걸려 무로그라, 이 줄이 없으면 "왜 계속 떨어지는가"가
-        // 릴리스에서 보이지 않는다 (도그푸딩 실측 —
-        // `20260814_observation-notice-promotion-and-probe-completion-log.md`).
+        // 릴리스에서 보이지 않는다 (도그푸딩 실측).
         if verdict == .untrusted, let signals {
             Logger.eventTap.notice(
                 "auto 프로브 완료 — untrusted (요소 \(signals.focusedElementFound, privacy: .public), 노출 \(signals.exposesSelectedTextRange, privacy: .public), 기하 \(signals.hasVisibleExtent, privacy: .public), 읽기 \(signals.readsSucceeded, privacy: .public), settable \(signals.selectedTextRangeSettable, privacy: .public), 기상 \(entry.wokeTree, privacy: .public), 재프로브 \(entry.reProbeCount, privacy: .public)/\(Self.reProbeAttemptCap, privacy: .public)) [\(bundleID, privacy: .public)]"
@@ -477,7 +475,7 @@ final class AXTrustProber {
     /// 그때 기상이 안 나가면 프로브가 매번 웜업 레이스에 진다. 비-Electron 앱에는 무해한
     /// 에러다. 기상을 쓴 실행은 재시도 예산을 `postWakeRetryCount`로 연장하고 대기는 지수
     /// 백오프다 — 기상이 시작시킨 트리 빌드(수 초)를 기다리는 값이다
-    /// (`20260814_probe-wake-on-cold-form-and-backoff.md`). 판정은 마지막 수집의 신호로 낸다.
+    /// (`20260814_probe-electron-tree-wake.md`). 판정은 마지막 수집의 신호로 낸다.
     nonisolated static func runProbe(
         processID: pid_t,
         alreadyWokeTree: Bool,
@@ -509,9 +507,9 @@ final class AXTrustProber {
     /// 프리미티브**다: 요소는 `AXRead.focusedElement`(50ms 상속), 읽기 3종은 AX 쓰기 경로가
     /// 쓰는 `FocusedTextReader.read`(반경 4096) 그대로, 쓰기 축은 값을 바꾸지 않는
     /// settable 질의뿐이다. **값을 바꾸는 쓰기는 어떤 형태로도 없다**
-    /// (`20260813_ax-lie-detection-read-attestation-settable.md`). 여기에 요소 기하(`AXSize`
+    /// (`20260818_auto-probe-default-deny-signals.md`). 여기에 요소 기하(`AXSize`
     /// 1회)가 얹힌다 — 실행 경로가 소비하는 값은 아니지만 실행 경로·안전망이 원리적으로 못
-    /// 보는 숨은 입력을 프로브 시점에 가른다 (`20260818_hidden-input-geometry-signal.md`).
+    /// 보는 숨은 입력을 프로브 시점에 가른다 (`20260818_auto-probe-default-deny-signals.md`).
     ///
     /// 계층 2는 리졸버와 같은 속성 이름 목록 검사를 **다시** 한다 — 재사용이 금지된 것은
     /// 폴백 방향이 반대(허용)인 family **값**이고, 프로브는 앱당 몇 회뿐이라 패스 재사용의

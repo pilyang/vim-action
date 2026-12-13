@@ -175,7 +175,7 @@ actions:
 - 인디케이터 키(소유자 `ModeIndicatorController`): `onScreenModeIndicatorEnabled`(기본 on), `onScreenModeIndicatorPersistentEnabled`(상시 표시, 기본 on — off 면 순간 표시만)
 - `onScreenModeIndicatorStyle`: `ModeIndicatorPresentationStyle` raw 문자열 `badge`/`windowBorder`/`screenBorder`, 기본 `badge`, 없는 값·모르는 값은 기본
 - `onScreenModeIndicatorNormalColor`·`InsertColor`·`VisualColor`: sRGB `#RRGGBBAA` 대문자 8자리. 키 부재가 기본(= 시스템 강조색)이고 못 읽는 값도 부재로 접힌다. 미설정으로 되돌리면 키를 지운다
-- 인디케이터 설정은 표시 취향이지 앱별 동작 정의가 아니다 ([20260906_mode-indicator-settings-in-userdefaults.md](../../decisions/references/20260906_mode-indicator-settings-in-userdefaults.md), [20260914_mode-indicator-optin-flash-only-and-window-border.md](../../decisions/references/20260914_mode-indicator-optin-flash-only-and-window-border.md), [20260916_mode-indicator-per-mode-colors.md](../../decisions/references/20260916_mode-indicator-per-mode-colors.md), [20260916_mode-indicator-insert-color.md](../../decisions/references/20260916_mode-indicator-insert-color.md))
+- 인디케이터 설정은 표시 취향이지 앱별 동작 정의가 아니다 — YAML 로 두면 Settings UI 가 YAML 을 써야 한다
 
 > **why:** 마스터 토글은 킬스위치가 전용 스레드에서 직접 영속하는 안전 경로라 파일 IO 에 의존시키지 않는다. 경계 기준: [20260809_settings-storage-boundary-and-ui-writes.md](../../decisions/references/20260809_settings-storage-boundary-and-ui-writes.md)
 
@@ -192,7 +192,7 @@ actions:
 
 ## 미결
 
-- `per_element` 필드 (예정). 사용자 문서화는 그 스키마가 확정될 때 하고, "강등이 반복되는 앱은 `strategy: keyboard` 명시" 안내를 포함한다 ([20260813_auto-trusted-runtime-demotion-and-observability.md](../../decisions/references/20260813_auto-trusted-runtime-demotion-and-observability.md))
-- `strategy`·`keyboard_family` 의 정식 파싱 근거: [20260813_auto-parsing-in-d2.md](../../decisions/references/20260813_auto-parsing-in-d2.md), [20260813_force-text-keyboard-family-substitution.md](../../decisions/references/20260813_force-text-keyboard-family-substitution.md)
+- `per_element` 필드 (예정). 사용자 문서화는 그 스키마가 확정될 때 하고, "강등이 반복되는 앱은 `strategy: keyboard` 명시" 안내를 포함한다 ([auto-strategy-probe.md](auto-strategy-probe.md))
+- `keyboard_family` 가 `strategy` 값이 아니라 별도 필드인 이유: [keyboard-adapter.md](keyboard-adapter.md)
 - auto 기본화 이후의 전역 off 수단(`config.yaml` 전역 전략 키)은 아직 없다
 - 소비자: [strategy-dispatch.md](strategy-dispatch.md) — 앱별 on/off·프로파일이 전략 선택 1단계다

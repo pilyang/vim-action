@@ -133,43 +133,19 @@ architecture 의 why 노트가 옛 문서를 가리키면 새 문서로 바꾼�
 | 설정 저장소 경계 — 파일=YAML, 앱 상태=UserDefaults, UI 쓰기는 라인 편집뿐 | [20260809_settings-storage-boundary-and-ui-writes.md](references/20260809_settings-storage-boundary-and-ui-writes.md) |
 | 배포 타깃은 macOS 14.0 — 코드 무변경 하한, CI 하한 게이트, cask arm64 가드 | [20260812_deployment-target-macos-14.md](references/20260812_deployment-target-macos-14.md) |
 
-### 프로젝트 운영·커뮤니티
-
-| Date | Title | 요약 | Reference |
-|---|---|---|---|
-| 08-13 | 외부 기여는 이슈 우선 | 이슈 환영 + PR은 사전 논의 필수(오타·문서 예외), AI 관리 체제는 README·CONTRIBUTING에 명시, AI 생성 PR은 테스트·자기 설명 가능 시만 | [20260813_external-contribution-policy.md](references/20260813_external-contribution-policy.md) |
-| 08-13 | 이슈 분류는 vim/app × bug/feature | 템플릿 4종이 `area:vim`/`area:app` 자동 부착, 계열별 필수 필드 강제(드롭다운 기각), blank issue 허용 유지 | [20260813_issue-taxonomy-vim-app-split.md](references/20260813_issue-taxonomy-vim-app-split.md) |
-
 ### 앱 셸 — 온스크린 모드 인디케이터
 
-| Date | Title | 요약 | Reference |
-|---|---|---|---|
-| 09-06 | 인디케이터 표시 정책 — 순간 표시 + 비-Insert 상시 배지 | 모든 전환에 캐럿 근처 ~1초 라벨, Normal·Visual·V-LINE 동안 요소 모서리 소형 배지, Insert 무표시 — 메뉴바 사다리 `.mode`일 때만, 텍스트 라벨 필수, 화면 테두리는 선택 스타일 | [20260906_mode-indicator-hybrid-display-policy.md](references/20260906_mode-indicator-hybrid-display-policy.md) |
-| 09-06 | 앵커 사다리 — 캐럿→요소→창, 이벤트 기반 갱신 | 순간 표시는 캐럿부터·상시 배지는 요소부터, 키마다 재배치·폴링 없음(20260725 재검토 트리거 회피), AX는 메인 밖 50ms·pid만, 캐럿은 `(loc,1)`→`(loc-1,1)`→텍스트 마커 — 앱 계열별 실측표 포함 | [20260906_mode-indicator-anchor-ladder-event-driven.md](references/20260906_mode-indicator-anchor-ladder-event-driven.md) |
-| 09-06 | Chromium 스크린리더 모드 강제 안 함 | `AXEnhancedUserInterface`를 켜면 Chrome·Arc 캐럿이 나옴을 실측했으나 브라우저 전역 완전 모드 비용이 비례하지 않음 — 캐럿 없음 수용·요소 폴백, Electron `AXManualAccessibility` 기상은 유지 | [20260906_no-forced-chromium-screen-reader-mode.md](references/20260906_no-forced-chromium-screen-reader-mode.md) |
-| 09-06 | 인디케이터 설정은 UserDefaults | on/off·스타일은 Settings General 토글(20260801 경계 기준), config.yaml 비노출, 기본 on — PRD 초안의 YAML 스타일 항목 대체 | [20260906_mode-indicator-settings-in-userdefaults.md](references/20260906_mode-indicator-settings-in-userdefaults.md) |
-| 09-14 | 인디케이터 opt-in 확장 — 순간 표시만 + 창 테두리 | 상시 표시 on/off Bool 키 추가(off면 flash만), 상시 스타일에 포커스 창 테두리(폴백 없음) 추가, 기본값 불변 — 3단 enum 기각(마이그레이션), 자기 pid 경로는 떠 있는 읽기 무효화·flash 만료 | [20260914_mode-indicator-optin-flash-only-and-window-border.md](references/20260914_mode-indicator-optin-flash-only-and-window-border.md) |
-| 09-15 | 설정 창에 Indicator 탭 | General / Indicator / Apps / About 4탭 — 인디케이터 항목 셋을 General > Behavior에서 옮기기만(키·문구 불변), "Visual" 이름·About 앞 배치 기각, 08-09 3탭 결정은 탭 수만 대체 | [20260915_settings-window-indicator-tab.md](references/20260915_settings-window-indicator-tab.md) |
-| 09-16 | 인디케이터 모드별 색상·투명도 | 모드별 색(알파 포함)을 UserDefaults `#RRGGBBAA` 문자열로, 기본 미설정=강조색, Indicator 탭 ColorPicker+Reset, 색 변경은 재읽기 없이 즉시 재도색 — 단일 색·아카이브 저장·강조색 토글 기각 (INSERT 강조색 고정은 같은 날 Insert 색 결정으로 부분 supersede) | [20260916_mode-indicator-per-mode-colors.md](references/20260916_mode-indicator-per-mode-colors.md) |
-| 09-16 | 인디케이터 Insert 색 추가 | Normal / Insert / Visual 셋 — INSERT flash도 사용자 색(상시 표시 없음은 유지), 키 하나 additive·같은 규칙, Picker 순서 Normal/Insert/Visual, Reset은 셋 다 — Insert를 Normal 색으로 그리기 기각 | [20260916_mode-indicator-insert-color.md](references/20260916_mode-indicator-insert-color.md) |
+| 결정 | 문서 |
+|---|---|
+| 인디케이터 앵커는 캐럿→요소→창 사다리, 갱신은 이벤트로만 | [20260906_mode-indicator-anchor-ladder.md](references/20260906_mode-indicator-anchor-ladder.md) |
+| 인디케이터는 전환 flash + 비-Insert 상시 표시, 순간 표시만은 opt-out | [20260914_mode-indicator-display-policy.md](references/20260914_mode-indicator-display-policy.md) |
 
 ### 이벤트 탭 — 진입·번역·수명
 
-| Date | Title | 요약 | Reference |
-|---|---|---|---|
-| 07-12 | 단일 이벤트 탭 파이프라인 | 진입점은 단일 CGEventTap, 해석(엔진)과 실행(어댑터) 분리 | [20260712_single-event-tap-pipeline.md](references/20260712_single-event-tap-pipeline.md) |
-| 07-12 | 합성 이벤트 마커와 안전장치 | userData 마커 + 단일 ActionExecutor로 무한 루프 방지 | [20260712_synthetic-event-marker-and-failsafe.md](references/20260712_synthetic-event-marker-and-failsafe.md) |
-| 07-13 | 탭 자동복구 워치독 | 완전정지·장기스톨 대비 CGEventTapIsEnabled 주기 폴링 | [20260713_tap-reenable-watchdog-polling.md](references/20260713_tap-reenable-watchdog-polling.md) |
-| 07-16 | CGEvent→Key 번역 방식 | UCKeyTranslate + ASCII 레이아웃, 번역 불가 nil=통과, @MainActor | [20260716_cgevent-key-translation-ascii-layout.md](references/20260716_cgevent-key-translation-ascii-layout.md) |
-| 07-16 | KeyTranslator total function 가드 | keyDown 외 타입은 번역기 내부 가드로 nil | [20260716_keytranslator-total-function-keydown-guard.md](references/20260716_keytranslator-total-function-keydown-guard.md) |
-| 07-17 | KeyTranslator 레이아웃 캐싱 | 레이아웃 Data 캐시 + 분산 노티 무효화, 실패 시 캐시 폐기 | [20260717_keytranslator-layout-caching.md](references/20260717_keytranslator-layout-caching.md) |
-| 07-18 | 가로채기 마스터 토글 의미론 | off=tapEnable(false)+엔진 리셋, 설정은 컨트롤러 프로퍼티 SSOT | [20260718_interception-toggle-semantics.md](references/20260718_interception-toggle-semantics.md) |
-| 07-19 | 워치독 스톨 게이트 | 워치독은 스톨 종료 후 복구 전담 — 스톨 중 재활성화 보류 | [20260719_watchdog-stall-gate-post-stall-recovery.md](references/20260719_watchdog-stall-gate-post-stall-recovery.md) |
-| 07-19 | Secure Input 전용 상태 | OS 억제는 전용 상태로 표시, 우선순위 고장>토글off>SEI | [20260719_secure-input-status.md](references/20260719_secure-input-status.md) |
-| 07-25 | 탭 메인 런루프 유지 확정 | 전용 스레드 전환 기각(3-에이전트 리뷰), 재검토 트리거 3종 명시 | [20260725_tap-main-runloop-retention.md](references/20260725_tap-main-runloop-retention.md) |
-| 07-25 | 콜백 경량 불변식 | 탭 콜백 동기 구간은 번역+엔진 step+캐시 읽기로 제한 | [20260725_callback-light-invariant.md](references/20260725_callback-light-invariant.md) |
-| 07-25 | 마커 가드는 콜백 최우선 판정 | 마커 확인은 handleKeyDown 최상단 — 상태 무관 불변식 | [20260725_marker-guard-highest-precedence.md](references/20260725_marker-guard-highest-precedence.md) |
-| 07-26 | Secure Input은 배달만 억제 | 실측 — SEI는 활성화를 안 막음, .secureInput은 .failed 하위 구분으로 재정의 | [20260726_secure-input-suppresses-delivery-not-enablement.md](references/20260726_secure-input-suppresses-delivery-not-enablement.md) |
+| 결정 | 문서 |
+|---|---|
+| 탭은 메인 런루프에 두고 콜백 경량 불변식으로 생존을 지킨다 | [20260725_tap-main-runloop-and-callback-light.md](references/20260725_tap-main-runloop-and-callback-light.md) |
+| Secure Input 은 배달만 막는다 — 되살리기를 먼저, SEI 는 표시 구분 | [20260726_secure-input-delivery-only-revive-first.md](references/20260726_secure-input-delivery-only-revive-first.md) |
 
 ### 엔진 — 모드·문법·취소
 
@@ -267,25 +243,14 @@ architecture 의 why 노트가 옛 문서를 가리키면 새 문서로 바꾼�
 | AX Visual 세션은 진입 시 경로 고정 — 세션 중 무상태 폴백 금지 | [20260810_ax-visual-session-path-pinned-no-stateless-fallback.md](references/20260810_ax-visual-session-path-pinned-no-stateless-fallback.md) |
 | AX 쓰기 실패는 화이트리스트 분류·폴백 없음·`.success` 외 중단 | [20260813_ax-write-failure-whitelist-no-fallback-axes.md](references/20260813_ax-write-failure-whitelist-no-fallback-axes.md) |
 
-### 실행 계층 — auto 전략·프로브·force-text (M5 D2 설계)
+### 실행 계층 — auto 전략·프로브
 
-| Date | Title | 요약 | Reference |
-|---|---|---|---|
-| 08-13 | `auto` 파싱은 D2에서 | PR-E 배정을 앞당김 — auto 프로브의 유일 소비자가 D2라 파싱 없이는 opt-in 도그푸딩 불가 | [20260813_auto-parsing-in-d2.md](references/20260813_auto-parsing-in-d2.md) |
-| 08-13 | 번들 기본 auto 전환은 D2 마지막 단계 | opt-in 도그푸딩 게이트 → 별도 커밋 전환(문제 시 전환만 철회) — `defaultStrategy` 단일 상수, `.empty` 센티널은 keyboard 유지 | [20260813_bundled-default-strategy-auto-flip-gated.md](references/20260813_bundled-default-strategy-auto-flip-gated.md) |
-| 08-13 | auto 프로브 — 비동기 캐시, pid 수명 | 별도 협력자 + 전용 큐, 판정 캐시 키 = pid(재시작 = 재프로브, 번들ID/pid 이원 캐시 경합 봉쇄), 트리거는 첫 vim 키 디스패치, 실효 전략은 콜백에서 순수 함수로 접어 DispatchContext 탑재 | [20260813_auto-probe-async-cached-verdict-pid-lifetime.md](references/20260813_auto-probe-async-cached-verdict-pid-lifetime.md) |
-| 08-13 | 거짓말 감지 — 읽기·settable 실증 | default-deny 계층(거부 목록→요소 실증→읽기+`IsAttributeSettable`) — 값 변경 왕복 제외(무결성 비용, "판별력 0" 근거는 철회), visible 제외, 선택 진실성 축은 런타임 검출 (신호 3종 전제는 20260818 기하 신호로 부분 supersede) | [20260813_ax-lie-detection-read-attestation-settable.md](references/20260813_ax-lie-detection-read-attestation-settable.md) |
-| 08-13 | auto trusted 런타임 강등 + 관측 | `.axUnavailable` 연속 N(잠정 3)이면 pid 수명 강등(무로그 죽은 키 봉쇄 — 검토 3건 수렴), verify 불일치는 관측만(오강등 방지), 관측 3종 + 메뉴바 판정 표시(레벨은 20260814 `.notice` 승격), 프로파일 명시 권고 안내는 PR-E 문서 | [20260813_auto-trusted-runtime-demotion-and-observability.md](references/20260813_auto-trusted-runtime-demotion-and-observability.md) |
-| 08-13 | AX 신뢰 거부 목록 | 코드 상수 `{notion.id}` — 등재 기준은 "신호가 못 잡음이 실측된 거짓말", auto에만 적용(명시 accessibility가 이김 + override `.info`), YAML 비노출 (계층 1 단일 목록 전제는 20260818 브라우저 클래스로 부분 supersede) | [20260813_ax-trust-deny-list-code-constant.md](references/20260813_ax-trust-deny-list-code-constant.md) |
-| 08-13 | force-text — 자동 폴백 없음·치환은 keyboard 쪽만 | 20260712 유지 확인 + `keyboard_family: key_mapping\|force_text`(snake_case) — 실효 family 치환은 걸러내기·매퍼·위임분만, `usesAXWrite`·AX 강등은 원본 family(AX로 새면 비텍스트에 AX 쓰기) | [20260813_force-text-keyboard-family-substitution.md](references/20260813_force-text-keyboard-family-substitution.md) |
-| 08-13 | AX Visual `.selection` 편집 위임 가드 | `Cmd-X`/`Cmd-C` 위임 직전 선택 재검증 1회(기존 술어 재사용) — 앱의 범위 재정규화 위 파괴 경로 봉쇄, "다음 Visual 액션 검증"이 파괴 단계 앞에서만 비던 구멍 | [20260813_visual-selection-edit-pre-delegation-guard.md](references/20260813_visual-selection-edit-pre-delegation-guard.md) |
-| 08-13 | Electron 트리 기상 채택 — pid당 1회 | `AXManualAccessibility=true` + 유계 재시도, 첫 vim 키 앱에만(비례성) — 기존 "Slack·VS Code 미노출"은 수면 상태 측정(순환 반증), 기상 Slack은 왕복 10/10 "AX 신뢰 가능" (트리거·재시도는 20260814 부분 supersede) | [20260813_electron-tree-wake-on-probe-failure.md](references/20260813_electron-tree-wake-on-probe-failure.md) |
-| 08-14 | 메뉴 판정 pid는 게이트 비자신 짝 | `lastNonSelfProcessID` — 번들과 한 짝 갱신(가드 앞·시드 단일 조회), 메뉴 열림의 자기 pid 오표시 봉쇄, 디스패치 경로는 계속 리졸버 pid | [20260814_menu-verdict-pid-from-gate-non-self-pair.md](references/20260814_menu-verdict-pid-from-gate-non-self-pair.md) |
-| 08-14 | Visual 가드 불일치 로그는 상시 관측 | 재검토 조건("가드 불일치가 잦으면 수렴 폴링 재검토")의 판정 데이터 — 릴리스 도그푸딩에서 회수 가능해야 해 illegalArgument 전례 적용, 읽기 실패 스킵은 DEBUG 유지 (레벨은 같은 날 `.notice` 승격으로 부분 supersede) | [20260814_visual-guard-mismatch-log-info.md](references/20260814_visual-guard-mismatch-log-info.md) |
-| 08-14 | 프로브 기상은 콜드 형태 실패 전반 + 백오프 | 도그푸딩 실측 — Chromium auto-disable은 "요소는 보이는데 읽기만 콜드"인 반콜드로 나타나 기존 트리거(요소 실증 한정)로는 기상 불발·프로브 2회 연속 탈락. 기상 실행은 예산 4회·200/400/800/1600ms 백오프 | [20260814_probe-wake-on-cold-form-and-backoff.md](references/20260814_probe-wake-on-cold-form-and-backoff.md) |
-| 08-14 | 사후 판독 관측은 `.notice` + 프로브 완료 로그 | macOS는 `.info`를 영속하지 않음이 실측됨(도그푸딩 하루치 증발) — 관측 세트 전부 `.notice` 승격(Bool+번들 ID뿐이라 무해, 지원 흐름 겸용), untrusted 프로브 완료는 신호 Bool 4종+기상+재프로브 횟수 1줄 | [20260814_observation-notice-promotion-and-probe-completion-log.md](references/20260814_observation-notice-promotion-and-probe-completion-log.md) |
-| 08-18 | 브라우저 클래스는 auto 불신 — 계층 1 동적 축 | https 핸들러 등록 앱(LaunchServices)은 AX 접촉 없이 untrusted(`.browser` 종단, 명시 accessibility가 이김) — pid 판정이 브라우저의 URL바/웹 콘텐츠 이질성을 못 담음이 실측(Arc URL바 trusted → Docs 조용한 거짓말), per-element는 PR-E 이월 | [20260818_browser-class-auto-untrusted.md](references/20260818_browser-class-auto-untrusted.md) |
-| 08-18 | 숨은 입력은 기하로 걸러냄 — `AXSize` 짧은 변 <4pt | 프로브 신호 5종(요소·기하·읽기·settable), `.geometry` 탈락은 확정 답변(재시도·기상 없음) — Docs 숨은 contenteditable 625×1pt가 신호 3종·안전망 2겹 전부 통과함이 실측, VS Code(800×23, 정직)는 무영향 | [20260818_hidden-input-geometry-signal.md](references/20260818_hidden-input-geometry-signal.md) |
+| 결정 | 문서 |
+|---|---|
+| auto 판정은 pid 수명 비동기 캐시, 반증은 `.axUnavailable` 런타임 강등뿐 | [20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md](references/20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md) |
+| 프로브 콜드 실패 시 `AXManualAccessibility` 를 pid 당 1회 쓰고 백오프 재시도 | [20260814_probe-electron-tree-wake.md](references/20260814_probe-electron-tree-wake.md) |
+| auto 프로브는 요소·기하·읽기·settable 을 값 변경 없이 실증 | [20260818_auto-probe-default-deny-signals.md](references/20260818_auto-probe-default-deny-signals.md) |
+| auto 계층 1 — 실측 거부 목록과 https 핸들러 브라우저는 AX 무접촉 untrusted | [20260818_auto-probe-layer1-deny-list-and-browser-class.md](references/20260818_auto-probe-layer1-deny-list-and-browser-class.md) |
 
 ### 수용 엣지 — 도그푸딩 실측 (대부분 M4 프로파일·M5 AX가 해소 예정)
 

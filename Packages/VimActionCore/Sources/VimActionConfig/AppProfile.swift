@@ -14,7 +14,7 @@ public struct AppProfile: Hashable, Sendable {
     /// 경우의 동작이 갈린다. `keyboard` → `auto` 전환은 도그푸딩 게이트 통과(2026-08-14 —
     /// 판정 상태 기계 전 간선 실전 발화: Slack 탈락→보호·Notion 거부 목록·재프로브 회복·
     /// TextEdit trusted→AX·무사고) 뒤의 이 커밋이며, 문제 시 이 커밋만 철회한다
-    /// (`20260813_bundled-default-strategy-auto-flip-gated.md`).
+    /// (architecture `auto-strategy-probe.md`의 번들 기본 전략).
     public static let defaultStrategy: ProfileStrategy = .auto
 
     /// 표시용 이름.
@@ -74,7 +74,7 @@ public enum ConfigOverride: Hashable, Sendable {
 /// `strategy:` 값 — 이 앱의 액션을 무엇으로 실행하는가.
 ///
 /// 어휘는 `20260712_ax-keyboard-strategy-dispatch.md`에서 정해졌고, `auto`는 PR-D2에서
-/// 정식 파싱으로 들어왔다 (`20260813_auto-parsing-in-d2.md`).
+/// 정식 파싱으로 들어왔다.
 public enum ProfileStrategy: String, Hashable, Sendable, CaseIterable {
     /// AX 범위/캐럿 쓰기로 실행한다. 지원하지 않는 액션은 keyboard로 위임된다(위임 표).
     case accessibility
@@ -84,7 +84,7 @@ public enum ProfileStrategy: String, Hashable, Sendable, CaseIterable {
     ///
     /// **실행 계층에는 이 값이 도달하지 않는다**: 콜백이 판정과 함께 실효 전략으로 접어
     /// (`effectiveStrategy(_:verdict:)`) `DispatchContext`에 싣고, 어댑터는 접힌 값만 본다.
-    /// 판정 계층·수명은 architecture `strategy-dispatch.md`의 auto 프로브 섹션이 SSOT다.
+    /// 판정 계층·수명은 architecture `auto-strategy-probe.md`가 SSOT다.
     case auto
 }
 
@@ -92,8 +92,7 @@ public enum ProfileStrategy: String, Hashable, Sendable, CaseIterable {
 ///
 /// **자동 감지로는 절대 선택되지 않는 명시 전용 축이다** — force-text는 비텍스트 UI에서 편집을
 /// 봉쇄하는 걸러내기 층을 버리는 수단이라(Finder에서 `dd`가 파일을 지우는 것을 막는 층),
-/// 리졸버 오보 1건이 파괴적 시퀀스로 승격된다
-/// (`20260813_force-text-keyboard-family-substitution.md`).
+/// 리졸버 오보 1건이 파괴적 시퀀스로 승격된다 (architecture `keyboard-adapter.md`).
 ///
 /// 치환의 적용 범위는 **keyboard 실행 쪽뿐**이다(걸러내기 게이트·매퍼 호출·매퍼 내부 `.nonText`
 /// 봉쇄·하이브리드 위임분이 같은 치환값을 본다). AX 분기의 계열 판정은 원본 계열을 유지한다.

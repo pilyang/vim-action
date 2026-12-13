@@ -64,8 +64,8 @@ nonisolated enum ModeIndicatorGeometryReader {
         return rect(of: value as! AXUIElement)
     }
 
-    /// 캐럿 rect — 결정 5의 순서대로 시도하고 **첫 쓸 만한 것**에서 멈춘다
-    /// (`20260906_mode-indicator-anchor-ladder-event-driven.md`). 쓸 만한지는 순수 계층의
+    /// 캐럿 rect — 아래 순서대로 시도하고 **첫 쓸 만한 것**에서 멈춘다
+    /// (`20260906_mode-indicator-anchor-ladder.md`). 쓸 만한지는 순수 계층의
     /// `isUsableCaret`이 정한다 — 사다리와 같은 규칙이라야 리더가 넘긴 것을 사다리가 버리는
     /// 어긋남이 없다.
     ///
@@ -76,7 +76,7 @@ nonisolated enum ModeIndicatorGeometryReader {
     ///
     /// 문서 끝인지 미리 묻지 않는다(`AXNumberOfCharacters`) — "해 보고 물러나는" 편이 왕복
     /// 하나가 적다. Chromium 브라우저(Chrome·Arc)는 셋 다 빈 값이라 조용히 `nil`이고, 사다리가
-    /// 요소 단으로 내려간다 (`20260906_no-forced-chromium-screen-reader-mode.md`).
+    /// 요소 단으로 내려간다 (`AXEnhancedUserInterface`를 세우지 않는다 — 같은 결정 문서).
     private static func caretRect(of element: AXUIElement, within elementRect: CGRect?) -> CGRect? {
         func usable(_ rect: CGRect?) -> CGRect? {
             guard let rect, ModeIndicatorLayout.isUsableCaret(rect, element: elementRect) else {

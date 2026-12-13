@@ -181,11 +181,12 @@ AX 경로는 별도 어댑터 타입이 아니라 `KeyboardAdapter` 의 단일 �
 - `VisualAnchorTracker` 는 두 경로가 공유한다. AX 는 `side`·`pinnedEnd` 까지 정확값으로 채우고, 포커스 줄 거리는 추적하지 않아 미상으로 둔다
 - 자가 검증은 AX 에서도 단측(앵커 쪽 끝 + pid + 비어 있지 않음)이고, 포커스 끝 불일치는 DEBUG 로그만 남긴다
 - 확정 부수효과(상태 적용·경로 고정·세션 wise note)는 `confirmVisual` 한 함수다. 위임은 매핑 확정 시, AX 는 쓰기 `.success` 확인 시이고, 실질 방어선은 다음 액션 읽기의 자가 검증이다
-
 - 위임 직전 재검증 가드는 `mapping` 의 `.edit` 분기 최상단(`recordEditWise` 보다 앞)이다. 기준이 실효 전략이 아니라 `visualAnchor.sessionPath == .accessibility` 라 런타임 강등 뒤에도 발동한다
 - 가드의 읽기는 그 액션의 확대 창 lazy 읽기(AX 경로에서는 memo 공유라 추가 왕복 0건), 술어는 `validated(against:processID:)` 재사용이다
-- 읽기 실패 = 정직한 스킵(상태 유지, DEBUG 로그). 불일치 = 상태 폐기(pin 생존) + 정직한 스킵(상시 `.notice` + 번들 ID — [20260814_visual-guard-mismatch-log-info.md](../../decisions/references/20260814_visual-guard-mismatch-log-info.md))
-- 상태가 폐기된 세션은 재검증이 설 수 없어 역시 스킵이다. keyboard 세션은 가드 밖이다 ([20260813_visual-selection-edit-pre-delegation-guard.md](../../decisions/references/20260813_visual-selection-edit-pre-delegation-guard.md))
+- 읽기 실패 = 정직한 스킵(상태 유지, DEBUG 로그). 불일치 = 상태 폐기(pin 생존) + 정직한 스킵(상시 `.notice` + 번들 ID)
+- 상태가 폐기된 세션은 재검증이 설 수 없어 역시 스킵이다. keyboard 세션은 가드 밖이다
+
+> **why:** 모든 Visual AX 범위 쓰기에 수렴 폴링을 거는 안(확장마다 최대 40ms)은 파괴 직전 1회 가드로 충분해 기각했다. 가드 불일치 `.notice` 가 잦으면 다시 본다. auto 기본화로 사용자 opt-in 없는 앱이 편입되므로, 명시 accessibility 시절의 위험 예산("사용자가 지시했다")은 더 이상 성립하지 않는다.
 
 > **why:** AX 가 범위를 쓴 뒤 앱은 범위 시작을 앵커로 보고, 앱이 범위를 클램프해도 Visual `.ax` 는 되읽어 검증이 없다. 그 위의 무상태 시퀀스는 파괴 방향이 정해지지 않는다. Notion 은 블록을 넘는 선택을 `[0,0)` 으로 보고해 AX Visual 이 블록을 못 벗어나므로 auto 거부 목록에 있다([auto-strategy-probe.md](auto-strategy-probe.md)). 관련 결정: [20260810_ax-visual-session-path-pinned-no-stateless-fallback.md](../../decisions/references/20260810_ax-visual-session-path-pinned-no-stateless-fallback.md)
 
