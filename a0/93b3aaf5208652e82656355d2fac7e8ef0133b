@@ -1,0 +1,146 @@
+.github/workflows/ci.yml
+  s_a5870f3c164137::t_2d417ddff3c804 13-16,20-23
+VimActionTests/FocusedTextOffsetsTests.swift
+  s_a5870f3c164137::t_2114163b9f8ef2 1069
+.claude/skills/decisions/references/20260810_ax-visual-session-path-pinned-no-stateless-fallback.md
+  s_a5870f3c164137::t_dd0ed5bb017da4 1-37
+VimAction/VisualAnchor.swift
+  s_a5870f3c164137::t_fc10796462641d 121
+VimAction/AXWriter.swift
+  s_a5870f3c164137::t_fc10796462641d 44
+.claude/skills/decisions/references/20260813_ax-trust-deny-list-code-constant.md
+  s_a5870f3c164137::t_69492e3905a299 13
+VimAction/UpdaterViews.swift
+  s_a5870f3c164137::t_1e1785dfa3826f 43-45
+.claude/skills/decisions/references/20260812_deployment-target-macos-14.md
+  s_a5870f3c164137::t_db7f0264ef3346 37-38
+.claude/skills/decisions/SKILL.md
+  s_a5870f3c164137::t_3ff9a85f7431e2 128-134
+  s_a5870f3c164137::t_3768bda54bc10a 261,263-268
+VimActionTests/KeyboardAdapterAXWriteTests.swift
+  s_a5870f3c164137::t_2114163b9f8ef2 474
+.claude/skills/decisions/references/20260802_profile-override-model-v1.md
+  s_a5870f3c164137::t_de8073444bb344 1-23,25-38
+  s_a5870f3c164137::t_1d64360d4069da 24
+.claude/skills/architecture/references/reentrancy-and-safety.md
+  s_a5870f3c164137::t_b01c2e8c7bfbed 80
+  s_a5870f3c164137::t_f84e49e910b968 40
+  s_a5870f3c164137::t_634a3cc6ed7fd5 15
+  s_a5870f3c164137::t_f03a83490756c8 59
+VimAction/LaunchAtLoginController.swift
+  s_a5870f3c164137::t_1e1785dfa3826f 20-23
+VimAction/AXWriteOutcome.swift
+  s_a5870f3c164137::t_4803b2696a6fd1 38-39
+  s_a5870f3c164137::t_fc10796462641d 12
+.claude/skills/decisions/references/20260802_app-icon-icon-composer-only.md
+  s_a5870f3c164137::t_c85515695c9270 18-19
+  s_a5870f3c164137::t_535a8974812d97 1-17,20-27
+VimAction/DispatchContext.swift
+  s_a5870f3c164137::t_9b4558bfa3d0e9 26
+  s_a5870f3c164137::t_fc10796462641d 28
+.claude/skills/decisions/references/20260802_config-files-user-owned-yaml.md
+  s_a5870f3c164137::t_1f5279cc4f1ed8 1-22,24-37
+  s_a5870f3c164137::t_069e4dfcd37595 23
+VimAction/Clipboard.swift
+  s_a5870f3c164137::t_7fcdfea73d6b76 112-115
+VimAction/FocusedTextOffsets.swift
+  s_a5870f3c164137::t_d49c2b6d3ade73 159-162
+  s_a5870f3c164137::t_2114163b9f8ef2 16,86,741
+VimActionTests/AXWriteOutcomeTests.swift
+  s_a5870f3c164137::t_2114163b9f8ef2 65
+VimAction/CommandKeyMapper.swift
+  s_a5870f3c164137::t_57d85a9db30516 126-129
+  s_a5870f3c164137::t_85dedd03d73262 218
+.claude/skills/architecture/references/keyboard-adapter.md
+  s_a5870f3c164137::t_36d2f8a22b3f6e 104
+VimAction/FocusedTextReader.swift
+  s_a5870f3c164137::t_fc10796462641d 43,95
+VimAction/SettingsView.swift
+  s_a5870f3c164137::t_3032cb35ea844a 48-49,282
+.claude/skills/decisions/references/20260809_ax-writes-position-delegates-commands.md
+  s_a5870f3c164137::t_5dab063cc5e18f 1-40
+VimAction/ConfigPaths.swift
+  s_a5870f3c164137::t_96d10abceac529 9
+.claude/skills/decisions/references/20260809_settings-storage-boundary-and-ui-writes.md
+  s_a5870f3c164137::t_fa9458e7e0f032 1-40
+.claude/skills/decisions/references/20260810_ax-offset-semantics-caret-model-vim-exact.md
+  s_a5870f3c164137::t_869a48c5b0c95f 13,22,36
+  s_a5870f3c164137::t_34871ddfdcbffd 1-12,14-21,23-35,37-40
+VimAction/BundledConfig.swift
+  s_a5870f3c164137::t_96d10abceac529 13,17
+.claude/skills/plans/references/m5-ax-adapter.md
+  s_a5870f3c164137::t_3aa6dcd176e1b8 24-26,28,49,51-53,113-114,131-132,141
+.claude/skills/architecture/references/profiles-and-config.md
+  s_a5870f3c164137::t_a152428b6476f8 17-29,31,33-38,40-42,44,46,48-53,55,57,59,61-68,71-75,78-85,87,89,91-98,100,102,104-108,110,112,114-118,120,122,124-128,130-136,138,140-153,155,157,159-165,167,169-173,175-178,180-182,184-198
+VimAction/FrontmostAppGate.swift
+  s_a5870f3c164137::t_7832812699a3b5 78-80
+.claude/skills/architecture/references/mode-engine.md
+  s_a5870f3c164137::t_31072dbde68334 24-26,125-127
+.claude/skills/architecture/references/strategy-dispatch.md
+  s_a5870f3c164137::t_f619db1a3607cc 57
+  s_a5870f3c164137::t_31072dbde68334 27
+.claude/skills/architecture/references/ax-adapter.md
+  s_a5870f3c164137::t_52249b936c51a2 39,51,92,150,165-166,168,185-186
+  s_a5870f3c164137::t_87909f0dc5fa48 13,15-27,29,31-38,40-43,47-49,52-56,58-59,61-74,76,78,80-85,87,89,91,93-94,106-110,112,114,116,118-149,151-164,167,169-184,187-199
+Packages/VimActionCore/Package.swift
+  s_a5870f3c164137::t_55940d4015e7a6 12-14
+VimAction/DockIconController.swift
+  s_a5870f3c164137::t_1e1785dfa3826f 23-24
+VimAction/AXWriteEffects.swift
+  s_a5870f3c164137::t_fc10796462641d 74,148
+.github/workflows/release.yml
+  s_a5870f3c164137::t_3e7a1131fd82ec 133-135
+  s_a5870f3c164137::t_0be9491a04fe64 1,8-10,13-14
+  s_a5870f3c164137::t_29f0ea243af2ee 27-28
+  s_a5870f3c164137::t_03faa91c13e6ae 150-152
+  s_a5870f3c164137::t_2a31a94ee30caa 109-111
+  s_a5870f3c164137::t_088ffdb639503f 260-261
+  s_a5870f3c164137::t_0c1a802ec21b78 44-47
+.claude/skills/architecture/references/app-shell.md
+  s_a5870f3c164137::t_77b827dd9186ca 15-105,109-112
+VimAction/VimActionApp.swift
+  s_a5870f3c164137::t_73a80128500fc6 41-42,50,67-69,129-130
+Packages/VimActionCore/Sources/VimActionConfig/AppProfileParser.swift
+  s_a5870f3c164137::t_8e5c9de86eb4f4 7-9
+.claude/skills/decisions/references/20260813_ax-write-failure-whitelist-no-fallback-axes.md
+  s_a5870f3c164137::t_2aad399760bf69 1-39
+CLAUDE.md
+  s_a5870f3c164137::t_a12c16cb6b8518 105-112
+VimAction/KeyboardAdapter.swift
+  s_a5870f3c164137::t_2114163b9f8ef2 78,399,600,749,951,1042,1047,1189,1200,1208,1324,1328,1357,1551
+  s_a5870f3c164137::t_3fad3a2a962932 764-766
+.claude/skills/decisions/references/20260712_ax-keyboard-strategy-dispatch.md
+  s_a5870f3c164137::t_36bca4c1e32cce 22
+.claude/skills/decisions/references/20260712_key-representation-and-fixture-format.md
+  s_a5870f3c164137::t_33e6d2ada7eebf 27
+.claude/skills/decisions/references/20260801_non-qwerty-command-key-layout-guard.md
+  s_a5870f3c164137::t_edd4f9e275e607 39
+.claude/skills/decisions/references/20260802_profile-override-propagation-full-lookup.md
+  s_a5870f3c164137::t_0b7fa8ee6d2134 31
+.claude/skills/decisions/references/20260806_scroll-viewport-clamp-no-pacing.md
+  s_a5870f3c164137::t_f9167567fd5f39 17
+.claude/skills/decisions/references/20260813_normal-mode-modifier-swallow-not-added.md
+  s_a5870f3c164137::t_1effef2811d1c3 29
+.claude/skills/decisions/references/20260906_mode-indicator-hybrid-display-policy.md
+  s_a5870f3c164137::t_af13d3d18319ff 26
+.claude/skills/decisions/references/20260906_mode-indicator-settings-in-userdefaults.md
+  s_a5870f3c164137::t_6278cfd13490a0 13-14,21
+.claude/skills/decisions/references/20260914_mode-indicator-optin-flash-only-and-window-border.md
+  s_a5870f3c164137::t_07e1e19cf18ce6 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a093b3aaf5208652e82656355d2fac7e8ef0133b",
+  "prompts": {},
+  "sessions": {
+    "s_a5870f3c164137": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c8ea8af-7508-4b29-884b-4701ee45adcc",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "pilyang <pilyang.dev@gmail.com>"
+    }
+  }
+}
