@@ -1,0 +1,91 @@
+VimAction/VisualKeyMapper.swift
+  s_a5870f3c164137::t_241f7c4180c8d3 615
+.claude/skills/architecture/references/system-overview.md
+  s_a5870f3c164137::t_29bc3070dc2662 53
+VimAction/KeyboardAdapter.swift
+  s_a5870f3c164137::t_33509a822142b9 41
+VimActionTests/KeyTranslatorTests.swift
+  s_a5870f3c164137::t_33509a822142b9 147
+.claude/skills/decisions/references/20260728_visual-switch-wise-focus-end-rounding.md
+  s_a5870f3c164137::t_29bc3070dc2662 36,52
+.claude/skills/decisions/references/20260728_linewise-visual-line-wrap-accepted-edge.md
+  s_a5870f3c164137::t_29bc3070dc2662 13
+VimAction/Clipboard.swift
+  s_a5870f3c164137::t_33509a822142b9 55
+.claude/skills/architecture/references/reentrancy-and-safety.md
+  s_a5870f3c164137::t_29bc3070dc2662 155,180
+VimAction/ResolvedProfile.swift
+  s_a5870f3c164137::t_5faa33ae52523b 47
+.claude/skills/decisions/references/20260805_reanchor-prefix-collapse-shortcut.md
+  s_a5870f3c164137::t_29bc3070dc2662 27
+.claude/skills/decisions/references/20260726_tab-indent-first-nonblank-chromium-edge.md
+  s_a5870f3c164137::t_29bc3070dc2662 9
+.claude/skills/decisions/references/20260806_non-qwerty-command-key-handling.md
+  s_a5870f3c164137::t_40c8e2093dc47b 1-33
+.claude/skills/decisions/references/20260728_visual-extend-stateless-no-linewise-rounding.md
+  s_a5870f3c164137::t_29bc3070dc2662 45-46,65
+.claude/skills/decisions/references/20260728_visual-clear-selection-collapse-left.md
+  s_a5870f3c164137::t_29bc3070dc2662 9,50
+VimAction/EditKeyMapper.swift
+  s_a5870f3c164137::t_2d72d91551f36d 354-356
+  s_a5870f3c164137::t_5c63d43be3df69 452-454
+.claude/skills/decisions/references/20260831_stroke-pacing-scope.md
+  s_a5870f3c164137::t_6b20a43919454a 1-35
+VimActionTests/CommandKeyMapperTests.swift
+  s_a5870f3c164137::t_061224829716c3 82,140,205
+.claude/skills/plans/references/m5-ax-adapter.md
+  s_a5870f3c164137::t_29bc3070dc2662 20-23,146
+.claude/skills/decisions/SKILL.md
+  s_a5870f3c164137::t_6586afcc9630cb 172-177
+.claude/skills/architecture/references/profiles-and-config.md
+  s_a5870f3c164137::t_29bc3070dc2662 87,116
+VimAction/MotionKeyMapper.swift
+  s_a5870f3c164137::t_c3dcd9255015c4 33-34
+  s_a5870f3c164137::t_928e03837389aa 69-72
+  s_a5870f3c164137::t_729336e7d694b8 86-87
+VimAction/EventTapController.swift
+  s_a5870f3c164137::t_cbf4d3358abd6d 837
+  s_a5870f3c164137::t_ff316f50d14146 213-216
+VimActionTests/MotionKeyMapperTests.swift
+  s_a5870f3c164137::t_061224829716c3 12,33
+VimActionTests/KeyboardAdapterTests.swift
+  s_a5870f3c164137::t_33509a822142b9 835,1135
+VimAction/FrontmostAppGate.swift
+  s_a5870f3c164137::t_298cedfac97e3c 15
+VimAction/CommandKeyMapper.swift
+  s_a5870f3c164137::t_adfd1d5804d215 38
+  s_a5870f3c164137::t_257c8fc98f6fa5 197-202
+  s_a5870f3c164137::t_5f762727cf65de 14
+  s_a5870f3c164137::t_01b08040e7c72b 134-136
+  s_a5870f3c164137::t_b40bcbef6b6ead 242-243
+  s_a5870f3c164137::t_ae5bcf72411008 179-181
+  s_a5870f3c164137::t_12d83015c49425 288-290
+  s_a5870f3c164137::t_ec85541dff5683 258-262
+.claude/skills/decisions/references/20260730_scroll-arrow-repetition.md
+  s_a5870f3c164137::t_29bc3070dc2662 9,49,53
+.claude/skills/decisions/references/20260806_paste-wise-resolution.md
+  s_a5870f3c164137::t_4111e268b81c74 1-25,27-40
+  s_a5870f3c164137::t_b8b2b304c90771 26
+.claude/skills/architecture/references/strategy-dispatch.md
+  s_a5870f3c164137::t_29bc3070dc2662 31
+VimAction/KeyTranslator.swift
+  s_a5870f3c164137::t_33509a822142b9 131,167
+.claude/skills/architecture/references/keyboard-adapter.md
+  s_a5870f3c164137::t_d2afe40932ad7d 41,53,55,97,108,110,112,114,116,122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d31341b752f5e3e68a0dd49473de17626ed737c4",
+  "prompts": {},
+  "sessions": {
+    "s_a5870f3c164137": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c8ea8af-7508-4b29-884b-4701ee45adcc",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "pilyang <pilyang.dev@gmail.com>"
+    }
+  }
+}
