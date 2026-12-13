@@ -1,0 +1,64 @@
+VimAction/KeyboardAdapter.swift
+  s_a5870f3c164137::t_d4d506d134a890 57,1106,1464
+  s_a5870f3c164137::t_28a911b3562dc7 718-722
+.claude/skills/decisions/references/20260726_undo-unit-cmdz-policy.md
+  s_a5870f3c164137::t_8b9d3d8b544a62 33
+VimActionTests/VisualKeyMapperTests.swift
+  s_a5870f3c164137::t_d4d506d134a890 51,55,690
+.claude/skills/architecture/references/mode-engine.md
+  s_a5870f3c164137::t_abaa2dc2cb31e0 114
+.claude/skills/decisions/evals/evals.json
+  s_a5870f3c164137::t_875c7bd5b6c5e2 43-44,46,49-50,53-54,75-76,79-81
+.claude/skills/architecture/SKILL.md
+  s_a5870f3c164137::t_abaa2dc2cb31e0 96-97
+VimAction/FocusedTextOffsets.swift
+  s_a5870f3c164137::t_d4d506d134a890 263
+VimActionTests/EditKeyMapperTests.swift
+  s_a5870f3c164137::t_2180ea98858556 182
+VimAction/VisualKeyMapper.swift
+  s_a5870f3c164137::t_d4d506d134a890 32,141,225,431,446,634-635,652
+  s_a5870f3c164137::t_80a8009080d8a5 608-615
+  s_a5870f3c164137::t_2180ea98858556 34
+.claude/skills/plans/references/m5-ax-adapter.md
+  s_a5870f3c164137::t_4a4128bdf8ce22 17-18,20,22,26,106,141
+VimAction/MotionKeyMapper.swift
+  s_a5870f3c164137::t_183ac9c3679ac6 88-92
+.claude/skills/decisions/SKILL.md
+  s_a5870f3c164137::t_c7c50942f5ba38 175-177,197,199-202
+  s_a5870f3c164137::t_875c7bd5b6c5e2 77-78
+.claude/skills/architecture/references/keyboard-adapter-visual.md
+  s_a5870f3c164137::t_1bff23aeecb405 1-134
+.claude/skills/decisions/references/20260802_config-files-user-owned-yaml.md
+  s_a5870f3c164137::t_875c7bd5b6c5e2 20
+VimAction/VisualAnchor.swift
+  s_a5870f3c164137::t_d4d506d134a890 12,15,37,40,73,102,118
+.claude/skills/decisions/references/20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md
+  s_a5870f3c164137::t_34fe26b29f0518 1-39
+.claude/skills/decisions/references/20260803_keyboard-linewise-visual-lines-soft-wrap-accepted.md
+  s_a5870f3c164137::t_be0dfe0dc1fa80 1-27
+.claude/skills/architecture/references/focus-and-dispatch-reads.md
+  s_a5870f3c164137::t_4e722a9c371093 123
+VimAction/FocusedTextAnalysis.swift
+  s_a5870f3c164137::t_d4d506d134a890 71
+VimAction/EditKeyMapper.swift
+  s_a5870f3c164137::t_d4d506d134a890 19
+.claude/skills/architecture/references/keyboard-adapter.md
+  s_a5870f3c164137::t_50561cea8f054a 12,14,16,18-33,35,38-40,42,50-51,53,55,57-60,63,65,67-68,70,73-75,77,80-81,83,85-88,90,92,94,96,98-101,103,105-109,111,113,115,117-126,128,130-132,134-136,138,140-142,144,146-154,156-158,160,162,164-165,168-170,172,174,176-184,186,188,190,192,194,196-200
+  s_a5870f3c164137::t_cebe3d14b16381 37,61,72,79,91,129,143,166-167,191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "13768aadbbca7999f0fa12416470a064b46a5d1f",
+  "prompts": {},
+  "sessions": {
+    "s_a5870f3c164137": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c8ea8af-7508-4b29-884b-4701ee45adcc",
+        "model": "unknown"
+      },
+      "human_author": "pilyang <pilyang.dev@gmail.com>"
+    }
+  }
+}
