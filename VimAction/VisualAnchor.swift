@@ -9,10 +9,10 @@ import Foundation
 ///
 /// 키보드 합성의 근본 제약("앱에 박힌 앵커 너머로는 Shift+모션이 선택을 못 만든다")을
 /// 재앵커 시퀀스로 풀려면, 논리 앵커가 어디이고 앱에 박힌 앵커가 그 어느 쪽 끝인지를
-/// 알아야 한다 (`20260804_visual-backward-keyboard-reanchor.md`).
+/// 알아야 한다 (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
 nonisolated struct VisualAnchorState: Equatable, Sendable {
     /// 선택 단위 — `v`(charwise) / `V`(linewise). 무상태 시절의 `linewise: Bool` 상자
-    /// 재검토 후보는 이 필드로 흡수됐다 (`20260804_visual-anchor-state-collaborator.md`).
+    /// 재검토 후보는 이 필드로 흡수됐다 (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
     enum Wise: Equatable, Sendable {
         case charwise
         case linewise
@@ -34,10 +34,10 @@ nonisolated struct VisualAnchorState: Equatable, Sendable {
     /// 앱 앵커는 앵커 **줄 끝 다음**이라 A만으로는 계산할 수 없다. 수립·재앵커 시점에는
     /// 착지를 항상 알므로 그때 기록하는 것이 공짜다.
     var pinnedEnd: Int
-    /// 수립 시점의 대상 앱 — 무효화 입력 (`20260804_visual-anchor-read-self-validation.md`).
+    /// 수립 시점의 대상 앱 — 무효화 입력 (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
     var processID: pid_t
     /// `V` 진입 시퀀스가 파괴하기 직전의 원래 캐럿 — `V`→`v` 복원의 유일한 원천이라
-    /// `V` 전용으로 보관한다 (`20260804_visual-switch-charwise-conditional.md`).
+    /// `V` 전용으로 보관한다 (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
     var originalCaret: Int?
     /// 앵커 줄에서 포커스 줄까지의 부호 있는 거리 — 정확 모션(`j`/`k` ±n)으로만 추적하고
     /// `gg`/`G` 뒤에는 미상(`nil`)이다. `V`→`v` 조건부 지원의 두 번째 입력.
@@ -70,7 +70,7 @@ nonisolated struct VisualAnchorState: Equatable, Sendable {
 
     /// 읽은 선택이 이 상태와 맞는가 — 자가 검증 본체다. **앵커 쪽 끝만 본다**: 포커스 쪽은
     /// 모션 착지를 앱이 계산하므로 예측할 수 없고, 예측 가능한 쪽만 검증해야 헛실패가
-    /// 최소다 (`20260804_visual-anchor-read-self-validation.md`).
+    /// 최소다 (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
     ///
     /// `length == 0` 폐기는 결정 문언(앵커 쪽 끝 + pid)보다 한 조건 많다 — Visual 세션이
     /// 살아 있다면 선택은 비어 있을 수 없으므로(진입이 이미 1자를 잡는다), 빈 선택은
@@ -99,7 +99,7 @@ nonisolated enum VisualAnchorUpdate: Equatable, Sendable {
 nonisolated enum VisualAnchorContext: Equatable, Sendable {
     case none
     /// 진입(`beginSelection`) — 수립 재료. 진입 시퀀스가 게시되면 원래 캐럿은 파괴되므로
-    /// 이 읽기가 캐럿을 얻을 유일한 시점이다 (`20260804_visual-anchor-state-collaborator.md`).
+    /// 이 읽기가 캐럿을 얻을 유일한 시점이다 (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
     case establishing(FocusedText, pid_t)
     /// 세션 중 액션 — 자가 검증을 통과한 상태 + 이번 액션의 읽기.
     case session(VisualAnchorState, FocusedText)
@@ -115,7 +115,7 @@ nonisolated enum VisualAnchorContext: Equatable, Sendable {
 /// Visual 앵커 상태의 보유자 — `PasteWiseResolver`와 같은 형태다: 게시 직렬 큐 위에서만
 /// 불리는 어댑터가 주입받는 상태 보유 참조 타입이고, **게시 직렬 큐가 단독 소유**하므로
 /// 접근이 직렬화된다. `@unchecked Sendable`은 컴파일러가 못 보는 그 사실의 표현이다
-/// (`20260804_visual-anchor-state-collaborator.md`).
+/// (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
 nonisolated final class VisualAnchorTracker: @unchecked Sendable {
     /// 이 Visual 세션의 실행 경로 — 진입에서 정해지고 세션 내내 바뀌지 않는다
     /// (`20260810_ax-visual-session-path-pinned-no-stateless-fallback.md`).

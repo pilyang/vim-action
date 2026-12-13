@@ -29,11 +29,9 @@ nonisolated struct VisualStrokes: Equatable, Sendable {
 /// **앵커 상태가 뒷받침되면 시퀀스가 갈린다** (M5 PR-C1): 어댑터가 세션 액션마다 읽어
 /// 검증한 상태를 `VisualAnchorContext`로 넘기고, 후진·방향 전환은 재앵커 시퀀스로,
 /// wise 전환은 재수립·재선택 시퀀스로 재조립된다
-/// (`20260804_visual-backward-keyboard-reanchor.md`,
-/// `20260804_visual-switch-charwise-conditional.md`). 상태 부재·읽기 실패·
+/// (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`). 상태 부재·읽기 실패·
 /// 검증 실패는 전부 `.none`이며 그때의 시퀀스는 종전 무상태 매핑 그대로다 —
-/// linewise 세션의 줄 반올림 미적용 등 수용 편차 표는 폴백 경로 전담이다
-/// (`20260728_visual-extend-stateless-no-linewise-rounding.md`).
+/// linewise 세션의 줄 반올림 미적용 등 수용 편차는 폴백 경로 전담이다(같은 결정 문서).
 ///
 /// 반환 `nil`은 **미지원**(스킵+로그) 또는 **정확화가 증명한 무게시**다 — 어댑터의
 /// 3-프로브(`classifyVisual`)가 상태 없이 되물어 둘을 가른다. 이 매퍼는 빈 배열을 반환하지
@@ -140,7 +138,7 @@ nonisolated enum VisualKeyMapper {
         case .right:
             // 후진형 `[F, A+1)`의 앱 포커스는 정확히 F다 — 진입 `Shift-→`의 +1 원점 이동은
             // 전진형에만 있는 오차라, 연속 후진은 무보정 정확하다
-            // (`20260804_visual-backward-keyboard-reanchor.md`).
+            // (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
             return refinement(backward, .unchanged)
         case .left:
             // 재앵커는 진입형 `[A, A+1)`에서만 필요하다 — Vim의 `h`는 앵커 왼쪽을 잡으려
@@ -224,7 +222,7 @@ nonisolated enum VisualKeyMapper {
             .lineStart, .lineFirstNonBlank, .lineEnd:
             // ⑤ — Vim에서 `V` 세션의 charwise 모션은 커서 열만 움직이고 **범위를 바꾸지
             // 않는다**. 무게시가 곧 정확 동작이고, desync 실패 모드는 무해한 no-op다
-            // (`20260804_visual-linewise-motion-range-noop.md`). 열 이동이 없는 것은 수용
+            // (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`). 열 이동이 없는 것은 수용
             // 편차다 — 덕분에 `V`→`v` 복원의 열이 원래 캐럿 열과 실제로 일치한다.
             return .invalid
         default:
@@ -430,7 +428,7 @@ nonisolated enum VisualKeyMapper {
     /// ⑦ `V`→`v` — 원래 캐럿 P와 포커스 줄 거리 d를 **둘 다 알 때만** 재선택한다. 하나라도
     /// 모르면(`gg`/`G` 경유, 검증·읽기 실패, ⑥으로 만들어진 세션) 현행 `nil`(정직한 스킵)
     /// 이다 — 근사 재선택은 "잘못된 범위를 정확하게" 만들고, 파괴적 오퍼레이터가 뒤따르는
-    /// 자리라 스킵보다 나쁘다 (`20260804_visual-switch-charwise-conditional.md`).
+    /// 자리라 스킵보다 나쁘다 (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
     ///
     /// 재선택의 포커스 열은 P의 열로 근사한다 — ⑤가 `V` 세션의 열 이동을 전부 스킵하므로
     /// Vim의 커서 열도 실제로 P의 열 그대로다. 단 **포커스 줄에 그 열의 문자가 실재함을
@@ -445,7 +443,7 @@ nonisolated enum VisualKeyMapper {
         else { return .unproven }
         // 열·줄 거리 상한 — 위치 접두는 열에, 재확장은 줄 거리에 비례하고 페이싱(5ms/타)이
         // 곱해지는데 페이싱 그룹은 원자(내부 중단 없음)라, 상한을 넘으면 정직한 스킵으로
-        // 후퇴한다. 도그푸딩 실측으로 확정하는 조절값이다 (결정 유보 항목).
+        // 후퇴한다. 도그푸딩 실측으로 조절하는 값이다 (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
         let column = caret - state.anchor
         guard column >= 0, column <= Self.reselectSpanClamp,
             abs(distance) <= Self.reselectSpanClamp
@@ -607,8 +605,14 @@ nonisolated enum VisualKeyMapper {
 
     /// `v` — Vim의 charwise Visual은 inclusive라 진입 시점에 커서 문자가 이미 잡혀 있다.
     /// 무게시로 두면 `vd`·`vy`가 빈 선택에 오퍼레이터를 날려 무동작이 되고, 이탈 시
-    /// `clearSelection`의 `←`가 접을 선택을 못 찾아 캐럿을 왼쪽으로 표류시킨다
-    /// (`20260728_visual-charwise-entry-inclusive-selection.md`).
+    /// `clearSelection`의 `←`가 접을 선택을 못 찾아 캐럿을 왼쪽으로 표류시킨다. 빈 선택의
+    /// `Cmd-X`는 VS Code·JetBrains 계열에서 줄을 통째로 자르기도 한다.
+    /// 대가로 무상태 폴백의 후진은 나빠진다 — 포커스가 P+1에서 출발해 `vb`·`vh`가 빈 선택이
+    /// 된다. 그래도 빈 선택은 눈에 보이고 무게시의 대가는 파괴적이라 진입을 유지한다.
+    /// 기각: `clearSelection`에서 선택 유무를 읽어 `←`를 조건부로 게시(화면 읽기가 필요하다),
+    /// 오퍼레이터 쪽 `Shift-→` 보정(`vld`처럼 선택이 이미 있으면 1자를 더 먹는다).
+    /// 수용 엣지: 문서 끝에서는 `Shift-→`가 포화해 표류가 되살아나고, 줄 끝에서는 개행을 잡아
+    /// `vd`가 줄을 병합한다.
     private static let enterCharwise = [KeyStroke(kVK_RightArrow, [.maskShift])]
 
     /// `V` — 현재 줄을 개행까지 통째로. `dd`의 선택 접두와 같은 시퀀스다
@@ -627,8 +631,8 @@ nonisolated enum VisualKeyMapper {
         KeyStroke(kVK_LeftArrow, [.maskShift, .maskCommand]),
     ]
 
-    /// 선택을 왼쪽 끝(= 범위 시작)으로 접는다 — Normal 편집의 yank collapse와 단일 규칙이고
-    /// (`20260728_visual-clear-selection-collapse-left.md`), 재앵커에서는 왼쪽 끝 재수립
+    /// 선택을 왼쪽 끝(= 범위 시작)으로 접는다 — Normal 편집의 yank collapse와 단일 규칙이고,
+    /// 재앵커에서는 왼쪽 끝 재수립
     /// 접두다. 진입과 같은 세션 메커니즘이라 모션 매핑을 거치지 않는 리터럴이다.
     private static let collapseLeft = KeyStroke(kVK_LeftArrow)
 
@@ -645,7 +649,7 @@ nonisolated enum VisualKeyMapper {
 
     /// `V`→`v` 재선택의 열·줄 거리 공통 상한 — 위치 접두는 열에, 재확장은 줄 거리에
     /// 비례하고, 페이싱 그룹은 원자라 내부 중단이 없으므로 폭주를 여기서 자른다.
-    /// 도그푸딩 실측으로 확정하는 조절값이다 (결정 유보 항목).
+    /// 도그푸딩 실측으로 조절하는 값이다 (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
     private static let reselectSpanClamp = 32
 
     /// 카운트·거리 비례 반복 — `EditKeyMapper.repeated`와 같은 형태다.

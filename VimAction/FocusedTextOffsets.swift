@@ -260,7 +260,7 @@ nonisolated enum FocusedTextOffsets {
         switch anchor.wise {
         case .linewise:
             // `V` 세션의 charwise 모션 8종은 Vim에서 범위가 안 바뀐다 — 무게시가 정확 동작이다
-            // (`20260804_visual-linewise-motion-range-noop.md`). 희망 열도 그대로 남아
+            // (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`). 희망 열도 그대로 남아
             // `V`→`v` 복원의 열이 실제 Vim 커서 열과 일치한다.
             guard !isCharwiseMotion(motion) else { return .invalid }
             selection = window.linewiseExtension(motion, anchor: anchor, in: text)

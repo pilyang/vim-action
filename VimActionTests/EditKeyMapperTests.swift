@@ -179,8 +179,7 @@ let unsupportedEditFixtures: [EditMappingFixture] = [
 ///
 /// `v_y`에 `←`가 없는 것이 핵심이다 — Visual `y`는 엔진이 `.edit(.yank, .selection)`과
 /// `clearSelection`을 연달아 내므로 collapse는 뒤따르는 `clearSelection`이 전담한다.
-/// 양쪽이 다 내면 캐럿이 한 칸 더 밀린다
-/// (`20260728_visual-clear-selection-collapse-left.md`). Normal의 `yw`는 그대로 `Cmd-C`+`←`다.
+/// 양쪽이 다 내면 캐럿이 한 칸 더 밀린다. Normal의 `yw`는 그대로 `Cmd-C`+`←`다.
 let selectionEditFixtures: [EditMappingFixture] = [
     .init("v_d", .delete, .selection, [cutKey]),
     .init("v_c", .change, .selection, [cutKey]),

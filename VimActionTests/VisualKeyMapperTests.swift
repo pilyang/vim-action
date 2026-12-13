@@ -48,12 +48,11 @@ struct VisualMappingFixture: Sendable, CustomTestStringConvertible {
 ///
 /// `v`가 무게시가 아니라 `Shift-→` 1타인 것이 요점이다 — Vim의 charwise Visual은 inclusive라
 /// 진입 시점에 커서 문자가 이미 잡혀 있고, 무게시면 `vd`·`vy`가 무동작이 되며 이탈 시
-/// `←`가 접을 선택을 못 찾아 캐럿을 표류시킨다
-/// (`20260728_visual-charwise-entry-inclusive-selection.md`).
+/// `←`가 접을 선택을 못 찾아 캐럿을 표류시킨다 (근거는 `VisualKeyMapper.enterCharwise` 주석).
 ///
 /// `V`→`v`가 `nil`인 것도 의도다 — 줄 반올림은 원래 엔드포인트를 파괴해 역연산이 없다.
 /// 무게시(`[]`)로 두면 "처리했다"고 주장하면서 화면은 반올림된 채 남는다
-/// (`20260728_visual-switch-wise-focus-end-rounding.md`).
+/// (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
 let visualSessionFixtures: [VisualMappingFixture] = [
     .init("v", .beginSelection(linewise: false), [selRight]),
     .init("V", .beginSelection(linewise: true), [cmdLeft, selDown]),
@@ -688,7 +687,7 @@ struct VisualLinewiseRefinementTests {
 
 /// ⑤ — `V` 세션의 charwise 모션은 Vim에서 범위를 바꾸지 않는다. 무게시(`nil`)가 곧 정확
 /// 동작이고, desync 실패 모드는 무해한 no-op다
-/// (`20260804_visual-linewise-motion-range-noop.md`).
+/// (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
 struct VisualLinewiseMotionSkipTests {
     private static let charwiseMotions: [Motion] = [
         .charLeft, .charRight, .wordForward, .wordBackward, .wordEndForward,

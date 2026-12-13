@@ -68,7 +68,7 @@ nonisolated extension FocusedText {
     /// **논리 줄 기준이다.** 소프트 랩 문단에서 시각 줄의 끝은 여기서 `false`이고, `$`가
     /// 매핑되는 `Cmd-→`는 시각 줄 끝으로 간다 — 그래서 랩 문단 중간의 포화는 탐지되지 않는다.
     /// 놓치는 방향(정확화 포기 = 현행 동작)이며, 뿌리는
-    /// `20260728_linewise-visual-line-wrap-accepted-edge.md`와 같다.
+    /// `20260803_keyboard-linewise-visual-lines-soft-wrap-accepted.md`와 같다.
     var isAtLineEnd: Bool {
         if isAtDocumentEnd { return true }
         guard let offset = offsetInWindow(selection.upperBound) else { return false }

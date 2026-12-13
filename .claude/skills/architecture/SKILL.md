@@ -82,8 +82,6 @@ description: >
 
 `references/_template.md` 를 복사해 시작한다. `paths` 는 문서가 실제로 설명하는 코드 경로만 넣는다. 넓게 잡으면 무관한 커밋마다 검증이 걸려 판정이 무의미해진다.
 
-2026-12-13 이전에 쓴 문서는 옛 섹션 구성(`현재 구조` / `불변식·계약` / `근거 요약` / `관련`)일 수 있다. 내용을 고칠 때 위 작성 규칙에 맞춘다. 형식만 맞추려고 따로 다시 쓰지 않는다.
-
 ## Reference 표
 
 행은 문서가 추가·삭제·이름 변경될 때만 바꾼다. 내용은 문서가 다루는 주제 한 줄이다. 구현 상태와 코드 경로는 넣지 않는다 (경로는 각 문서 frontmatter 의 `paths`).
@@ -95,7 +93,8 @@ description: >
 | [strategy-dispatch.md](references/strategy-dispatch.md) | 앱 수준 게이트와 AX / Keyboard 전략 선택 플로우 |
 | [auto-strategy-probe.md](references/auto-strategy-probe.md) | auto 전략의 판정 계층·캐시 수명·런타임 강등·관측 |
 | [ax-adapter.md](references/ax-adapter.md) | Accessibility 어댑터의 쓰기 통로·위임 표·되읽어 검증·Visual 세션 경로 |
-| [keyboard-adapter.md](references/keyboard-adapter.md) | Keyboard 어댑터의 요소 계열 걸러내기·force-text·네 매퍼·정확화 표 |
+| [keyboard-adapter.md](references/keyboard-adapter.md) | Keyboard 어댑터의 요소 계열 걸러내기·force-text·게이트·편집/명령/모션 매퍼·정확화 표 |
+| [keyboard-adapter-visual.md](references/keyboard-adapter-visual.md) | Keyboard Visual 세션의 앵커 상태·자가 검증·재앵커 정확화·무상태 폴백 |
 | [focus-and-dispatch-reads.md](references/focus-and-dispatch-reads.md) | 포커스 리졸버의 계열 캐시와 디스패치 경로의 AX 읽기·파생 질의 |
 | [reentrancy-and-safety.md](references/reentrancy-and-safety.md) | 합성 이벤트 마커 불변식, 단일 `ActionExecutor`, 킬스위치·중단 래치·원자 그룹 |
 | [profiles-and-config.md](references/profiles-and-config.md) | YAML 설정의 시딩·스키마·앱별 프로파일·리로드와 `UserDefaults` 경계 |

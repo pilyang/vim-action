@@ -16,8 +16,7 @@ import VimEngine
 /// 추가 규칙 없이 선택 확장으로 성립한다.
 ///
 /// 예외는 Visual의 `.selection` 하나다 — 화면에 선택이 이미 있어 선택 시퀀스가 없고,
-/// yank의 collapse도 엔진이 뒤이어 내는 `clearSelection`이 전담한다
-/// (`20260728_visual-clear-selection-collapse-left.md`).
+/// yank의 collapse도 엔진이 뒤이어 내는 `clearSelection`이 전담한다.
 ///
 /// 반환 `nil`은 두 뜻이다: **이 계열에서 미지원**, 또는 **읽기가 증명한 무효**(Vim에서
 /// no-op인 조합). 어댑터가 `text: nil`로 되물어 둘을 가르고(`classifyEdit`), 어느 쪽이든

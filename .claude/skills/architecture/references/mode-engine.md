@@ -111,7 +111,7 @@ flowchart LR
 - 취소 판정은 Normal 과 같되 Esc 정확 매치는 pending 폐기 + `clearSelection` + Normal 복귀다
 - Ctrl 콤보 매핑이 없다. 미매핑 콤보는 passthrough, 탈출 콤보는 Insert 로 나간다
 - `S` 만 mode 를 본다. visualLine 은 `c` 와 같은 출력, visualChar 는 `[switchSelectionWise(linewise: true), edit(.change, .selection)]` 합성이다
-- 어댑터가 이 계약을 어떻게 이행하는지(앵커 협력자, 재앵커, 읽기 실패 폴백)는 [keyboard-adapter.md](keyboard-adapter.md) 와 [ax-adapter.md](ax-adapter.md) 에 있다
+- 어댑터가 이 계약을 어떻게 이행하는지(앵커 협력자, 재앵커, 읽기 실패 폴백)는 [keyboard-adapter-visual.md](keyboard-adapter-visual.md) 와 [ax-adapter.md](ax-adapter.md) 에 있다
 
 > **why:** charwise `S` 의 합성은 재앵커 시퀀스 직후에 `Cmd-X` 가 나가는 형태다. 액션 사이 간격은 keyboard 어댑터의 청크 간격 2ms 뿐인데, Notion keyboard 경로 도그푸딩에서 파괴적 실패가 0건이어서 액션 간 페이싱 규칙을 넣지 않았다. 다른 앱에서 선택 착지 전 잘림이 재현되면 어댑터에 추가한다.
 

@@ -74,6 +74,8 @@ git tag --contains $(git log --diff-filter=A --format=%h -1 -- <옛 결정 문�
 
 출력이 없으면 미릴리스, 태그가 나오면 릴리스됨이다. 아직 커밋되지 않은 문서도 미릴리스다.
 
+2026-12-13 에 옛 문서들을 주제별로 합쳐 다시 썼다. 그때 추가된 파일은 이 명령으로는 미릴리스로 보일 수 있다. 문서의 `결정일` 이 마지막 릴리스 태그의 날짜보다 앞이면 릴리스됨으로 판정한다. 세 문서(`20260726_undo-unit-cmdz-policy.md`, `20260730_scroll-arrow-repetition.md`, `20260812_deployment-target-macos-14.md`)는 본문을 그대로 둔 옛 형식이다.
+
 | 상황 | 처리 |
 |---|---|
 | 미릴리스 결정이 바뀜 | 같은 파일을 새 결정으로 다시 쓴다. 주제나 결정일이 달라졌으면 `git mv` 로 이름을 바꾼다 |
@@ -110,14 +112,6 @@ architecture 의 why 노트가 옛 문서를 가리키면 새 문서로 바꾼�
 - 기본 언어는 한국어. 기술 용어, 타입·함수 이름, 코드 구문은 English 를 유지한다
 - 표의 행은 60자 안팎의 결정 한 줄이다. 근거, 대안, 변경 이력은 문서에만 둔다
 - bullet 한 항목 = 한 줄. 대안 비교는 표
-
-## 2026-12-13 이전 문서
-
-이 규칙 이전에 쓴 문서와 표의 행은 옛 형식이다: 본문이 길 수 있고, `Superseded (부분)` 마킹이 있고, 표가 4열(`Date / Title / 요약 / Reference`)이며 행에 부분 supersede 꼬리표가 붙어 있다. 정리가 끝날 때까지:
-
-- 옛 문서와 옛 행은 그 결정이 바뀔 때만 건드린다. 형식만 맞추려고 고치지 않는다
-- 기존 섹션에 새 행을 넣을 때는 그 표의 4열에 맞춘다. `Date` 는 `MM-DD`, `요약` 은 60자 안팎 한 줄이다. 새 섹션은 2열(`결정 / 문서`)로 만든다
-- 옛 문서를 뒤집을 때도 위 "결정이 바뀔 때" 규칙을 그대로 쓴다
 
 ## Decision 표
 
@@ -178,18 +172,9 @@ architecture 의 why 노트가 옛 문서를 가리키면 새 문서로 바꾼�
 
 ### 실행 계층 — Visual 시퀀스
 
-| Date | Title | 요약 | Reference |
-|---|---|---|---|
-| 07-28 | charwise Visual 진입은 1문자 선택 | v는 Shift-→ 1타 즉시 선택 — inclusive 시맨틱 | [20260728_visual-charwise-entry-inclusive-selection.md](references/20260728_visual-charwise-entry-inclusive-selection.md) |
-| 07-28 | Visual 확장은 무상태 | extendSelection은 모션+Shift가 전부 — linewise 반올림 미적용 (앵커 상태·linewise 스킵은 20260804 부분 supersede — 무상태는 읽기 실패 폴백 전담) | [20260728_visual-extend-stateless-no-linewise-rounding.md](references/20260728_visual-extend-stateless-no-linewise-rounding.md) |
-| 07-28 | switchSelectionWise 반올림 | v→V는 포커스 끝만 반올림, V→v는 역연산 없어 nil 스킵 (20260804 부분 supersede — 앵커 반올림·조건부 V→v, 현행 시퀀스는 폴백) | [20260728_visual-switch-wise-focus-end-rounding.md](references/20260728_visual-switch-wise-focus-end-rounding.md) |
-| 07-28 | Visual collapse는 ← 1타 단일화 | clearSelection이 collapse 전담, .selection yank는 Cmd-C만 | [20260728_visual-clear-selection-collapse-left.md](references/20260728_visual-clear-selection-collapse-left.md) |
-| 08-04 | Visual 후진은 키보드 재앵커 | 접고 재확장(side 모델) — 후진형은 원점 이동 없음, 크로싱은 수용 엣지, AX 쓰기 기각 (접두는 08-05 단축으로 부분 supersede) | [20260804_visual-backward-keyboard-reanchor.md](references/20260804_visual-backward-keyboard-reanchor.md) |
-| 08-04 | 앵커 상태는 게시 큐 협력자 | PasteWiseResolver 동형 주입 — 앵커·wise·side·pid·원캐럿, 수립은 진입 게시 직전 읽기 | [20260804_visual-anchor-state-collaborator.md](references/20260804_visual-anchor-state-collaborator.md) |
-| 08-04 | 앵커 무효화는 읽기 자가 검증 | 앵커 쪽 끝+pid 비교, 전용 신호 없음 — 헛실패 방향이 현행 강등이라 안전 | [20260804_visual-anchor-read-self-validation.md](references/20260804_visual-anchor-read-self-validation.md) |
-| 08-04 | V→v는 조건부 지원 | 원캐럿+줄 거리 다 알 때만 재선택(위치 상대), 모르면 현행 nil 유지 | [20260804_visual-switch-charwise-conditional.md](references/20260804_visual-switch-charwise-conditional.md) |
-| 08-04 | V 세션 charwise 모션은 스킵 | wise 알면 h l w b e 0 ^ $ 무게시(.skipped) — Vim 범위 무변화가 정확, desync는 무해 no-op | [20260804_visual-linewise-motion-range-noop.md](references/20260804_visual-linewise-motion-range-noop.md) |
-| 08-05 | 재앵커 접두는 collapse 1타 | `←,→`·`←,↓` → `→`(선택 존재 시 동치, 코드 경로 보장) — 깨지는 앱 발견 시 2타 복귀 | [20260805_reanchor-prefix-collapse-shortcut.md](references/20260805_reanchor-prefix-collapse-shortcut.md) |
+| 결정 | 문서 |
+|---|---|
+| keyboard Visual 은 앵커 상태로 재앵커, 증명 못 하면 무상태 폴백 | [20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md](references/20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md) |
 
 ### 실행 계층 — AX 어댑터
 
@@ -209,18 +194,12 @@ architecture 의 why 노트가 옛 문서를 가리키면 새 문서로 바꾼�
 | auto 프로브는 요소·기하·읽기·settable 을 값 변경 없이 실증 | [20260818_auto-probe-default-deny-signals.md](references/20260818_auto-probe-default-deny-signals.md) |
 | auto 계층 1 — 실측 거부 목록과 https 핸들러 브라우저는 AX 무접촉 untrusted | [20260818_auto-probe-layer1-deny-list-and-browser-class.md](references/20260818_auto-probe-layer1-deny-list-and-browser-class.md) |
 
-### 수용 엣지 — 도그푸딩 실측 (대부분 M4 프로파일·M5 AX가 해소 예정)
+### 수용 엣지 — keyboard 경로
 
-| Date | Title | 요약 | Reference |
-|---|---|---|---|
-| 07-26 | Shift 새어 들어감 종결 | 이벤트 flags 명시 대입으로 충분 — 전역 채널 기각, 재발 시 재개 | [20260726_shift-leak-event-flags-sufficient.md](references/20260726_shift-leak-event-flags-sufficient.md) |
-| 07-26 | 탭 들여쓰기 ^·I 엣지 | Chromium 계열 퇴행 수용 — 고정 시퀀스 부재, M5 AX 해소 | [20260726_tab-indent-first-nonblank-chromium-edge.md](references/20260726_tab-indent-first-nonblank-chromium-edge.md) |
-| 07-26 | undo 단위 실측 — u=Cmd-Z 유지 | 합성 시퀀스는 1 undo 단위 실증, change만 분리 수용 | [20260726_undo-unit-cmdz-policy.md](references/20260726_undo-unit-cmdz-policy.md) |
-| 07-27 | Notion Shift-Cmd-↑/↓ 충돌 수용 | 블록 이동 충돌로 6조합 파괴적 오동작 — M4 프로파일이 해소 | [20260727_notion-cmd-shift-vertical-conflict.md](references/20260727_notion-cmd-shift-vertical-conflict.md) |
-| 07-28 | linewise 시각 줄 엣지 | 소프트 랩에서 dd/cc가 화면 행 단위 — keyboard 경로 한정으로 유효(AX 경로는 20260808 논리 줄로 부분 supersede) | [20260728_linewise-visual-line-wrap-accepted-edge.md](references/20260728_linewise-visual-line-wrap-accepted-edge.md) |
-| 07-28 | charwise Visual 후진 원점 이동 | 진입 Shift-→가 원점을 P+1로 — vb·vh 빈 선택 (수용 결정은 20260804 재앵커로 부분 supersede — 읽기 실패 폴백만 잔존) | [20260728_visual-charwise-backward-origin-shift.md](references/20260728_visual-charwise-backward-origin-shift.md) |
-| 08-06 | Slack 스크롤 화살표 컴포저 이탈 수용 | `↑` 포화 후 메시지 선택 이동은 Slack 네이티브 동작 — 코드 특례 없음, 아프면 사용자 프로파일 몫 | [20260806_slack-scroll-arrow-composer-escape-accepted.md](references/20260806_slack-scroll-arrow-composer-escape-accepted.md) |
-| 08-08 | 마지막 줄 linewise `p`는 `P`로 퇴행 | `→` 문서 끝 포화 + 멱등 보정자의 교환(훼손 대신 위치 오차) — `ddp`에서 재현, keyboard 경로에선 미해소·D1b `.paste` 하이브리드가 포화 자체를 없앤다 | [20260808_last-line-linewise-paste-degrades-to-P.md](references/20260808_last-line-linewise-paste-degrades-to-P.md) |
+| 결정 | 문서 |
+|---|---|
+| undo 는 `Cmd-Z` 위임 — 합성 편집은 1 undo 단위(실측), change 만 2단위 수용 | [20260726_undo-unit-cmdz-policy.md](references/20260726_undo-unit-cmdz-policy.md) |
+| keyboard linewise 는 시각 줄 — 소프트 랩 수용, 단락 바인딩 실측이 재개 조건 | [20260803_keyboard-linewise-visual-lines-soft-wrap-accepted.md](references/20260803_keyboard-linewise-visual-lines-soft-wrap-accepted.md) |
 
 ### 전략 디스패치·요소 리졸버
 
@@ -229,4 +208,3 @@ architecture 의 why 노트가 옛 문서를 가리키면 새 문서로 바꾼�
 | 요소 계열은 속성 노출로 판별, 모르면 `.textArea`, 전환 직후만 `.unresolved` | [20260801_element-family-resolution.md](references/20260801_element-family-resolution.md) |
 | AX 호출은 메인 밖 — 리졸버 전용 큐, 디스패치 읽기는 게시 큐 lazy, 타임아웃 50ms | [20260802_ax-reads-off-main-50ms-timeout.md](references/20260802_ax-reads-off-main-50ms-timeout.md) |
 | keyboard 정확화에서 읽기는 분기의 근거, 스트로크 수의 근거가 아니다 | [20260803_keyboard-refinement-stale-read-direction.md](references/20260803_keyboard-refinement-stale-read-direction.md) |
-| 소프트 랩 linewise 는 창 읽기로 해소되지 않는다 — 수용 엣지 유지 | [20260803_soft-wrap-linewise-not-resolved-by-window-read.md](references/20260803_soft-wrap-linewise-not-resolved-by-window-read.md) |

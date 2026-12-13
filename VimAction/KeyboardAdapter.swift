@@ -54,7 +54,7 @@ nonisolated struct KeyboardAdapter: Sendable {
 
     /// Visual 세션의 앵커 상태 — `pasteWise`와 같은 형태의 상태 보유 협력자이며 게시 직렬
     /// 큐가 단독 소유한다. 주입하는 이유도 같다: 골든 테스트가 세션 중간 상태를 실기기
-    /// 없이 만든다 (`20260804_visual-anchor-state-collaborator.md`).
+    /// 없이 만든다 (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
     private let visualAnchor: VisualAnchorTracker
 
     /// 뷰포트 표시 줄 수 리더 — 스크롤 근사(15/30)를 정확화하는 입력이며 `reader`(캐럿 주변
@@ -715,6 +715,11 @@ nonisolated struct KeyboardAdapter: Sendable {
             }
             // 소스가 nil인 이벤트는 flags 기본값이 **실행 시점의 실제 modifier 상태**라,
             // 대입은 선택이 아니라 필수다 — 사용자가 누르고 있던 키가 새어 들어간다.
+            // 전역 modifier 상태(`CGEventSource.flagsState` 등)를 따로 읽는 앱 채널은 2026-07-26
+            // Notion·TextEdit에서 Shift를 누른 채 `$`·`G`·`A`로 실측했을 때 재현되지 않았다.
+            // 합성 flags-changed로 물리 Shift를 떼었다 붙이는 정리는 시스템 전체가 modifier를
+            // 오인하게 만드는 침습적 핵이라 기각했다. 전역 상태 채널에서 이동→선택 변질이 실제로
+            // 관찰되면 그 앱·증상에 맞춰 재검토한다.
             down.flags = stroke.flags
             up.flags = stroke.flags
             events.append(down)
@@ -1098,7 +1103,7 @@ nonisolated struct KeyboardAdapter: Sendable {
             if case .skipped = result {
                 // 미지원이 아니라 "지원하지만 게시할 것이 없다" — 편집의 읽기 증명 무효와
                 // 같은 편이다. 세션 1에서는 도달하지 않는다: 첫 소비자는 `V` 세션의 범위
-                // 무변화 charwise 모션이다 (`20260804_visual-linewise-motion-range-noop.md`).
+                // 무변화 charwise 모션이다 (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
                 #if DEBUG
                 Logger.eventTap.debug(
                     "Visual 스킵 — 범위 무변화가 정확 동작이다: \(String(describing: action), privacy: .public)"
@@ -1456,7 +1461,7 @@ nonisolated struct KeyboardAdapter: Sendable {
     /// 실행은 한다 (Slack·VS Code 상시 경로). **검증 실패만 상태를 폐기하며**(`validated`가
     /// 즉시 지운다) 읽기 실패는 폐기 트리거가 아니다 — Notion 타임아웃 1회로 세션을 잃으면
     /// 남은 세션 전체가 폴백으로 강등된다. 그 사이 폴백이 화면을 바꿔도 다음 성공 읽기의
-    /// 자가 검증이 잡는다 (`20260804_visual-anchor-read-self-validation.md`).
+    /// 자가 검증이 잡는다 (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
     private func anchorContext(
         for action: VimAction, text: FocusedTextSnapshot
     ) -> VisualAnchorContext {

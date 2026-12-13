@@ -85,6 +85,11 @@ nonisolated enum MotionKeyMapper {
             // 첫 비공백 개념이 macOS에 없어 줄 시작 → 첫 단어 끝 → 그 시작으로 복귀.
             // 2타(`Cmd-←, Opt-→`)는 첫 단어 **끝**에 착지해 기각. 수용 엣지: 공백뿐인 줄에서는
             // `Opt-→`가 줄을 넘어 다음 줄 첫 단어 시작에 착지한다.
+            // 수용 엣지: Chromium 계열(브라우저·Electron)은 탭 런을 별도 단어 경계로 봐서
+            // (`Opt-→`가 탭 뒤에 멈추고 `Opt-←`가 되돌아온다) 탭 들여쓰기 줄에서 `0`과 같아진다.
+            // TextKit은 탭·스페이스·혼합 모두 정확하다(NSTextView 실측). 탭용 `Opt-→`를 더하면
+            // 스페이스 들여쓰기가 둘째 단어로 깨진다 — 두 세그먼테이션을 함께 만족하는 고정
+            // 시퀀스는 없고, 앱별 분기는 매퍼의 몫이 아니다. AX 경로는 `^`를 직접 계산해 정확하다.
             return [
                 KeyStroke(kVK_LeftArrow, [.maskCommand]),
                 KeyStroke(kVK_RightArrow, [.maskAlternate]),

@@ -120,7 +120,7 @@ flowchart LR
 | `.scroll` | `scrollConsultsViewport` | `ViewportReader` 의 뷰포트 줄 수 |
 
 - 묻지 않는 어휘(모션·`P`·linewise paste·undo)는 AX 왕복이 0건이다. 범위 표가 어댑터로 복사되지 않고 매퍼에 남는다
-- `.line`(`dd`)과 `.linewiseMotion(.lineDown)`(`dj`)은 일부러 묻지 않는다 — 소프트 랩이 이 읽기로 해소되지 않고([20260803_soft-wrap-linewise-not-resolved-by-window-read.md](../../decisions/references/20260803_soft-wrap-linewise-not-resolved-by-window-read.md)), 읽기 비용(Notion ~7ms)은 액션 수만큼 곱해진다
+- `.line`(`dd`)과 `.linewiseMotion(.lineDown)`(`dj`)은 일부러 묻지 않는다 — 소프트 랩이 이 읽기로 해소되지 않고([20260803_keyboard-linewise-visual-lines-soft-wrap-accepted.md](../../decisions/references/20260803_keyboard-linewise-visual-lines-soft-wrap-accepted.md)), 읽기 비용(Notion ~7ms)은 액션 수만큼 곱해진다
 - 읽은 값은 `EditKeyMapper.keyStrokes(..., text:)` 로 들어가 시퀀스를 재조립한다([keyboard-adapter.md](keyboard-adapter.md) 정확화 표)
 - `.skipped` 의 자체 로그는 `op`·`range`·액션을 다 아는 `.edit` 분기에 남는다 — 판정과 로그가 갈라질 자리가 없다
 - `recordEdit` 은 `.groups` 일 때만 불린다. 무효로 스킵된 편집은 붙여넣기 단위 기억도 남기지 않는다
