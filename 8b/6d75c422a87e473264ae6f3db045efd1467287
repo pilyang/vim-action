@@ -1,0 +1,67 @@
+.claude/skills/decisions/references/20260723_visual-output-contract.md
+  s_a5870f3c164137::t_a2de3a2b5c3ee9 1-35
+.claude/skills/architecture/references/reentrancy-and-safety.md
+  s_a5870f3c164137::t_8fc4b30869a20c 55
+.claude/skills/decisions/references/20260726_execution-failure-report-granularity.md
+  s_a5870f3c164137::t_94c9505647c33b 13
+.claude/skills/decisions/references/20260728_visual-clear-selection-collapse-left.md
+  s_a5870f3c164137::t_94c9505647c33b 14,41
+.claude/skills/decisions/references/20260727_yank-collapse-to-range-start.md
+  s_a5870f3c164137::t_94c9505647c33b 13
+.claude/skills/decisions/references/20260730_chunked-posting-with-pacing.md
+  s_a5870f3c164137::t_94c9505647c33b 55
+.claude/skills/decisions/references/20260802_append-motions-follow-base-override.md
+  s_a5870f3c164137::t_94c9505647c33b 13
+.claude/skills/decisions/SKILL.md
+  s_a5870f3c164137::t_94c9505647c33b 236-239
+.claude/skills/decisions/references/20260902_count-policy-expressibility.md
+  s_a5870f3c164137::t_a2de3a2b5c3ee9 1-37
+.claude/skills/decisions/references/20260728_visual-charwise-entry-inclusive-selection.md
+  s_a5870f3c164137::t_94c9505647c33b 45
+.claude/skills/decisions/references/20260727_edit-keystroke-mapping-contract.md
+  s_a5870f3c164137::t_94c9505647c33b 29
+.claude/skills/decisions/references/20260730_openline-return-sequence.md
+  s_a5870f3c164137::t_94c9505647c33b 48
+.claude/skills/decisions/references/20260806_viewport-snapshot-per-execute.md
+  s_a5870f3c164137::t_8fc4b30869a20c 21
+Packages/VimActionCore/Sources/VimEngine/VimEngine.swift
+  s_a5870f3c164137::t_a2de3a2b5c3ee9 280-281,470-471,491-492
+Packages/VimActionCore/Tests/VimEngineTests/OpenPasteUndoFixtures.swift
+  s_a5870f3c164137::t_fbf5804996f8eb 9
+.claude/skills/decisions/references/20260728_visual-extend-stateless-no-linewise-rounding.md
+  s_a5870f3c164137::t_94c9505647c33b 39
+Packages/VimActionCore/Tests/VimEngineTests/CtrlComboFixtures.swift
+  s_a5870f3c164137::t_fbf5804996f8eb 13
+.claude/skills/decisions/references/20260726_motion-keystroke-mapping-contract.md
+  s_a5870f3c164137::t_8fc4b30869a20c 30
+.claude/skills/decisions/references/20260730_paste-wise-trailing-newline-heuristic.md
+  s_a5870f3c164137::t_94c9505647c33b 20,36
+.claude/skills/decisions/references/20260801_release-block-gate-lifted.md
+  s_a5870f3c164137::t_94c9505647c33b 24
+Packages/VimActionCore/Tests/VimEngineTests/VisualFixtures.swift
+  s_a5870f3c164137::t_fbf5804996f8eb 10,202
+.claude/skills/decisions/references/20260802_scroll-override-bounds.md
+  s_a5870f3c164137::t_94c9505647c33b 13
+.claude/skills/decisions/references/20260726_undo-unit-cmdz-policy.md
+  s_a5870f3c164137::t_94c9505647c33b 35
+.claude/skills/architecture/references/mode-engine.md
+  s_a5870f3c164137::t_94c9505647c33b 9,12-21,24-89,91,93-97,99,101,103,105,107-112,114,116,118-121,123
+.claude/skills/decisions/references/20260728_visual-switch-wise-focus-end-rounding.md
+  s_a5870f3c164137::t_94c9505647c33b 52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8b6d75c422a87e473264ae6f3db045efd1467287",
+  "prompts": {},
+  "sessions": {
+    "s_a5870f3c164137": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c8ea8af-7508-4b29-884b-4701ee45adcc",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "pilyang <pilyang.dev@gmail.com>"
+    }
+  }
+}
