@@ -1,6 +1,14 @@
-# Accessibility 어댑터
+---
+last-verified: 2026-12-13
+paths:
+  - VimAction/AXWriter.swift
+  - VimAction/AXWriteEffects.swift
+  - VimAction/AXWriteOutcome.swift
+  - VimAction/FocusedTextOffsets.swift
+  - VimAction/AXElementSnapshot.swift
+---
 
-- **Last updated**: 2026-08-20 (문서 분할 — [strategy-dispatch.md](strategy-dispatch.md)에서 이관 + 낡은 문언 갱신: `.illegalArgument` 재심사 종결 반영, Notion 제외 수단을 거부 목록으로 정정)
+# Accessibility 어댑터
 
 ## 현재 구조
 

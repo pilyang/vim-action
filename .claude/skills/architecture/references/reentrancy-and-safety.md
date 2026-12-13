@@ -1,6 +1,14 @@
-# 재진입과 안전장치
+---
+last-verified: 2026-12-13
+paths:
+  - VimAction/ActionExecutor.swift
+  - VimAction/KillSwitchTap.swift
+  - VimAction/ExecutionAbortLatch.swift
+  - VimAction/TapPortBox.swift
+  - VimAction/MenuBarIndicator.swift
+---
 
-- **Last updated**: 2026-08-20 (문서 압축 — 근거 서사를 결정 문서 링크로 이관, auto 관측 셋은 [auto-strategy-probe.md](auto-strategy-probe.md)로 이동·프로브 신호 수 5종으로 갱신)
+# 재진입과 안전장치
 
 ## 현재 구조
 

@@ -1,10 +1,5 @@
 # M5 — AX 어댑터 + auto 전략 (MVP 이후 1차 확장)
 
-<!-- 파일명 규칙: yyyymmdd_<kebab-case-title>.md — 날짜는 플랜 생성일. 이 문서는 살아있는 문서입니다: 진행에 따라 계속 갱신하고, 완료·폐기되면 삭제합니다 (decisions와 정반대). -->
-
-- **생성일**: 2026-08-02
-- **갱신일**: 2026-08-18 밤 (**PR-D2 머지 완료** — [#56](https://github.com/pilyang/vim-action/pull/56) main `d8d155c`, 사용자 문서 [#57](https://github.com/pilyang/vim-action/pull/57) main `1c62cb7`. **다음 착수 지점은 PR-E**(스키마 확장·마감). D2 트랙에서 나온 이월 3건은 아래 세션 6 항목의 "이월 목록" 참조.)
-
 ## 목표
 
 키보드 합성만으로는 정확해질 수 없는 어휘를 AX 읽기로 해소한다: `AXSelectedTextRange`+캐럿 주변 창 읽기(`AXStringForRange` — `AXValue` 전체 읽기는 실측으로 금지됨)로 정확 오프셋을 계산하고 실행은 키보드로 하는 **혼용**이 축이다. 여기에 순수 AX 쓰기 어댑터, `auto` 전략 프로브, `per_element` 재정의가 얹힌다.

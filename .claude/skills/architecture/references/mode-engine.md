@@ -1,6 +1,10 @@
-# 모드 엔진
+---
+last-verified: 2026-12-13
+paths:
+  - Packages/VimActionCore/Sources/VimEngine
+---
 
-- **Last updated**: 2026-09-02 (`s`/`S` 치환 축약 추가 — Visual `S`는 charwise도 합성 지원)
+# 모드 엔진
 
 ## 현재 구조
 

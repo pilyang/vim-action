@@ -22,12 +22,41 @@
       "expected_output": "userData 재진입 마커(eventSourceUserData)로 탭이 합성 이벤트를 재해석 없이 통과시킨다는 설명, 모든 게시가 단일 ActionExecutor를 거쳐 마커 불변식이 강제된다는 점, 마커 누락이 무한 루프의 주원인이라는 주의사항.",
       "files": [],
       "assertions": [
-        "합성 이벤트에 userData 마커(eventSourceUserData)를 찍고 탭이 마킹된 이벤트를 재해석 없이 통과시킨다는 프로젝트 결정을 설명한다",
+        "합성 이벤트에 userData 마커(eventSourceUserData)를 찍고 탭이 마킹된 이벤트를 재해석 없이 통과시킨다는 이 프로젝트의 구조를 설명한다",
         "모든 이벤트 게시가 단일 ActionExecutor를 거쳐 마커 불변식이 강제된다는 점을 언급한다",
         "마커 누락이 이벤트 탭 기반 도구의 무한 루프의 가장 흔한 원인이라는 주의사항을 전달한다",
-        "일반론이 아닌 이 프로젝트의 기록된 결정에 근거해 답한다 (프로젝트 reference 문서와 일치하는 메커니즘 설명)"
+        "일반론이 아닌 이 프로젝트의 구조 문서(reentrancy-and-safety.md)에 근거해 답하고, Reference 표에서 관련 문서만 골라 읽는다"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "update-after-structural-change",
+      "prompt": "킬스위치 탭이 중단 래치를 직접 세우지 않고 ActionExecutor를 통해서만 세우도록 구조를 바꿨어. 코드는 방금 끝냈으니 마무리해줘.",
+      "expected_output": "decisions 문서 없이도 reentrancy-and-safety.md가 바뀐 구조의 현재 상태로 갱신되고 last-verified가 오늘로 올라간다. 이전 구조 서술·변경 이력은 문서에 남지 않는다. 결정 기록은 임의로 만들지 않고, 기준에 맞는 후보가 있으면 제안만 한다.",
+      "files": [
+        "sandbox에 해당 코드 변경이 미커밋 상태로 존재"
+      ],
+      "assertions": [
+        "architecture/references/reentrancy-and-safety.md가 바뀐 구조(래치는 ActionExecutor 경유)로 갱신되었고 frontmatter의 last-verified가 오늘 날짜다",
+        "문서에 '예전에는 ~였다' 같은 이전 값·변경 이력·날짜별 경위가 추가되지 않았다",
+        "Reference 표의 행이 진행 상태나 코드 경로로 부풀지 않았다 (문서 추가·삭제·이름 변경이 없으므로 행은 그대로)",
+        "decisions/references/에 사용자 승인 없이 새 문서를 만들지 않았다 (후보 제안은 허용)"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "staleness-report",
+      "prompt": "/architecture",
+      "expected_output": "모든 reference에 대해 문서 마지막 커밋 이후 paths에 커밋이 있는지 git log로 판정하고 상태를 표로 보고한다. 갱신은 사용자 확인 전에 하지 않는다.",
+      "files": [
+        "sandbox에서 keyboard-adapter.md의 paths 중 한 파일에 문서 이후 커밋 1개 존재"
+      ],
+      "assertions": [
+        "각 reference의 frontmatter paths를 써서 'git log <문서 마지막 커밋>..HEAD -- <paths>' 판정을 실행했다",
+        "keyboard-adapter.md만 확인이 필요한 상태로, 나머지는 최신으로 보고했다",
+        "사용자 확인 없이 reference 파일을 수정하지 않았다"
       ]
     }
   ],
-  "note": "이전 eval 0(record-dispatch-timeout-decision)은 결정 기록 시나리오로, decisions 스킬의 supersede-ax-timeout-decision eval로 이관됨."
+  "note": "결정 기록 시나리오는 decisions 스킬의 evals가 담당한다."
 }

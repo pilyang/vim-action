@@ -1,6 +1,13 @@
-# 전략 디스패치
+---
+last-verified: 2026-12-13
+paths:
+  - VimAction/DispatchContext.swift
+  - VimAction/FrontmostAppGate.swift
+  - VimAction/ResolvedProfile.swift
+  - VimAction/KeyboardAdapter.swift
+---
 
-- **Last updated**: 2026-08-20 (문서 분할 — 프로브·어댑터·리졸버 상세를 4개 하위 reference로 이관, 이 파일은 디스패치 코어만)
+# 전략 디스패치
 
 ## 현재 구조
 

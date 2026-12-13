@@ -1,6 +1,13 @@
-# auto 전략 프로브
+---
+last-verified: 2026-12-13
+paths:
+  - VimAction/AXTrustProber.swift
+  - VimAction/AXTrustVerdict.swift
+  - VimAction/FailureBurstCounter.swift
+  - VimAction/BundledConfig
+---
 
-- **Last updated**: 2026-08-20 (문서 분할 — [strategy-dispatch.md](strategy-dispatch.md)에서 이관, 내용 변경 없음)
+# auto 전략 프로브
 
 ## 현재 구조
 

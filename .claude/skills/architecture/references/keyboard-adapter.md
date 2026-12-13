@@ -1,6 +1,15 @@
-# Keyboard 어댑터
+---
+last-verified: 2026-12-13
+paths:
+  - VimAction/KeyboardAdapter.swift
+  - VimAction/MotionKeyMapper.swift
+  - VimAction/EditKeyMapper.swift
+  - VimAction/VisualKeyMapper.swift
+  - VimAction/CommandKeyMapper.swift
+  - VimAction/VisualAnchor.swift
+---
 
-- **Last updated**: 2026-08-31 (편집 그룹 페이싱 — 단일 청크 한정 `editGroupPaced` 추가)
+# Keyboard 어댑터
 
 ## 현재 구조
 

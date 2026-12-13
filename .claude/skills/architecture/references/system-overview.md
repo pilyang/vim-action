@@ -1,6 +1,12 @@
-# 시스템 개요
+---
+last-verified: 2026-12-13
+paths:
+  - VimAction/EventTapController.swift
+  - VimAction/KeyTranslator.swift
+  - VimAction/TapPortBox.swift
+---
 
-- **Last updated**: 2026-08-20 (문서 분할 — 앱 셸 상세를 [app-shell.md](app-shell.md)로 이관)
+# 시스템 개요
 
 ## 현재 구조
 

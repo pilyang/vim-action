@@ -1,6 +1,14 @@
-# 포커스 리졸버와 디스패치 경로 AX 읽기
+---
+last-verified: 2026-12-13
+paths:
+  - VimAction/FocusedElementResolver.swift
+  - VimAction/FocusedTextReader.swift
+  - VimAction/FocusedTextAnalysis.swift
+  - VimAction/AXRead.swift
+  - VimAction/ViewportReader.swift
+---
 
-- **Last updated**: 2026-09-06 (리졸버 `AXObserver`에 창 이동·리사이즈 알림과 인디케이터 기하 훅 추가) / 2026-08-20 (문서 분할 — [strategy-dispatch.md](strategy-dispatch.md)에서 이관 + 파생 질의 수를 코드 실제(22종 — Visual 선택 질의 8종 포함)로 갱신)
+# 포커스 리졸버와 디스패치 경로 AX 읽기
 
 ## 현재 구조
 

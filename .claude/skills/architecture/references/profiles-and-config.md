@@ -1,6 +1,18 @@
-# 프로파일과 설정
+---
+last-verified: 2026-12-13
+paths:
+  - Packages/VimActionCore/Sources/VimActionConfig
+  - VimAction/ConfigStore.swift
+  - VimAction/ConfigFileSystem.swift
+  - VimAction/ConfigPaths.swift
+  - VimAction/BundledConfig.swift
+  - VimAction/BundledConfig
+  - VimAction/ResolvedProfile.swift
+  - VimAction/ProfileScaffold.swift
+  - VimAction/Preferences.swift
+---
 
-- **Last updated**: 2026-09-16 (온스크린 인디케이터 모드별 색 키 셋 추가)
+# 프로파일과 설정
 
 ## 현재 구조
 

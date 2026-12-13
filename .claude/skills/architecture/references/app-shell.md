@@ -1,6 +1,16 @@
-# 앱 셸
+---
+last-verified: 2026-12-13
+paths:
+  - VimAction/VimActionApp.swift
+  - VimAction/AppState.swift
+  - VimAction/SettingsView.swift
+  - VimAction/DockIconController.swift
+  - VimAction/LaunchAtLoginController.swift
+  - VimAction/UpdaterViews.swift
+  - VimAction/AccessibilityPermissionMonitor.swift
+---
 
-- **Last updated**: 2026-09-16 (Indicator 탭 색 항목 — 모드 셋)
+# 앱 셸
 
 ## 현재 구조
 

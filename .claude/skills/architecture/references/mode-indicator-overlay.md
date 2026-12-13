@@ -1,6 +1,15 @@
-# 온스크린 모드 인디케이터 (오버레이)
+---
+last-verified: 2026-12-13
+paths:
+  - VimAction/ModeIndicatorController.swift
+  - VimAction/ModeIndicatorColor.swift
+  - VimAction/ModeIndicatorGeometryReader.swift
+  - VimAction/ModeIndicatorLayout.swift
+  - VimAction/ModeIndicatorPanel.swift
+  - VimAction/ModeIndicatorBorderPanel.swift
+---
 
-- **Last updated**: 2026-09-16
+# 온스크린 모드 인디케이터 (오버레이)
 
 ## 현재 구조
 
