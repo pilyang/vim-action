@@ -6,12 +6,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 macOS 메뉴바 백그라운드 앱 — 시스템 전역 Vim 키바인딩 (Swift/SwiftUI, Xcode).
 
+<!-- context-kit:workflow:start -->
 ## 프로젝트 스킬 (필수 워크플로우)
 
 - 구조·흐름을 파악하거나 구조에 영향을 주는 작업을 시작할 때는 **architecture 스킬**로 현재 구조를 먼저 읽고, 그 작업을 마치면 같은 턴에 구조 문서를 갱신합니다. 결정 기록이 없어도 구조 문서는 갱신합니다.
 - 이미 정해진 것을 바꾸려 하거나 이유가 궁금하면 **decisions 스킬**의 표를 먼저 봅니다. 결정은 스스로 기록하지 않습니다 — 작업 끝에 후보를 제안하고 승인받은 것만 기록합니다. 기록하지 않는 것이 기본값입니다.
 - 세션 시작 시나 작업을 이어받을 때는 **plans 스킬**로 활성 플랜을 먼저 확인하고, 멀티세션 작업의 플랜 기록·진행 상태 갱신·완료 정리도 plans 스킬로 관리합니다.
 - Vim 동작 사실과 기능의 동작 정의는 테스트가, 조절값은 코드 상수와 주석이, 컨벤션과 항상 지킬 규칙은 이 파일이 담당합니다 — decisions에 기록하지 않습니다.
+<!-- context-kit:workflow:end -->
 
 ## 자주 쓰는 명령
 
