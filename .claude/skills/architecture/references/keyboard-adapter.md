@@ -1,5 +1,5 @@
 ---
-last-verified: 2026-12-13
+last-verified: 2026-12-14
 paths:
   - VimAction/KeyboardAdapter.swift
   - VimAction/MotionKeyMapper.swift
@@ -9,7 +9,7 @@ paths:
 
 # Keyboard 어댑터
 
-Keyboard 전략은 앱이 이미 아는 키만 합성하므로 어디서나 동작하는 폴백이다. 위험 축 셋(요소 오보고·레이아웃·낡은 읽기)을 각각 default-deny 걸러내기·행동 검사 치환·"분기 근거로만 읽기"로 막는다.
+Keyboard 전략은 앱이 이미 아는 키만 합성하므로 어디서나 동작하는 폴백이다. 단 표준 텍스트 키바인딩을 전제하므로, Opt-화살표 콤보가 표준과 다르게 동작하는 앱(TextEdit 등에서 관찰)에서는 모션이 어긋나고 그 대응은 AX 어댑터나 프로파일 재정의의 몫이다. 위험 축 셋(요소 오보고·레이아웃·낡은 읽기)을 각각 default-deny 걸러내기·행동 검사 치환·"분기 근거로만 읽기"로 막는다.
 
 디스패치에서의 위치는 [strategy-dispatch.md](strategy-dispatch.md), 읽기 프리미티브와 파생 질의는 [focus-and-dispatch-reads.md](focus-and-dispatch-reads.md), AX 하이브리드의 위임분 착지는 [ax-adapter.md](ax-adapter.md), 프로파일 재정의 전파는 [profiles-and-config.md](profiles-and-config.md), 청크 게시·중단 래치·원자 그룹은 [reentrancy-and-safety.md](reentrancy-and-safety.md), Visual 세션은 [keyboard-adapter-visual.md](keyboard-adapter-visual.md) 에 있다.
 
