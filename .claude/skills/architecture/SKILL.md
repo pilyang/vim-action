@@ -93,7 +93,6 @@ metadata:
 - 용어: why 노트, reference, 불변식, `(예정)`
 - skill 이름은 `architecture`(단수)로 유지한다. 지시 파일·다른 skill·소스 주석이 이 경로를 인용하고, 이름을 바꿔 얻는 것이 없다 (pre-10)
 - 진입 문서는 `references/system-overview.md` 로 유지한다. 이유는 위와 같다 (pre-10)
-- `system-overview.md` 의 `paths` 는 아직 위 예외 규칙 이전 형태(탭·번역기 파일 세 개)다. 그 문서의 내용을 고칠 때 예외 규칙에 맞춘다. 형식만 맞추려고 따로 고치지 않는다
 
 ## Reference 표
 
@@ -101,7 +100,8 @@ metadata:
 
 | 문서 | 다루는 주제 |
 |---|---|
-| [system-overview.md](references/system-overview.md) | 키 입력에서 실행까지의 전체 파이프라인과 컴포넌트별 책임, 탭 배선·키 번역 |
+| [system-overview.md](references/system-overview.md) | 키 입력에서 실행까지의 전체 파이프라인과 컴포넌트별 책임 |
+| [event-tap-and-translation.md](references/event-tap-and-translation.md) | 메인 이벤트 탭의 배선·판정 순서와 `CGEvent` → `Key` 번역 |
 | [mode-engine.md](references/mode-engine.md) | 순수 Swift 모드 엔진의 `Key` → `VimAction` 계약과 불변식 |
 | [strategy-dispatch.md](references/strategy-dispatch.md) | 앱 수준 게이트와 AX / Keyboard 전략 선택 플로우 |
 | [auto-strategy-probe.md](references/auto-strategy-probe.md) | auto 전략의 판정 계층·캐시 수명·런타임 강등·관측 |
