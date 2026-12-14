@@ -1,0 +1,34 @@
+.claude/skills/plans/references/m5-ax-adapter.md
+  s_a5870f3c164137::t_a85ec83dcdbc5d 30
+  s_a5870f3c164137::t_133766261a3d9b 31-32
+  s_a5870f3c164137::t_9e318f2a231108 1,5,9-15,17,19-22,26-29,33-36,40-41
+.claude/skills/plans/SKILL.md
+  s_a5870f3c164137::t_d216725136ebc9 70
+.claude/skills/architecture/references/focus-and-dispatch-reads.md
+  s_a5870f3c164137::t_c177f208241c6b 34
+  s_a5870f3c164137::t_08a8f5e33e000b 2
+VimAction/AXTrustProber.swift
+  s_a5870f3c164137::t_b7f6b89ed47913 545-546
+  s_a5870f3c164137::t_dd82c1f4a95fd0 280-284
+.claude/skills/architecture/references/auto-strategy-probe.md
+  s_a5870f3c164137::t_08a8f5e33e000b 2
+  s_a5870f3c164137::t_5fef9730d721a4 58
+VimAction/Logging.swift
+  s_a5870f3c164137::t_beec8c99fca8cf 15-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "953528d95b0bd4fa41aa2f14593721f81fed9649",
+  "prompts": {},
+  "sessions": {
+    "s_a5870f3c164137": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c8ea8af-7508-4b29-884b-4701ee45adcc",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "pilyang <pilyang.dev@gmail.com>"
+    }
+  }
+}
