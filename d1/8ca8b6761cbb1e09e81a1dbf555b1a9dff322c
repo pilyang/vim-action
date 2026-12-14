@@ -1,0 +1,19 @@
+.claude/skills/decisions/references/20260814_probe-electron-tree-wake.md
+  s_a5870f3c164137::t_8d52c0a1c5853c 20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d18ca8b6761cbb1e09e81a1dbf555b1a9dff322c",
+  "prompts": {},
+  "sessions": {
+    "s_a5870f3c164137": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c8ea8af-7508-4b29-884b-4701ee45adcc",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "pilyang <pilyang.dev@gmail.com>"
+    }
+  }
+}
