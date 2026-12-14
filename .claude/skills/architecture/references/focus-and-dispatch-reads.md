@@ -1,5 +1,5 @@
 ---
-last-verified: 2026-12-13
+last-verified: 2026-12-14
 paths:
   - VimAction/FocusedElementResolver.swift
   - VimAction/FocusedTextReader.swift
@@ -31,7 +31,7 @@ flowchart LR
 ## 포커스 리졸버 — `FocusedElementResolver`
 
 - `@MainActor` 캐시. 키 입력마다 AX 를 재탐지하지 않는다. 계열은 `.replace` 시점에 콜백이 읽어 디스패치 페이로드로 싣는다
-- 갱신 트리거 둘: `NSWorkspace` 앱 활성화(옵저버를 새 앱으로 갈아탄다), `AXObserver` 의 `kAXFocusedUIElementChangedNotification`(런루프 소스는 메인). 후자가 앱 내부 포커스 이동까지 잡는다
+- 갱신 트리거 둘: `NSWorkspace` 앱 활성화(옵저버를 새 앱으로 갈아탄다), `AXObserver` 의 `kAXFocusedUIElementChangedNotification`(런루프 소스는 메인). 후자가 앱 내부 포커스 이동까지 잡는다. 이 알림 갱신 캐시만으로 충분하다는 판단은 `per_element`(요소별 전략) 스키마가 생길 때 다시 본다
 - AX 호출은 전용 직렬 큐에서만 한다. 큐로 넘기는 값은 `pid_t` 하나다 — 비-`Sendable` `AXUIElement` 가 격리를 건너지 않는다
 - 앱 전환 순간 캐시를 즉시 `.unresolved` 로 리셋한다. 늦게 착지한 읽기는 토큰 비교로 버린다. pid 가 `nil` 이면 `.textArea` 가 최종이다
 - `selectedRange` 는 캐싱하지 않는다 — 키마다 변한다. 디스패치 경로 읽기가 맡는다

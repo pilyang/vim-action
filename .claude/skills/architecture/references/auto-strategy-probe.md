@@ -1,5 +1,5 @@
 ---
-last-verified: 2026-12-13
+last-verified: 2026-12-14
 paths:
   - VimAction/AXTrustProber.swift
   - VimAction/AXTrustVerdict.swift
@@ -55,6 +55,7 @@ default-deny 다. 전부 통과해야 trusted 이고, 탈락 계층(`AXTrustProb
 - 요소 실증은 리졸버 family 값을 재사용하지 않고 같은 검사를 다시 한다. 리졸버는 수정하지 않는다
 - 값을 바꾸는 쓰기 왕복과 visible 정합 검사는 없다. 신호(`AXTrustProbeSignals`)는 Bool 만 싣는다 — 창 본문이 로그로 새는 경로가 타입 수준에서 막힌다
 - 콜드 형태(`isColdFormFailure`) = 요소 없음·미노출·읽기 실패. 기상을 쓴 실행은 재시도 4회(`postWakeRetryCount`), 대기는 `coldRetryDelay << n`(200·400·800·1600ms), 이미 깨운 앱은 2회(`coldRetryCount`). 판정은 마지막 수집의 신호로 낸다
+- Slack·Heynote 는 기상 뒤에도 계층 4 에서 탈락한다 — 문서 끝을 포함하는 `AXStringForRange` 창을 `noValue` 로 거부한다. 같은 Chromium 인 Google Docs 는 거부하지 않아 Chromium 공통 성질이 아니라 그 요소들의 사정이다(실측)
 - 요소가 https `AXWebArea` 하위인지 보는 per-element 판정 (예정 — `per_element` 스키마와 함께)
 
 > **why:** 신호 구성(기하 축, settable, 왕복·visible 제외)의 근거: [20260818_auto-probe-default-deny-signals.md](../../decisions/references/20260818_auto-probe-default-deny-signals.md). 계층 1 두 축: [20260818_auto-probe-layer1-deny-list-and-browser-class.md](../../decisions/references/20260818_auto-probe-layer1-deny-list-and-browser-class.md). 기상 트리거와 백오프: [20260814_probe-electron-tree-wake.md](../../decisions/references/20260814_probe-electron-tree-wake.md)

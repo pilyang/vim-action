@@ -277,6 +277,11 @@ final class AXTrustProber {
     ///
     /// bundleID를 모르면 아무것도 하지 않는다 — 거부 목록 판정과 전이 로그 라벨이 둘 다
     /// 불가능하고, pending 유지는 keyboard라 안전 방향이다.
+    ///
+    /// 수용한 잔여: bundleID는 게이트, pid는 리졸버에서 오는 별개 옵저버 값이라 앱 전환 순간
+    /// 짝이 어긋날 수 있다. 판정 조회 쪽은 pid 키로 닫혔지만 이 트리거 창은 열려 있고, 알려진
+    /// 결과는 무관한 앱의 pid에 계층 1 untrusted가 붙는 것이다 — keyboard는 완전 기능이고
+    /// 앱 종료 회수로 풀려 저비용이라 받아들였다.
     func noteReplaceDispatch(processID: pid_t?, bundleID: String?, declaredStrategy: ProfileStrategy)
     {
         guard let processID, let bundleID else { return }
@@ -537,6 +542,8 @@ final class AXTrustProber {
                 signals.hasVisibleExtent = AXTrustProbeSignals.extentIsVisible(value)
             }
         }
+        // 빈 문서에서는 리더가 `AXStringForRange` 왕복을 생략하므로 이 계층은 읽기 3종 중
+        // 2종만 실증한다 — 수용한 잔여이고, 남는 축은 되읽어 검증과 런타임 강등이 맡는다.
         signals.readsSucceeded =
             FocusedTextReader.read(element, radius: FocusedTextReader.axWindowRadius) != nil
         signals.selectedTextRangeSettable = AXRead.isAttributeSettable(

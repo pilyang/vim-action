@@ -12,6 +12,8 @@ nonisolated extension Logger {
     /// 모든 VimAction 로그의 서브시스템.
     /// 확인: `log stream --predicate 'subsystem == "dev.pilyang.VimAction"' --level debug`
     /// (`.debug`/`.info`는 디스크에 남지 않으므로 stream 또는 Console.app 디버그 표시로 봐야 한다.)
+    /// `xcodebuild test`는 앱을 테스트 호스트로 띄워 같은 서브시스템에 로그를 남긴다 — 도그푸딩
+    /// 로그를 판독할 때는 `processIdentifier`로 도그푸딩 인스턴스를 갈라낸다.
     private static let subsystem = "dev.pilyang.VimAction"
 
     /// 이벤트 탭 라이프사이클과 수신 이벤트.
