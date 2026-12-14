@@ -17,7 +17,7 @@
 - 명시 쓰기를 고른 이유: VimAction 상주에 따른 암묵 기상에 맡기면 같은 앱이 세션마다 다른 판정을 받는다("어제는 되던 앱"). 명시 쓰기는 판정을 결정적으로 만들고, auto-disable 자체를 막아 다음 재프로브가 웜 트리를 만난다
 - 비례성: 트리거가 그 앱의 첫 vim 키라 a11y 트리 구성 부담은 사용자가 실제로 VimAction 을 쓰는 앱에만 생긴다. 비-Electron 앱에는 무해한 에러다
 - 백오프 값은 Chromium 트리 빌드 수 초를 덮되 큐 점유를 ~3s 로 바운드한 도그푸딩 조절값이다
-- 기상 뒤에도 Slack 은 untrusted 로 남는다. Chromium 이 문서 끝을 포함하는 `AXStringForRange` 범위를 `noValue` 로 거부해 실행 경로의 창 읽기가 실제로 실패하기 때문이라 정직한 판정이다(2026-08-14 재검증)
+- 기상 뒤에도 Slack 은 untrusted 로 남는다. Slack 의 입력 요소가 문서 끝을 포함하는 `AXStringForRange` 범위를 `noValue` 로 거부해 실행 경로의 창 읽기가 실제로 실패하기 때문이라 정직한 판정이다(2026-08-14 재검증). Heynote 도 같고, 같은 Chromium 인 Google Docs 는 거부하지 않는다 — Chromium 공통 성질이 아니다
 - 트리거와 기상 대상의 수명은 [20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md](20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md), 기상 탈락에서 기하를 뺀 이유는 [20260818_auto-probe-default-deny-signals.md](20260818_auto-probe-default-deny-signals.md)
 
 ## 기각한 대안
