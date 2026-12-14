@@ -14,6 +14,7 @@ macOS 메뉴바 백그라운드 앱 — 시스템 전역 Vim 키바인딩 (Swift
 - 세션 시작 시나 작업을 이어받을 때는 **plans 스킬**로 활성 플랜을 먼저 확인하고, 멀티세션 작업의 플랜 기록·진행 상태 갱신·완료 정리도 plans 스킬로 관리합니다.
 - Vim 동작 사실과 기능의 동작 정의는 테스트가, 조절값은 코드 상수와 주석이, 컨벤션과 항상 지킬 규칙은 이 파일이 담당합니다 — decisions에 기록하지 않습니다.
 <!-- context-kit:workflow:end -->
+- 위 세 스킬의 규칙(각 `SKILL.md`, `references/_template.md`, 이 절)은 [context-kit](https://github.com/pilyang/context-kit)으로 관리합니다. 규칙을 최신 기준으로 올릴 때는 context-kit 의 upgrade 를 쓰고, 이 저장소가 일부러 다르게 둔 것은 각 스킬의 "프로젝트 조정" 섹션에 적습니다.
 
 ## 자주 쓰는 명령
 
