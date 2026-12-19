@@ -1,6 +1,6 @@
-# 템플릿을 vim/app × bug/feature 4종으로 나눈 이유: issue forms에는 조건부 필드가 없어, 2종 +
-# 카테고리 드롭다운으로는 계열별 필수 필드(Vim: 앱·키 시퀀스·모드·레이아웃 / App: 재현 절차)를
-# 강제할 수 없다. blank issue는 4분류 밖 질문을 받으려고 허용한다(config.yml 없음).
+# Why the templates are split four ways, vim/app × bug/feature: issue forms have no conditional fields, so two
+# templates plus a category dropdown cannot enforce the required fields of each kind (Vim: app, key sequence, mode, layout / App: steps
+# to reproduce). Blank issues are allowed, to take questions outside the four kinds (no config.yml).
 name: Vim behavior bug
 description: A motion, action, or mode does the wrong thing — or nothing — somewhere you type
 labels: ["bug", "area:vim"]

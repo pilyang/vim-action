@@ -10,17 +10,17 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# public 레포라 macOS 러너가 무료다 — 그래서 잡을 나눠 병렬로 돌려도 비용 부담이 없다
-# (private 전환 시 재검토). Xcode는 러너 이미지 롤링에 흔들리지 않게 DEVELOPER_DIR로
-# 고정하고, 올릴 때는 runs-on 라벨과 함께 올린다. UI·탭 통합 테스트는 러너에 TCC를
-# 줄 수 없어 넣지 않는다.
+# The repository is public, so macOS runners are free — splitting jobs to run in parallel costs nothing
+# (revisit if it goes private). Xcode is pinned with DEVELOPER_DIR so runner image rolls do not move it,
+# and it is raised together with the runs-on label. UI and tap integration tests are left out because a runner
+# cannot be given TCC.
 env:
   DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
 
-# 세 잡의 name:이 곧 main branch protection의 required check 이름이다 — 이름을 바꾸면
-# protection도 함께 갱신한다(불일치하면 그 체크가 영원히 pending). required checks가
-# 없으면 `gh pr merge --auto`가 CI를 기다리지 않고 즉시 merge한다(실측).
-# strict=false·enforce_admins=false는 main에 docs를 직접 push하는 경로를 살려 두기 위해서다.
+# The name: of the three jobs is the name of a required check in main's branch protection — when a name
+# changes, update the protection too (on a mismatch that check stays pending forever). Without required
+# checks, `gh pr merge --auto` merges at once without waiting for CI (measured).
+# strict=false and enforce_admins=false keep the path for pushing docs directly to main.
 jobs:
   engine-tests:
     name: Engine tests (VimActionCore)
@@ -43,10 +43,10 @@ jobs:
           -destination 'platform=macOS'
           CODE_SIGNING_ALLOWED=NO
 
-  # 배포 하한(macOS 14.0) 회귀 게이트 — 최신 러너에서 deployment target만 낮춰 빌드한다.
-  # (구버전 macos-14 러너는 swift-tools-version 6.2를 파싱하지 못해 쓸 수 없다.)
-  # 오버라이드 빌드는 pbxproj가 드리프트해도 14.0 기준으로 신규 API 사용을 잡고,
-  # 단언 스텝은 "API는 안 쓰면서 pbxproj 값만 올라가는" 조용한 드리프트를 잡는다.
+  # Regression gate for the deployment floor (macOS 14.0) — build on the latest runner with only the deployment target lowered.
+  # (The older macos-14 runner cannot parse swift-tools-version 6.2, so it cannot be used.)
+  # The override build catches new API use against 14.0 even if the pbxproj drifts, and
+  # the assertion step catches the silent drift where "the API is not used but the pbxproj value goes up".
   app-build-floor:
     name: App build (macOS 14.0 deployment floor)
     runs-on: macos-26

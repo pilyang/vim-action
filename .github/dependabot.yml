@@ -1,5 +1,5 @@
-# GitHub Actions를 커밋 SHA로 핀하므로, 버전 bump 제안은 Dependabot이 담당한다
-# (SHA 핀도 버전 주석과 함께 자동 갱신해 준다).
+# GitHub Actions are pinned to commit SHAs, so Dependabot handles the version bump proposals
+# (it also updates the SHA pins together with their version comments).
 version: 2
 updates:
   - package-ecosystem: github-actions

@@ -10,11 +10,11 @@ Everything an agent or contributor reads in this repository is in English: the t
 - [x] Fixed the glossary with the user (skill terms follow context-kit `baseline/en`; domain terms below)
 - [x] context-kit upgrade ko → en and baseline 1 → 2: `SKILL.md` ×3, `_template.md` ×3, the CLAUDE.md workflow section
 - [x] Translated the index tables, architecture references, decisions references, plans references and `evals.json` (prompts stay in Korean)
+- [x] Translated the rest of CLAUDE.md
+- [x] Translated the `.github` comments (workflows, dependabot, issue template)
 
 ## Remaining
 
-- [ ] Translate the rest of CLAUDE.md
-- [ ] Translate the `.github` comments (workflows, dependabot, issue template)
 - [ ] Translate the Swift text: comments, then `@Test` names and test literals, then log messages and labels
 - [ ] (Optional) translate the auto-memory files outside the repository
 - [ ] Open the pull request
