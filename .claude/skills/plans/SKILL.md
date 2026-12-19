@@ -77,6 +77,5 @@ When a rule in this file is changed, write here what changed and why. What is wr
 
 | Plan | Goal in one line |
 |---|---|
-| [english-migration.md](references/english-migration.md) | Switch the agent documents, skills, CLAUDE.md, Swift comments, and test and log strings to English |
 | [m5-ax-adapter.md](references/m5-ax-adapter.md) | Close M5 with `per_element` per-element overrides and the carried-over auto items (browser element verdicts, value-slice fallback) |
 | [normal-mode-exit-key-allowlist.md](references/normal-mode-exit-key-allowlist.md) | Make the automatic Normal → Insert switch on ⌘/⌥ shortcuts happen only for registered key combinations (not started) |
