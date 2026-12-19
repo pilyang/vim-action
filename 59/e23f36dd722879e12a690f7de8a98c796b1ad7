@@ -1,0 +1,21 @@
+.claude/skills/plans/references/english-migration.md
+  s_5f5431b164ed7c::t_83fd5fdac33e54 1-32
+.claude/skills/plans/SKILL.md
+  s_5f5431b164ed7c::t_375ea8ffb495fa 79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "59e23f36dd722879e12a690f7de8a98c796b1ad7",
+  "prompts": {},
+  "sessions": {
+    "s_5f5431b164ed7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc412791-3ba2-453f-82fe-8da09b2b575d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "pilyang <pilyang.dev@gmail.com>"
+    }
+  }
+}
