@@ -1,11 +1,11 @@
 import VimEngine
 
-/// 프로파일 `motions:`의 모션 이름 어휘.
+/// The motion name vocabulary of profile `motions:`.
 ///
-/// 이름은 `Motion` 케이스에서 파생한 소문자 snake_case이며, **자동 변환이 아니라 명시적 표**다 —
-/// 케이스가 늘면 컴파일러가 여기서 멈춰 "이 모션을 사용자에게 노출할 것인가"를 결정하게 만든다.
+/// Names are lowercase snake_case derived from `Motion` cases, and they are **an explicit table, not an automatic conversion** —
+/// when a case is added, the compiler stops here and forces a decision on "should this motion be exposed to the user?".
 enum MotionVocabulary {
-    /// 설정 어휘에 노출되는 이름. append 전용 2종은 노출하지 않으므로 nil이다.
+    /// The name exposed in the config vocabulary. nil for the two append-only motions, which are not exposed.
     static func name(for motion: Motion) -> String? {
         switch motion {
         case .charLeft: "char_left"
@@ -20,19 +20,19 @@ enum MotionVocabulary {
         case .lineEnd: "line_end"
         case .documentStart: "document_start"
         case .documentEnd: "document_end"
-        // a/A 전용 케이스는 사용자 조절축이 아니라 어댑터의 줄 끝 시맨틱 구분용이다.
-        // base 모션 재정의를 `overrideKey(for:)`로 상속한다.
+        // The a/A-only cases are not a user-tunable axis but a way for the adapter to tell line-end semantics apart.
+        // They inherit the base motion override through `overrideKey(for:)`.
         case .charRightForAppend, .lineEndForAppend: nil
         }
     }
 
-    /// 이름 → 모션 역조회. 여기 없는 이름은 미지 모션명(warn+무시)이다.
+    /// Name → motion reverse lookup. A name not here is an unknown motion name (warn + ignore).
     static let byName: [String: Motion] = Motion.allCases.reduce(into: [:]) { table, motion in
         if let name = name(for: motion) { table[name] = motion }
     }
 
-    /// 재정의를 찾을 때 쓸 키. append 전용 모션은 base 모션의 재정의·disable을 상속한다 —
-    /// 사용자 관점에서 `$`와 `A`의 줄 끝은 같은 개념이다.
+    /// The key used to look up an override. Append-only motions inherit the override or disable of their base motion —
+    /// from the user's point of view, the line end of `$` and of `A` is the same concept.
     static func overrideKey(for motion: Motion) -> Motion {
         switch motion {
         case .charRightForAppend: .charRight

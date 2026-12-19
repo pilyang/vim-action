@@ -1,37 +1,37 @@
-# 카운트는 Vim 의미를 출력으로 표현할 수 있는가로 처리를 정한다
+# Counts are handled by whether the output can express their Vim meaning
 
-- **결정일**: 2026-09-02
+- **Decided**: 2026-09-02
 
-## 결정
+## Decision
 
-| 상황 | 처리 | 예 |
+| Situation | Handling | Example |
 |---|---|---|
-| 한 편집 단위로 표현된다 | 액션의 count 값으로 싣는다 (두 카운트는 곱한다) | `3x`, `2d3w`=6, `dj`, `3p`, `3s`, `3S` |
-| 같은 동작의 이산 반복이고 비파괴다 | 액션을 반복 출력한다 | `3w`, Visual `3w`, `3u`, `3 Ctrl-r`, `3 Ctrl-d` |
-| 표현할 수 없고 무시해도 안전하다 | 카운트를 버리고 1회 실행한다 | `3i`, `3v`, `3gg`, `3o` |
-| 표현할 수 없는 파괴적 편집이다 | invalid — pending 과 키를 함께 버린다 | `d3G`, `3dgg`, `d2i(`, `3diw`, `3D`, `3C` |
+| Expressible as one edit unit | Carried in the action's count value (two counts multiply) | `3x`, `2d3w`=6, `dj`, `3p`, `3s`, `3S` |
+| A discrete repetition of the same action, non-destructive | The action is output repeatedly | `3w`, Visual `3w`, `3u`, `3 Ctrl-r`, `3 Ctrl-d` |
+| Not expressible and safe to ignore | The count is dropped and the action runs once | `3i`, `3v`, `3gg`, `3o` |
+| A destructive edit that cannot be expressed | invalid — the pending and the key are dropped together | `d3G`, `3dgg`, `d2i(`, `3diw`, `3D`, `3C` |
 
-- `3Y` 도 invalid 다. 버퍼는 안 바뀌지만 줄 끝까지만 복사하면 클립보드를 의도와 다른 내용으로 덮는다
-- `3G` 는 반복 출력을 수용한다. Vim 의미(3번 줄)와 다르지만 문서 끝 이동의 반복은 멱등이다
-- Visual 의 `3d` 는 카운트를 버리고 실행한다. 피연산자가 이미 정해진 선택 범위라 카운트가 결과를 바꿀 수 없다
-- charwise Visual `S` 는 `[.switchSelectionWise(linewise: true), .edit(.change, .selection)]` 합성으로 낸다. 같은 원칙이다 — 선택 범위만 지우는 `c` 로 매핑하면 오해석이다
-- `lineTarget(Int)` 이나 텍스트 오브젝트 count 처럼 표현 수단이 생기면 해당 invalid 를 푼다
+- `3Y` is invalid too. The buffer does not change, but copying only to the end of the line overwrites the clipboard with content other than intended
+- `3G` accepts repeated output. It differs from Vim's meaning (line 3), but repeating a move to the end of the document is idempotent
+- In Visual, `3d` drops the count and runs. The operand is the already fixed selection, so the count cannot change the result
+- Charwise Visual `S` is emitted as the composition `[.switchSelectionWise(linewise: true), .edit(.change, .selection)]`. Same principle — mapping it to `c`, which deletes only the selection, would be a misinterpretation
+- When a means of expression appears, such as `lineTarget(Int)` or a count on text objects, the corresponding invalid is lifted
 
-## 근거
+## Reasons
 
-- 기준은 키의 모양이 아니라 표현 가능성이다. `3D`(줄 끝 + 아래 2줄)는 출력 어휘에 없고 `3s`(=`c3l`)는 있다
-- 편집은 되돌리기 어렵다. Vim 과 다른 범위를 조용히 지우는 것보다 아무 일도 하지 않는 쪽이 안전하다
-- 편집을 한 단위로 실어야 어댑터가 한 번에 실행하고 앱 undo 가 한 단계로 묶일 수 있다
-- 이동은 어느 어댑터도 N 단위를 한 번에 건너뛸 수단이 없어 결국 반복한다. 루프를 엔진 한 곳에 둔다
+- The criterion is expressibility, not the shape of the key. `3D` (to the end of the line + 2 lines below) is not in the output vocabulary, and `3s` (=`c3l`) is
+- Edits are hard to undo. Doing nothing is safer than silently deleting a range different from Vim's
+- Carrying an edit as one unit lets the adapter run it at once and lets the app's undo group it into one step
+- No adapter has a means of skipping N units of movement at once, so it ends up repeating anyway. The loop is kept in one place, the engine
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| `.move` 에 count 슬롯 추가 | 모든 모션 소비 경로의 시그니처가 바뀌는데 실행은 여전히 반복이다 |
-| 표현 불가 카운트를 버리고 편집 실행 (`d2i(` 를 1단계로) | 의도와 다른 범위를 지운다 |
-| `d3G` 를 3회 반복으로 해석 | "3줄 삭제"는 "3번 줄까지 삭제"가 아니다 |
-| `3o` 를 `openLine` 3회로 | 빈 줄 3개는 Vim 의 의미(입력한 텍스트 반복)가 아니다 |
-| `3p`·`3u` 의 카운트 무시 | 표현할 수 있는 의미를 버린다. 무시는 표현할 수 없을 때만 쓴다 |
-| `3s`·`3S` 를 `D`/`C`/`Y` 와 맞춰 invalid | 표현되는 카운트를 버리는 것은 기준의 오적용이다 |
-| Visual 카운트+오퍼레이터를 invalid (처음 구현) | 오해석이 불가능한 곳에서 선택만 남고 아무 일도 일어나지 않는다 |
+| Add a count slot to `.move` | The signature of every motion-consuming path changes, while execution still repeats |
+| Drop an inexpressible count and run the edit (`d2i(` as 1 level) | Deletes a range other than intended |
+| Interpret `d3G` as 3 repetitions | "Delete 3 lines" is not "delete through line 3" |
+| `3o` as `openLine` 3 times | 3 empty lines are not Vim's meaning (repeating the typed text) |
+| Ignore the count of `3p` and `3u` | Throws away a meaning that can be expressed. Ignoring is only for when it cannot be expressed |
+| Make `3s` and `3S` invalid to match `D`/`C`/`Y` | Dropping an expressible count misapplies the criterion |
+| Make Visual count + operator invalid (the first implementation) | Where misinterpretation is impossible, only the selection remains and nothing happens |

@@ -7,22 +7,24 @@ import Sparkle
 import SwiftUI
 import VimActionConfig
 
-/// 설정 창 탭. 성격이 다른 네 가지를 분리한다 — 자주 보는 것(앱별 설정 접근), 한 번 보고 마는
-/// 것(권한), 화면 표시 취향(온스크린 인디케이터), 참조용(버전·링크).
+/// Settings window tabs. Separates four things of different nature — what you look at often
+/// (per-app config access), what you look at once (permissions), on-screen taste (the on-screen
+/// indicator), and reference (version and links).
 private enum SettingsTab: Hashable {
     case general, indicator, apps, about
 }
 
-/// 설정 창. 탭 전환만 하고 내용은 각 탭이 소유한다.
+/// The Settings window. Only switches tabs; each tab owns its content.
 struct SettingsView: View {
     let appState: AppState
 
-    /// 기본은 Apps — 실사용에서 다시 여는 이유가 거의 항상 설정 파일 상태 확인이다.
-    /// 탭 **순서**는 macOS 관례대로 General이 먼저다.
+    /// Apps by default — in real use, the reason to reopen the window is almost always to check
+    /// the config file status. The tab **order** puts General first, per macOS convention.
     @State private var selection: SettingsTab
 
-    /// 런치 온보딩으로 열리는 첫 창만은 General이어야 한다 — 그 창을 띄운 목적이 권한 블록을
-    /// 보여주는 것이기 때문이다. 플래그는 `onAppear`에서야 내려가므로 여기서 아직 참이다.
+    /// Only the first window opened by launch onboarding must be General — the purpose of opening
+    /// that window is to show the permission block. The flag is lowered only in `onAppear`, so it
+    /// is still true here.
     init(appState: AppState) {
         self.appState = appState
         _selection = State(initialValue: appState.needsOnboardingPresentation ? .general : .apps)
@@ -43,30 +45,34 @@ struct SettingsView: View {
                 .tabItem { Label("About", systemImage: "info.circle") }
                 .tag(SettingsTab.about)
         }
-        // 탭마다 내용 높이가 다르지만 창은 한 크기로 고정한다 — 탭을 옮길 때마다 창이
-        // 리사이즈되는 편보다 자리가 안 움직이는 편이 낫다. 넘치는 내용(Diagnostics를
-        // 펼친 General)은 그룹 Form 자체가 스크롤한다. 높이를 주지 않으면 greedy한 grouped
-        // Form 때문에 창이 임의 높이(실측 450pt)로 굳고, 긴 탭이 스크롤 없이 잘린다.
+        // Tabs differ in content height, but the window is fixed at one size — keeping things in
+        // place beats resizing the window on every tab switch. Overflowing content (General with
+        // Diagnostics expanded) scrolls inside the grouped Form itself. Without a height, the
+        // greedy grouped Form freezes the window at an arbitrary height (measured 450pt) and long
+        // tabs get cut off without scrolling.
         .frame(width: 460, height: 560)
-        // 설정 창이 열려 있는 동안만 Dock 아이콘을 노출한다. `onAppear`가 유일하게
-        // 신뢰할 수 있는 열림 신호인 이유(창이 key가 되지 않는다)와 닫힘을 창 알림이
-        // 맡는 이유는 `DockIconController`에 있다. 닫힘 쪽 짝은 `onDisappear`가 아니다.
-        // 닫힘 판정의 기준 창은 아래 reader가 별도로 넘긴다 — `onAppear` 시점에는 창이
-        // 아직 `isVisible`이 아닐 수 있어 여기서 열거로 잡으면 빈손이 난다.
+        // Show the Dock icon only while the Settings window is open. Why `onAppear` is the only
+        // reliable open signal (the window never becomes key) and why window notifications
+        // handle closing is explained in `DockIconController`. The closing counterpart is not
+        // `onDisappear`. The reference window for the close check is handed over separately by
+        // the reader below — at `onAppear` time the window may not be `isVisible` yet, so
+        // enumerating here would come back empty-handed.
         //
-        // **TabView 루트여야 한다** — 탭 하나 안에 두면 다른 탭이 기본으로 열릴 때 훅이
-        // 뜨지 않아 창이 열려도 Dock 아이콘이 안 나온다. 재호출은 무해하다(창 전달은
-        // 대입뿐이고, 정책 재적용은 `apply` 동등성 가드가 막는다).
+        // **It must be on the TabView root** — inside a single tab, the hook would not fire when
+        // another tab opens by default, and the Dock icon would not appear even with the window
+        // open. Calling again is harmless (handing over the window is only an assignment, and the
+        // equality guard of `apply` blocks reapplying the policy).
         .background(SettingsWindowReader { appState.settingsWindowDidConnect($0) })
         .onAppear { appState.settingsWindowDidAppear() }
     }
 }
 
-/// 설정 창 전달 통로 — 뷰가 창에 붙는 순간(`viewDidMoveToWindow`) 자기 `NSWindow`를
-/// 넘긴다. 뷰가 설정 창 안에 있으므로 넘어오는 창이 곧 설정 창이다 — `NSApp.windows`를
-/// 술어로 뒤지는 방식과 달리 추정이 없고, `onAppear`와 달리 창 상태 타이밍에도 안 걸린다.
-/// 창에서 떨어질 때(`window == nil`)는 아무것도 하지 않는다 — 닫힘 처리는
-/// `NSWindow.willCloseNotification`의 몫이다.
+/// The channel that hands over the Settings window — the moment the view attaches to a window
+/// (`viewDidMoveToWindow`), it passes its own `NSWindow`. The view is inside the Settings window,
+/// so the window passed is the Settings window — unlike searching `NSApp.windows` with a
+/// predicate there is no guessing, and unlike `onAppear` it does not depend on window-state
+/// timing. Detaching from the window (`window == nil`) does nothing — handling the close is the
+/// job of `NSWindow.willCloseNotification`.
 private struct SettingsWindowReader: NSViewRepresentable {
     let onConnect: (NSWindow) -> Void
 
@@ -90,20 +96,21 @@ private struct SettingsWindowReader: NSViewRepresentable {
     }
 }
 
-/// 권한 상태 + 동작 옵션 + (접힌) 진단.
+/// Permission status + behavior options + (collapsed) diagnostics.
 private struct GeneralTab: View {
     let appState: AppState
 
     var body: some View {
         @Bindable var eventTap = appState.eventTap
         Form {
-            // 미허용이면 최상단 — 이 상태에서는 다른 무엇보다 이것부터 해결해야 한다.
-            // 허용된 뒤에는 한 줄짜리 확인 표시라 Behavior 아래로 내려간다.
+            // At the very top when not trusted — in that state this must be resolved before
+            // anything else. Once trusted it is a one-line confirmation and moves below Behavior.
             if !appState.permissionMonitor.isTrusted { permissionSection }
             Section("Behavior") {
-                // 저장된 설정이 아니라 시스템 등록 상태를 비추는 토글이라 `@Bindable`이 아니다 —
-                // 쓰기는 register/unregister 시도이고, 표시값은 그 뒤 재조회한 status가 정한다
-                // (실패하면 여기서 토글이 그대로 되돌아온다).
+                // A toggle reflecting the system registration status, not a stored setting, so it
+                // is not `@Bindable` — a write is a register/unregister attempt, and the displayed
+                // value is decided by the status re-read afterwards (on failure the toggle simply
+                // springs back here).
                 Toggle(
                     "Launch at login",
                     isOn: Binding(
@@ -118,7 +125,8 @@ private struct GeneralTab: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                // 값·엔진 반영 모두 컨트롤러 프로퍼티(didSet)가 책임진다 — 가로채기 토글과 동일 모델.
+                // The controller property (didSet) handles both the value and the engine update —
+                // the same model as the interception toggle.
                 Toggle("Exit Normal mode on ⌘/⌥ shortcuts", isOn: $eventTap.isNormalModeEscapeEnabled)
                 Text(
                     "After a Command or Option shortcut (Spotlight, Raycast, …), VimAction returns to Insert mode so your next typing isn't blocked. When off, those shortcuts still pass through to the app — you just stay in Normal mode."
@@ -134,7 +142,8 @@ private struct GeneralTab: View {
             }
             if appState.permissionMonitor.isTrusted { permissionSection }
             Section {
-                // 정상 동작 중에는 볼 이유가 없고, 무언가 이상할 때만 필요한 정보다.
+                // No reason to look at this in normal operation; it is needed only when something
+                // seems wrong.
                 DisclosureGroup("Diagnostics") {
                     LabeledContent(
                         "Event Tap",
@@ -159,7 +168,8 @@ private struct GeneralTab: View {
 }
 
 private extension GeneralTab {
-    /// 허용 전/후 두 자리에서 같은 섹션을 쓴다 — 위치만 다르고 내용은 하나다.
+    /// The same section is used in two places, before and after trust — only the position differs;
+    /// the content is one.
     @ViewBuilder var permissionSection: some View {
         Section("Permissions") {
             LabeledContent("Accessibility") {
@@ -186,8 +196,9 @@ private extension GeneralTab {
     }
 }
 
-/// 온스크린 모드 인디케이터 — 켜기·표시 시점·상시 표시 형태. 시스템 동작(General의 로그인·탈출)과
-/// 성격이 달라 탭을 나눴고, 외양 옵션이 늘어나면 이 탭에 더한다.
+/// On-screen mode indicator — on/off, when it shows, and the form of the persistent display. It is
+/// a different kind of thing from system behavior (login and escape in General), hence a separate
+/// tab; more appearance options go in this tab.
 private struct IndicatorTab: View {
     let appState: AppState
 
@@ -195,20 +206,23 @@ private struct IndicatorTab: View {
         @Bindable var modeIndicator = appState.modeIndicator
         Form {
             Section {
-                // 값·영속·표시 반영 모두 컨트롤러 프로퍼티(didSet)가 책임진다 — 뷰는 바인딩만 한다.
+                // The controller property (didSet) handles the value, persistence and display — the
+                // view only binds.
                 Toggle("Show on-screen mode indicator", isOn: $modeIndicator.isEnabled)
                 Text("A label flashes near the caret (or the focused field) whenever the mode changes.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                // 상시 표시 on/off — 토글과 같은 소유 모델(컨트롤러 프로퍼티 didSet). 상시 표시가
-                // 소음인 사용자의 opt-out이고 기본은 on. 인디케이터가 꺼져 있으면 고를 이유가 없어 비활성.
+                // Persistent display on/off — the same ownership model as the toggle (controller
+                // property didSet). An opt-out for users who find the persistent display noisy; on
+                // by default. Disabled when the indicator is off, since there is nothing to choose.
                 Picker("Show", selection: $modeIndicator.isPersistentEnabled) {
                     Text("Only when the mode changes").tag(false)
                     Text("Also while in Normal or Visual mode").tag(true)
                 }
                 .disabled(!modeIndicator.isEnabled)
-                // 상시 표시의 형태 — 같은 소유 모델. 표시 문구는 탭의 다른 항목처럼 뷰에 둔다.
-                // 상시 표시가 없으면(인디케이터 off 또는 순간 표시만) 형태를 고를 이유가 없어 비활성.
+                // The form of the persistent display — same ownership model. Display text lives in
+                // the view like the tab's other items. Disabled when there is no persistent display
+                // (indicator off, or flash only), since there is no form to choose.
                 Picker("Indicator style", selection: $modeIndicator.style) {
                     Text("Badge near the focused field").tag(ModeIndicatorPresentationStyle.badge)
                     Text("Focused window border").tag(ModeIndicatorPresentationStyle.windowBorder)
@@ -221,14 +235,15 @@ private struct IndicatorTab: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             }
-            // 색은 별도 Section이다 — 위가 "무엇을 언제 띄우는가", 여기가 "어떤 색으로"라
-            // 축이 다르다. 인디케이터가 꺼져 있으면 셋 다 고를 이유가 없어 통째로 비활성.
+            // Colors are a separate Section — above is "what shows and when", here is "in which
+            // color", a different axis. When the indicator is off there is no reason to pick any of
+            // the three, so the whole section is disabled.
             Section("Colors") {
                 ColorPicker("Normal", selection: colorBinding(\.normalColor), supportsOpacity: true)
                 ColorPicker("Insert", selection: colorBinding(\.insertColor), supportsOpacity: true)
                 ColorPicker("Visual", selection: colorBinding(\.visualColor), supportsOpacity: true)
-                // 미설정으로 되돌린다 — 컨트롤러가 키를 지우고 다시 강조색으로 그린다.
-                // 이미 셋 다 미설정이면 할 일이 없다.
+                // Back to unset — the controller removes the keys and draws with the accent color
+                // again. Nothing to do if all three are already unset.
                 Button("Reset to system accent") {
                     modeIndicator.normalColor = nil
                     modeIndicator.insertColor = nil
@@ -248,19 +263,23 @@ private struct IndicatorTab: View {
         .formStyle(.grouped)
     }
 
-    /// 미설정일 때 Picker가 보여 줄 실효 색 — **그 시점 강조색의 sRGB 해석**이다.
+    /// The effective color the Picker shows when unset — **the sRGB interpretation of the accent
+    /// color at that moment**.
     private var accentColor: NSColor {
         NSColor.controlAccentColor.usingColorSpace(.sRGB) ?? .controlAccentColor
     }
 
-    /// `ColorPicker` 바인딩. get은 실효 색(사용자 색 ?? 강조색), set은 컨트롤러 프로퍼티에
-    /// 대입한다 — 영속도 화면 반영도 컨트롤러 몫이고 뷰는 값을 나르기만 한다.
+    /// The `ColorPicker` binding. get returns the effective color (user color ?? accent color); set
+    /// assigns to the controller property — persistence and display both belong to the controller,
+    /// and the view only carries the value.
     ///
-    /// **실효 색과 같으면 대입하지 않는 것이 계약이다**: 색 패널은 열기만 해도 현재 색을 set으로
-    /// 돌려주는데, 그대로 받으면 미설정(= 동적 강조색)이 강조색 **스냅샷**으로 굳어 강조색을
-    /// 바꿔도 따라오지 않고 Reset 버튼만 켜진다. 비교는 hex 문자열로 한다 — `NSColor` 동등성은
-    /// 같은 색이라도 색공간 인스턴스에 흔들린다. 미설정 상태에서 강조색과 똑같은 색을 일부러
-    /// 고르면 계속 미설정으로 남지만, 외양이 같아 관측되지 않는다.
+    /// **Not assigning a value equal to the effective color is the contract**: the color panel sends
+    /// the current color back through set just by opening, and accepting it would freeze unset
+    /// (= the dynamic accent color) into a **snapshot** of the accent color, so changing the accent
+    /// color would no longer be followed and only the Reset button would light up. The comparison
+    /// uses hex strings — `NSColor` equality wobbles with color-space instances even for the same
+    /// color. Deliberately picking exactly the accent color while unset keeps it unset, but that is
+    /// not observable since the appearance is the same.
     private func colorBinding(
         _ keyPath: ReferenceWritableKeyPath<ModeIndicatorController, NSColor?>
     ) -> Binding<Color> {
@@ -277,9 +296,9 @@ private struct IndicatorTab: View {
     }
 }
 
-/// 설정 파일 상태 — **읽기 전용이다.** 설정 편집은 파일이 소유한다. UI가 쓰는 것은 메뉴바의
-/// 앱별 토글 하나뿐이고, 그마저도 재직렬화가 아니라 그 앱의 줄만 고치는 라인 편집이다
-/// (20260809_settings-storage-boundary-and-ui-writes).
+/// Config file status — **read-only.** The file owns config editing. The only thing the UI writes is
+/// the per-app toggle in the menu bar, and even that is a line edit of that app's line, not a
+/// re-serialization (20260809_settings-storage-boundary-and-ui-writes).
 private struct AppsTab: View {
     let appState: AppState
 
@@ -325,11 +344,12 @@ private struct AppsTab: View {
     }
 }
 
-/// 버전 + 업데이트 확인 + 외부 링크.
+/// Version + update check + external links.
 private struct AboutTab: View {
     let updater: SPUUpdater
 
-    /// 번들 Info.plist의 실제 버전(`CFBundleShortVersionString` = MARKETING_VERSION). 하드코딩 드리프트 방지.
+    /// The actual version in the bundle Info.plist (`CFBundleShortVersionString` = MARKETING_VERSION).
+    /// Prevents hard-coded drift.
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
     }
@@ -350,7 +370,8 @@ private struct AboutTab: View {
     }
 }
 
-/// 리터럴 URL 상수 — 여기서만 만들어지므로 항상 유효하다 (`NSImage.menuBarSymbol`과 같은 근거).
+/// Literal URL constants — created only here, so always valid (the same grounds as
+/// `NSImage.menuBarSymbol`).
 private enum AboutLinks {
     static let repository = URL(string: "https://github.com/pilyang/vim-action")!
     static let issues = URL(string: "https://github.com/pilyang/vim-action/issues")!
@@ -358,30 +379,35 @@ private enum AboutLinks {
         string: "https://github.com/pilyang/vim-action/blob/main/docs/KEYBINDINGS.md")!
 }
 
-/// "Event Tap" 행 문구를 (설치 상태, 가로채기 토글)에서 파생한다. `.running`은 탭
-/// 설치·헬스가 정상이라는 뜻일 뿐 가로채기 여부와 무관하므로, off일 땐 "Disabled"로
-/// 표시해야 실제 상태와 어긋나지 않는다 (`MenuBarIndicator.resolve`와 같은 우선순위).
-/// status를 인자로 받는 순수 함수라 단위 테스트가 전 분기를 커버할 수 있다.
+/// Derives the "Event Tap" row text from (install status, interception toggle). `.running` only
+/// means the tap is installed and healthy, regardless of interception, so when interception is off
+/// it must show "Disabled" to match the real state (the same precedence as
+/// `MenuBarIndicator.resolve`). A pure function taking the status as an argument, so unit tests
+/// can cover every branch.
 ///
-/// **앱별 disabled는 여기 들어오지 않는다** — 이 행은 탭 설치·헬스라는 전역 상태를 말하고,
-/// 앱별 off는 Apps 탭의 off 앱 목록과 메뉴바 글리프가 보여준다.
+/// **Per-app disabled does not come in here** — this row speaks of the global state of tap
+/// installation and health; per-app off is shown by the off-app list in the Apps tab and the menu
+/// bar glyph.
 func eventTapStatusText(status: EventTapController.Status, interceptionEnabled: Bool) -> String {
     switch status {
-    // .secureInput도 토글 off면 "Disabled" — 사용자가 끈 상태가 OS 일시 억제 표시보다
-    // 우선한다 (`MenuBarIndicator.resolve`와 같은 우선순위).
+    // .secureInput is also "Disabled" when the toggle is off — the state the user turned off takes
+    // precedence over the OS's temporary suppression display (the same precedence as
+    // `MenuBarIndicator.resolve`).
     case .running, .secureInput:
         interceptionEnabled ? status.displayName : "Disabled"
     default: status.displayName
     }
 }
 
-/// 항목 수만큼 세로로 자라는 값 행(disable 앱 목록·프로파일 목록)을 앞 몇 줄 높이로
-/// 묶고 나머지는 스크롤시킨다. 묶지 않으면 행 하나가 섹션 전체를 밀어낸다.
+/// Bounds a value row that grows vertically with its item count (the disabled-app list, the
+/// profile list) to the height of its first few lines and scrolls the rest. Unbounded, a single
+/// row pushes the whole section away.
 ///
-/// 높이를 **숨긴 앞줄 템플릿으로** 잡는 이유는 둘 다 실측 결과다: 그룹 Form 행 안에서
-/// `ScrollView`에 건 `.frame(maxHeight:)`는 클램프되지 않아 목록이 그대로 다 나오고,
-/// pt 상수로 박자니 SwiftUI `Text`의 줄 높이(16pt)가 같은 폰트의 NSFont 메트릭(19pt)과
-/// 달라 줄 수가 어긋난다. 같은 폰트로 렌더한 앞 N줄이 SwiftUI 기준의 정확한 자다.
+/// Both reasons for taking the height from **a hidden template of the first lines** are
+/// measurements: inside a grouped Form row, `.frame(maxHeight:)` on a `ScrollView` is not clamped
+/// and the whole list shows; and hard-coding a pt constant miscounts lines because the line height
+/// of a SwiftUI `Text` (16pt) differs from the NSFont metric of the same font (19pt). The first N
+/// lines rendered in the same font are the exact ruler by SwiftUI's own measure.
 private struct ScrollingValueList: View {
     let text: String
 
@@ -399,7 +425,7 @@ private struct ScrollingValueList: View {
             .foregroundStyle(.secondary)
     }
 
-    /// 실제 앞 N줄 — 줄 수가 그보다 적으면 그만큼만 차지한다(빈 자리를 남기지 않는다).
+    /// The actual first N lines — with fewer lines it takes only that much (no blank space left).
     private var template: String {
         text.split(separator: "\n", omittingEmptySubsequences: false)
             .prefix(Self.maxVisibleRows)
@@ -407,13 +433,13 @@ private struct ScrollingValueList: View {
     }
 }
 
-/// "Disabled Apps" 행 문구 — 순수 함수라 단위 테스트가 전 분기를 커버한다
-/// (`eventTapStatusText`와 같은 패턴).
+/// "Disabled Apps" row text — a pure function, so unit tests cover every branch (the same pattern
+/// as `eventTapStatusText`).
 func disabledAppsText(_ bundleIDs: Set<String>) -> String {
     bundleIDs.isEmpty ? "None" : bundleIDs.sorted().joined(separator: "\n")
 }
 
-/// "Profiles" 행 문구 — bundle id에 프로파일 표시 이름을 병기한다.
+/// "Profiles" row text — shows the profile display name next to the bundle id.
 func profilesText(_ profiles: [String: AppProfile]) -> String {
     guard !profiles.isEmpty else { return "None" }
     return profiles.sorted { $0.key < $1.key }
@@ -421,10 +447,11 @@ func profilesText(_ profiles: [String: AppProfile]) -> String {
         .joined(separator: "\n")
 }
 
-/// "Kill Switch" 행 문구 — 안전장치 탭이 어느 지점에 설치됐는지 보여준다. 안전장치가
-/// 조용히 부재하는 것이 가장 위험한 실패 모드라, 로그를 보지 않고도 알 수 있어야 한다.
-/// `Session (fallback)`은 HID 생성이 거부된 상태로 우선순위가 밀릴 수 있음을 뜻한다.
-/// 미설치는 권한 대기와 실제 실패를 구분한다 — `eventTapStatusText`와 같은 파생 패턴이다.
+/// "Kill Switch" row text — shows at which point the safety tap is installed. A safety device
+/// silently missing is the most dangerous failure mode, so it must be visible without reading
+/// logs. `Session (fallback)` means HID creation was refused and its priority may be lower. Not
+/// installed is split into waiting for permission and an actual failure — the same derivation
+/// pattern as `eventTapStatusText`.
 func killSwitchStatusText(installation: KillSwitchTap.Installation, isTrusted: Bool) -> String {
     switch installation {
     case .hid: "Active (HID)"
@@ -434,7 +461,7 @@ func killSwitchStatusText(installation: KillSwitchTap.Installation, isTrusted: B
     }
 }
 
-/// 설정 창에 표시할 탭 상태 문구 — macOS 표현은 앱 레이어에만 둔다.
+/// The tap status text shown in the Settings window — macOS wording stays in the app layer only.
 private extension EventTapController.Status {
     var displayName: String {
         switch self {
@@ -448,6 +475,6 @@ private extension EventTapController.Status {
 }
 
 #Preview {
-    // 프리뷰에서는 bootstrap()을 호출하지 않는다 — 탭 설치/폴링 부작용 방지.
+    // Previews do not call bootstrap() — avoids the side effects of tap installation and polling.
     SettingsView(appState: AppState())
 }

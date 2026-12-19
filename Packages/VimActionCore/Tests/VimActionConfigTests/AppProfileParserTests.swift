@@ -9,7 +9,7 @@ private func w(_ path: String, _ kind: ConfigWarning.Kind) -> ConfigWarning {
     warning(path, kind, file: profileFile)
 }
 
-/// 프로파일 한 파일의 파싱 결과. `profile`이 nil이면 파일 통째 실패를 기대한다.
+/// The parse result of one profile file. A nil `profile` expects a whole-file failure.
 struct AppProfileFixture: Sendable, CustomTestStringConvertible {
     let name: String
     let yaml: String
@@ -30,7 +30,7 @@ private func fixture(
 
 let appProfileFixtures: [AppProfileFixture] = [
     fixture(
-        "정상 — 필드 여섯 전부",
+        "valid — all six fields",
         """
         name: Notion
         strategy: accessibility
@@ -57,9 +57,9 @@ let appProfileFixtures: [AppProfileFixture] = [
             actions: [.openLine: .disabled]
         )
     ),
-    fixture("빈 파일", ""),
+    fixture("empty file", ""),
     fixture(
-        "미지 최상위 키는 그 항목만 무시 — M5 필드 선기입 전방 호환",
+        "an unknown top-level key ignores only that entry — forward compatibility for M5 fields written ahead",
         """
         per_element:
           text_area: { strategy: ax }
@@ -71,24 +71,24 @@ let appProfileFixtures: [AppProfileFixture] = [
     ),
 
     // name
-    fixture("name은 표시용 문자열", "name: Slack", AppProfile(name: "Slack")),
+    fixture("name is a display string", "name: Slack", AppProfile(name: "Slack")),
     fixture(
-        "name이 맵이면 무시",
+        "name as a map is ignored",
         "name: { first: Slack }",
         warnings: [w("name", .invalidValue("mapping"))]
     ),
 
-    // strategy — accessibility/keyboard/auto 셋. 그 외는 항목 warn+무시라 형제 필드가 산다.
-    fixture("strategy 미지정은 번들 기본", "name: Slack", AppProfile(name: "Slack")),
-    fixture("strategy: keyboard 명시", "strategy: keyboard", AppProfile(strategy: .keyboard)),
-    fixture("strategy: auto 명시", "strategy: auto", AppProfile(strategy: .auto)),
+    // strategy — accessibility/keyboard/auto. Anything else is warn + ignore for that entry, so sibling fields survive.
+    fixture("unspecified strategy is the bundled default", "name: Slack", AppProfile(name: "Slack")),
+    fixture("strategy: keyboard explicit", "strategy: keyboard", AppProfile(strategy: .keyboard)),
+    fixture("strategy: auto explicit", "strategy: auto", AppProfile(strategy: .auto)),
     fixture(
-        "strategy는 소문자만",
+        "strategy is lowercase only",
         "strategy: Accessibility",
         warnings: [w("strategy", .invalidValue("Accessibility"))]
     ),
     fixture(
-        "어휘 밖 strategy는 그 항목만 무시 — 형제는 생존",
+        "a strategy outside the vocabulary ignores only that entry — siblings survive",
         """
         strategy: hybrid
         name: Slack
@@ -97,25 +97,25 @@ let appProfileFixtures: [AppProfileFixture] = [
         warnings: [w("strategy", .invalidValue("hybrid"))]
     ),
     fixture(
-        "strategy가 맵이면 무시",
+        "strategy as a map is ignored",
         "strategy: { mode: accessibility }",
         warnings: [w("strategy", .invalidValue("mapping"))]
     ),
 
-    // keyboard_family — strategy와 같은 규칙. 명시 전용이라 미지정 = key_mapping이다.
-    fixture("keyboard_family 미지정은 key_mapping", "name: Slack", AppProfile(name: "Slack")),
+    // keyboard_family — same rules as strategy. Explicit-only, so unspecified = key_mapping.
+    fixture("unspecified keyboard_family is key_mapping", "name: Slack", AppProfile(name: "Slack")),
     fixture(
-        "keyboard_family: force_text 명시",
+        "keyboard_family: force_text explicit",
         "keyboard_family: force_text",
         AppProfile(keyboardFamily: .forceText)
     ),
     fixture(
-        "keyboard_family: key_mapping 명시는 미지정과 같다",
+        "explicit keyboard_family: key_mapping is the same as unspecified",
         "keyboard_family: key_mapping",
         AppProfile(keyboardFamily: .keyMapping)
     ),
     fixture(
-        "어휘 밖 keyboard_family는 그 항목만 무시 — 형제는 생존",
+        "a keyboard_family outside the vocabulary ignores only that entry — siblings survive",
         """
         keyboard_family: force-text
         name: Slack
@@ -124,19 +124,19 @@ let appProfileFixtures: [AppProfileFixture] = [
         warnings: [w("keyboard_family", .invalidValue("force-text"))]
     ),
     fixture(
-        "keyboard_family도 소문자만",
+        "keyboard_family is lowercase only too",
         "keyboard_family: Force_Text",
         warnings: [w("keyboard_family", .invalidValue("Force_Text"))]
     ),
 
-    // scroll — 1...200 정수만. 스크롤은 카운트와 곱해지는 증폭 축이라 상한이 있다.
+    // scroll — integers in 1...200 only. Scroll is an amplifying axis multiplied by the count, so it is capped.
     fixture(
-        "scroll 경계값 1·200은 유효",
+        "scroll boundary values 1 and 200 are valid",
         "scroll: { half_page_lines: 1, full_page_lines: 200 }",
         AppProfile(halfPageLines: 1, fullPageLines: 200)
     ),
     fixture(
-        "scroll 범위 밖은 그 항목만 무시 — 형제는 생존",
+        "an out-of-range scroll ignores only that entry — siblings survive",
         """
         scroll:
           half_page_lines: 0
@@ -146,7 +146,7 @@ let appProfileFixtures: [AppProfileFixture] = [
         warnings: [w("scroll.half_page_lines", .invalidValue("0"))]
     ),
     fixture(
-        "scroll 상한 초과·비정수는 무시",
+        "scroll above the cap or non-integer is ignored",
         """
         scroll:
           half_page_lines: 201
@@ -158,19 +158,19 @@ let appProfileFixtures: [AppProfileFixture] = [
         ]
     ),
     fixture(
-        "scroll 안의 미지 키",
+        "unknown key inside scroll",
         "scroll: { lines: 5 }",
         warnings: [w("scroll.lines", .unknownKey)]
     ),
     fixture(
-        "scroll이 맵이 아니면 통째 무시",
+        "scroll that is not a map is ignored wholesale",
         "scroll: [20, 40]",
         warnings: [w("scroll", .invalidValue("sequence"))]
     ),
 
     // motions
     fixture(
-        "모션 시퀀스는 순서를 보존한다",
+        "motion sequences preserve order",
         "motions: { document_start: [cmd-up, cmd-left] }",
         AppProfile(
             motions: [
@@ -179,39 +179,39 @@ let appProfileFixtures: [AppProfileFixture] = [
         )
     ),
     fixture(
-        "빈 배열은 disable이 아니라 무시 — 끄려면 disabled로 명시해야 한다",
+        "an empty array is ignored, not disable — turning off requires an explicit disabled",
         "motions: { document_end: [] }",
         warnings: [w("motions.document_end", .invalidValue("[]"))]
     ),
     fixture(
-        "토큰 하나가 깨지면 그 모션 항목 전체를 버린다",
+        "if one token is broken, the whole motion entry is dropped",
         "motions: { document_end: [cmd-down, Cmd-Up] }",
         warnings: [w("motions.document_end[1]", .invalidKeyStroke("Cmd-Up"))]
     ),
     fixture(
-        "disabled는 소문자만",
+        "disabled is lowercase only",
         "motions: { document_end: Disabled }",
         warnings: [w("motions.document_end", .invalidValue("Disabled"))]
     ),
     fixture(
-        "모션 값이 시퀀스도 disabled도 아니면 무시",
+        "a motion value that is neither a sequence nor disabled is ignored",
         "motions: { document_end: 3 }",
         warnings: [w("motions.document_end", .invalidValue("3"))]
     ),
     fixture(
-        "미지 모션명",
+        "unknown motion name",
         "motions: { teleport: [cmd-down] }",
         warnings: [w("motions.teleport", .unknownKey)]
     ),
     fixture(
-        "append 전용 이름은 미지 모션명이다 — base를 재정의해야 한다",
+        "append-only names are unknown motion names — override the base instead",
         "motions: { char_right_for_append: [right] }",
         warnings: [w("motions.char_right_for_append", .unknownKey)]
     ),
 
-    // actions — v1 값은 disabled만이고 시퀀스 재정의가 없다.
+    // actions — v1 values are disabled only, with no sequence overrides.
     fixture(
-        "액션 어휘 5종",
+        "the five action vocabulary entries",
         """
         actions:
           open_line: disabled
@@ -227,38 +227,38 @@ let appProfileFixtures: [AppProfileFixture] = [
             ])
     ),
     fixture(
-        "액션 시퀀스 재정의 — 자기 키 교체",
+        "action sequence override — replaces the action's own key",
         "actions: { open_line: [shift-return] }",
         AppProfile(actions: [.openLine: .strokes([ConfigKeyStroke(.return, [.shift])])])
     ),
     fixture(
-        "자기 키가 없는 scroll은 시퀀스를 받지 않는다 — 재정의는 line_down/line_up 모션 몫",
+        "scroll, which has no key of its own, takes no sequence — overriding belongs to the line_down/line_up motions",
         "actions: { scroll: [page_down] }",
         warnings: [w("actions.scroll", .invalidValue("sequence"))]
     ),
     fixture(
-        "scroll도 disable은 유효하다",
+        "disable is valid for scroll too",
         "actions: { scroll: disabled }",
         AppProfile(actions: [.scroll: .disabled])
     ),
     fixture(
-        "액션 값은 시퀀스이거나 disabled다",
+        "an action value is either a sequence or disabled",
         "actions: { open_line: enabled }",
         warnings: [w("actions.open_line", .invalidValue("enabled"))]
     ),
     fixture(
-        "액션 시퀀스의 토큰 하나가 깨지면 항목 전체 폐기 — 반쯤 맞는 시퀀스 금지",
+        "if one token of an action sequence is broken, the whole entry is dropped — no half-right sequences",
         "actions: { open_line: [shift-return, nope] }",
         warnings: [w("actions.open_line[1]", .invalidKeyStroke("nope"))]
     ),
     fixture(
-        "미지 액션명",
+        "unknown action name",
         "actions: { teleport: disabled }",
         warnings: [w("actions.teleport", .unknownKey)]
     ),
 ]
 
-@Test("프로파일 파싱", arguments: appProfileFixtures)
+@Test("profile parsing", arguments: appProfileFixtures)
 func appProfileParsing(_ fixture: AppProfileFixture) {
     let outcome = AppProfileParser.parse(fixture.yaml, file: profileFile)
 
@@ -267,7 +267,7 @@ func appProfileParsing(_ fixture: AppProfileFixture) {
     #expect(outcome.error == nil)
 }
 
-@Test("파일 통째 파싱 실패는 부재 취급 + 에러 반환")
+@Test("a whole-file parse failure is treated as absent + returns an error")
 func appProfileWholeFileFailure() {
     let outcome = AppProfileParser.parse("motions:\n  - x\n bad: :", file: profileFile)
 
@@ -276,7 +276,7 @@ func appProfileWholeFileFailure() {
     #expect(outcome.warnings.isEmpty)
 }
 
-@Test("append 전용 모션은 base 모션의 재정의를 상속한다")
+@Test("append-only motions inherit the base motion's override")
 func appendMotionInheritsBaseOverride() {
     let strokes = ConfigOverride.strokes([ConfigKeyStroke(.end)])
     let profile = AppProfile(motions: [.lineEnd: strokes, .charRight: .disabled])

@@ -9,7 +9,7 @@ import Testing
 import VimEngine
 @testable import VimAction
 
-/// 합성 CGEvent(virtualKey + flags) → 기대 `Key` 픽스처.
+/// Fixture: synthetic CGEvent (virtualKey + flags) → expected `Key`.
 struct KeyTranslationFixture: Sendable, CustomTestStringConvertible {
     var name: String
     var virtualKey: CGKeyCode
@@ -26,29 +26,29 @@ struct KeyTranslationFixture: Sendable, CustomTestStringConvertible {
     var testDescription: String { name }
 }
 
-/// 레이아웃과 무관하게 성립하는 케이스 — 특수키는 keycode로 직접 매칭되고,
-/// 화살표/펑션 키는 어느 레이아웃에서든 비출력 문자라 nil이다.
+/// Cases that hold regardless of layout — special keys match directly by keycode, and
+/// arrow/function keys produce no printable character on any layout, so they are nil.
 let layoutInvariantFixtures: [KeyTranslationFixture] = [
-    // 1. 특수키 4종 — keycode 기반, modifiers 없음
+    // 1. The 4 special keys — keycode-based, no modifiers
     .init("Esc → .escape", kVK_Escape, [], .escape),
     .init("Return → .enter", kVK_Return, [], .enter),
     .init("Tab → .tab", kVK_Tab, [], .tab),
     .init("Space → .space", kVK_Space, [], .space),
 
-    // 2. 특수키 + modifier — escape 옵션 시나리오의 핵심 입력
+    // 2. Special key + modifier — the core input of the escape option scenarios
     .init("Cmd+Space → space+[command]", kVK_Space, [.maskCommand], Key(.space, [.command])),
     .init("Cmd+Esc → escape+[command]", kVK_Escape, [.maskCommand], Key(.escape, [.command])),
 
-    // 3. 번역 불가 → nil (호출측 무조건 통과)
+    // 3. Untranslatable → nil (the caller passes it through unconditionally)
     .init("Left arrow → nil", kVK_LeftArrow, [], nil),
     .init("Up arrow → nil", kVK_UpArrow, [], nil),
     .init("F1 → nil", kVK_F1, [], nil),
 ]
 
-/// 문자 키는 현재 ASCII-capable 레이아웃으로 번역되므로, keycode↔문자 짝이
-/// QWERTY 계열 레이아웃에서만 성립한다 — 비-QWERTY 머신에서는 테스트가 skip된다.
+/// Character keys are translated through the current ASCII-capable layout, so the keycode↔character pairs
+/// hold only on QWERTY-family layouts — on non-QWERTY machines the test is skipped.
 let qwertyCharacterFixtures: [KeyTranslationFixture] = [
-    // 1. 단순 문자
+    // 1. Plain characters
     .init("h", kVK_ANSI_H, [], .char("h")),
     .init("j", kVK_ANSI_J, [], .char("j")),
     .init("k", kVK_ANSI_K, [], .char("k")),
@@ -56,12 +56,12 @@ let qwertyCharacterFixtures: [KeyTranslationFixture] = [
     .init("w", kVK_ANSI_W, [], .char("w")),
     .init("g", kVK_ANSI_G, [], .char("g")),
 
-    // 2. shift 흡수 — shift는 문자에 반영되고 modifiers에 남지 않는다
+    // 2. Shift absorbed — shift is reflected in the character and does not remain in modifiers
     .init("Shift+4 → $", kVK_ANSI_4, [.maskShift], .char("$")),
     .init("Shift+g → G", kVK_ANSI_G, [.maskShift], .char("G")),
     .init("Shift+6 → ^", kVK_ANSI_6, [.maskShift], .char("^")),
 
-    // 3. modifier는 벗기고 base 문자 추출
+    // 3. Modifiers are stripped and the base character extracted
     .init("Ctrl+D → d+[control]", kVK_ANSI_D, [.maskControl], .char("d", [.control])),
     .init("Opt+A → a+[option]", kVK_ANSI_A, [.maskAlternate], .char("a", [.option])),
     .init(
@@ -69,26 +69,26 @@ let qwertyCharacterFixtures: [KeyTranslationFixture] = [
         kVK_ANSI_F, [.maskCommand, .maskAlternate], .char("f", [.command, .option])
     ),
 
-    // 4. shift+modifier 동시 — shift만 문자에 반영, 나머지는 modifiers로
+    // 4. Shift + modifier together — only shift goes into the character, the rest into modifiers
     .init(
         "Cmd+Shift+G → G+[command]",
         kVK_ANSI_G, [.maskCommand, .maskShift], .char("G", [.command])
     ),
 
-    // 5. caps lock 무시 — base 문자에는 shift만 반영한다
+    // 5. Caps lock ignored — only shift is reflected in the base character
     .init("CapsLock+j → j", kVK_ANSI_J, [.maskAlphaShift], .char("j")),
 ]
 
 @MainActor
 struct KeyTranslatorTests {
-    @Test("CGEvent(keyDown) → Key 번역 — 레이아웃 불변", arguments: layoutInvariantFixtures)
+    @Test("CGEvent(keyDown) → Key translation — layout-invariant", arguments: layoutInvariantFixtures)
     func translateLayoutInvariant(_ fixture: KeyTranslationFixture) throws {
         try assertTranslation(fixture)
     }
 
     @Test(
-        "CGEvent(keyDown) → Key 번역 — QWERTY 문자",
-        .enabled("keycode↔문자 기대값이 QWERTY 계열 레이아웃에서만 성립한다") {
+        "CGEvent(keyDown) → Key translation — QWERTY characters",
+        .enabled("the keycode↔character expectations hold only on QWERTY-family layouts") {
             await isQwertyLayout()
         },
         arguments: qwertyCharacterFixtures
@@ -100,17 +100,17 @@ struct KeyTranslatorTests {
     private func assertTranslation(_ fixture: KeyTranslationFixture) throws {
         let event = try #require(
             CGEvent(keyboardEventSource: nil, virtualKey: fixture.virtualKey, keyDown: true),
-            "합성 CGEvent 생성 실패: \(fixture.name)"
+            "Failed to create a synthetic CGEvent: \(fixture.name)"
         )
         event.flags = fixture.flags
 
         #expect(KeyTranslator.translate(event) == fixture.expected, "\(fixture.name)")
     }
 
-    @Test("문자 번역이 레이아웃 데이터를 캐시하고, 무효화 후 재조회한다")
+    @Test("Character translation caches the layout data and looks it up again after invalidation")
     func layoutCacheInvalidationRefetches() throws {
-        // 물리 J 키는 어느 ASCII-capable 레이아웃에서든 출력 가능한 문자로 번역된다 —
-        // 특정 문자를 기대하지 않으므로 QWERTY 조건 없이 성립한다.
+        // The physical J key translates to a printable character on any ASCII-capable layout —
+        // no specific character is expected, so this holds without the QWERTY condition.
         let event = try #require(
             CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_J), keyDown: true)
         )
@@ -125,15 +125,15 @@ struct KeyTranslatorTests {
         #expect(KeyTranslator.cachedLayoutData != nil)
     }
 
-    @Test("keyDown 외 타입 → nil (total function 계약)")
+    @Test("Types other than keyDown → nil (total function contract)")
     func nonKeyDownReturnsNil() throws {
-        // keyUp의 j — 타입 가드가 없다면 keyDown과 동일하게 .char("j")로 번역되는 입력.
+        // j on keyUp — without the type guard this input would translate to .char("j") just like keyDown.
         let keyUp = try #require(
             CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_J), keyDown: false)
         )
         #expect(KeyTranslator.translate(keyUp) == nil)
 
-        // 실제 flagsChanged가 나르는 modifier keycode 형태 (Shift 단독 누름).
+        // The modifier keycode form an actual flagsChanged carries (Shift pressed alone).
         let flagsChanged = try #require(
             CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Shift), keyDown: true)
         )
@@ -143,7 +143,7 @@ struct KeyTranslatorTests {
     }
 }
 
-/// 역조회 픽스처 — 레이아웃 ID와 기대 표. 기대값은 세션 초입 프로브 실측이다
+/// Reverse lookup fixture — layout ID and the expected table. The expected values were measured by a probe early in the session
 /// (`20260806_non-qwerty-command-key-handling.md`).
 struct ReverseLookupFixture: Sendable, CustomTestStringConvertible {
     var name: String
@@ -154,32 +154,32 @@ struct ReverseLookupFixture: Sendable, CustomTestStringConvertible {
 }
 
 let reverseLookupFixtures: [ReverseLookupFixture] = [
-    // 대조군 — ANSI 상수 그대로여야 한다.
+    // Control group — must match the ANSI constants as is.
     .init(
-        name: "US(QWERTY): 6/7/8/9 그대로",
+        name: "US(QWERTY): 6/7/8/9 unchanged",
         inputSourceID: "com.apple.keylayout.US",
         expected: ["z": 6, "x": 7, "c": 8, "v": 9]),
-    // AZERTY — z만 W 자리로 옮겨가고 x/c/v는 QWERTY와 같다 (하단열이 w,x,c,v).
+    // AZERTY — only z moves to the W position; x/c/v are the same as QWERTY (the bottom row is w,x,c,v).
     .init(
-        name: "French(AZERTY): z→13, 나머지 그대로",
+        name: "French(AZERTY): z→13, the rest unchanged",
         inputSourceID: "com.apple.keylayout.French",
         expected: ["z": 13, "x": 7, "c": 8, "v": 9]),
-    // Dvorak — 4키 전부 재배열.
+    // Dvorak — all 4 keys rearranged.
     .init(
-        name: "Dvorak: 4키 전부 재배열",
+        name: "Dvorak: all 4 keys rearranged",
         inputSourceID: "com.apple.keylayout.Dvorak",
         expected: ["z": 44, "x": 11, "c": 34, "v": 47]),
 ]
 
-/// 역조회(`commandKeyCodes(in:)`)를 **실 레이아웃 데이터**로 단언한다 — TIS 설치 목록에서
-/// 입력 소스 **전환 없이** 데이터를 가져오므로 헤드리스로 돌고 머신의 활성 레이아웃과
-/// 무관하다 (세션 초입 프로브로 확인 — 목록이 시스템 동봉 레이아웃 251종을 반환했다).
+/// Asserts the reverse lookup (`commandKeyCodes(in:)`) against **real layout data** — the data comes from
+/// the TIS installed list **without switching** the input source, so it runs headless and independent of the
+/// machine's active layout (confirmed by a probe early in the session — the list returned 251 bundled system layouts).
 @MainActor
 struct CommandKeyReverseLookupTests {
-    @Test("실 레이아웃 데이터 역조회", arguments: reverseLookupFixtures)
+    @Test("Reverse lookup on real layout data", arguments: reverseLookupFixtures)
     func reverseLookupAgainstInstalledLayout(_ fixture: ReverseLookupFixture) {
-        // 시스템 동봉 레이아웃이라 사실상 항상 있다 — 미존재(향후 macOS가 빼는 경우)만
-        // 방어적으로 건너뛴다. 단언 자체를 조건부로 만들지 않기 위한 최소한의 가드다.
+        // Bundled system layouts, so practically always present — only absence (if a future macOS drops one)
+        // is defensively skipped. A minimal guard so the assertion itself does not become conditional.
         guard let layoutData = Self.installedLayoutData(inputSourceID: fixture.inputSourceID)
         else { return }
 
@@ -187,7 +187,7 @@ struct CommandKeyReverseLookupTests {
             KeyTranslator.commandKeyCodes(in: layoutData) == fixture.expected, "\(fixture.name)")
     }
 
-    /// TIS 설치 목록(키보드 레이아웃 한정)에서 ID로 레이아웃 데이터를 찾는다.
+    /// Finds layout data by ID in the TIS installed list (keyboard layouts only).
     private static func installedLayoutData(inputSourceID: String) -> Data? {
         let filter =
             [kTISPropertyInputSourceType as String: kTISTypeKeyboardLayout as String]

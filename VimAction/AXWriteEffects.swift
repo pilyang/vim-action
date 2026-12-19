@@ -7,53 +7,53 @@ import Foundation
 import os
 import VimEngine
 
-/// **`AXWriteOutcome`이 값으로 돌려준 소비자 행동을 실제 효과로 실행하는 지점** — 보고 1건,
-/// 관측 로그, 전용 요약 버킷이 여기서 나간다.
+/// **Where the consumer behaviors that `AXWriteOutcome` returns as values are carried out as real
+/// effects** — the single report, the observation log and the dedicated summary buckets go out from here.
 ///
-/// 분류(`AXWriteOutcome.classify`)와 실행이 갈려 있는 이유는 그 타입의 doc 주석에 있다: 분류가
-/// 로깅까지 하면 default-deny 화이트리스트 표를 테스트로 고정할 수 없다. 반대로 여기는 표를
-/// 다시 판정하지 않는다 — 클래스마다 무엇을 할지만 안다.
+/// Why classification (`AXWriteOutcome.classify`) and execution are split is in that type's doc comment:
+/// if classification also logged, the default-deny whitelist table could not be pinned by tests.
+/// Conversely, this type does not re-judge the table — it only knows what to do per class.
 ///
-/// **수명은 execute 1회**(= 키 입력 1건)다. 그것이 두 계약의 근거다:
-///   ① 보고는 인스턴스당 최대 1회로 접힌다 — "실행 실패 보고는 원인 키 입력 1건당 최대 1회".
-///      `100j`가 액션 100건으로 전개되는 구조라, 접지 않으면 한 근본 원인이 100건으로 세어져
-///      폭주 임계를 즉시 넘긴다. 임계 상향으로는 못 고친다 — 보고 수가 사용자가 친 카운트에
-///      비례하기 때문이다.
-///   ② 로그는 발생마다가 아니라 **요약 1줄**이다 (`KeyboardAdapter`의 미지원·레이아웃 버킷과
-///      같은 형태). 같은 이유로 error 로그도 도배되면 안 된다.
+/// **Its lifetime is one execute** (= one key input). That is the basis for two contracts:
+///   ① Reports fold to at most one per instance — "at most one execution failure report per causing
+///      key input". `100j` expands into 100 actions, so without folding, one root cause counts as 100
+///      and crosses the burst threshold at once. Raising the threshold cannot fix it — the report count
+///      is proportional to the count the user typed.
+///   ② Logging is **one summary line**, not one per occurrence (the same shape as `KeyboardAdapter`'s
+///      unsupported and layout buckets). For the same reason error logs must not flood either.
 ///
-/// 게시 직렬 큐 위에서만 산다 — `now` seam이 그 큐에서 불리는 것이 실패 시각 캡처 계약의
-/// 전부다 (아래 `apply` 주석).
+/// It lives only on the serial post queue — the `now` seam being called on that queue is the whole of
+/// the failure-time capture contract (see the `apply` comment below).
 nonisolated struct AXWriteEffects {
-    /// 클래스별 누적 — 개수와 **첫 액션 1개**만 든다 (요약에 쓰는 것이 그뿐이라 액션을 쌓지
-    /// 않는다, 기존 버킷과 같은 규칙).
+    /// Per-class tally — holds only the count and **the first action** (the summary uses nothing else,
+    /// so actions are not accumulated; the same rule as the existing buckets).
     private struct Bucket {
         var count: Int
         let first: VimAction
     }
 
-    /// 관측 로그가 앱을 특정하는 수단. `.illegalArgument` 빈도는 **비-0 표본이 다시 나오면
-    /// 보고 승격을 재심사하는 판정 데이터**인데, 어느 앱이 거부했는지 모르면 "오프셋 공간
-    /// 불일치"라는 신호가 아무 데도 쓸 수 없는 숫자가 된다.
+    /// How the observation log identifies the app. `.illegalArgument` frequency is **decision data for
+    /// re-examining promotion to a report if non-zero samples show up again**, and without knowing which
+    /// app refused, the "offset space mismatch" signal becomes a number no one can use.
     private let bundleID: String?
 
-    /// 실패 보고 seam — `EventTapController.reportExecutionFailure(at:)`로 가는 통로다.
-    /// 주입인 이유는 `ActionExecutor.postEvent`와 같다(테스트가 배선을 동기로 관측한다)이고,
-    /// 시각을 인자로 싣는 이유는 아래 `apply`에 있다.
+    /// Failure report seam — the channel to `EventTapController.reportExecutionFailure(at:)`.
+    /// It is injected for the same reason as `ActionExecutor.postEvent` (tests observe the wiring
+    /// synchronously); why it carries the time as an argument is explained in `apply` below.
     private let report: @Sendable (TimeInterval) -> Void
 
-    /// 실패 시각 캡처 seam. 프로덕션은 `systemUptime`(단조 증가)이다.
+    /// Failure-time capture seam. Production uses `systemUptime` (monotonic).
     private let now: @Sendable () -> TimeInterval
 
     private var buckets: [AXWriteOutcome: Bucket] = [:]
 
-    /// **되읽어 검증 불일치 전용 버킷** — `AXWriteOutcome`이 아니라 별도 필드인 것이 계약이다.
-    /// 저 enum은 `AXError` 16 → 7 분류표 그 자체이고 검증 불일치는 `AXError`가 아니다(쓰기는
-    /// `.success`였고, 어긋난 것은 그 뒤의 착지다). 표에 섞으면 전수 스윕이 표현할 수 없는
-    /// 케이스를 안게 된다.
+    /// **Dedicated bucket for read-back verification mismatches** — that it is a separate field and not an
+    /// `AXWriteOutcome` is the contract. That enum is the `AXError` 16 → 7 classification table itself, and a
+    /// verification mismatch is not an `AXError` (the write was `.success`; what went wrong is the landing
+    /// after it). Mixing it into the table would leave a case the exhaustive sweep cannot express.
     private var verifyMismatch: Bucket?
 
-    /// 이미 보고했는가 — 위 계약 ①의 래치다.
+    /// Already reported? — the latch for contract ① above.
     private var reported = false
 
     init(
@@ -66,19 +66,20 @@ nonisolated struct AXWriteEffects {
         self.now = now
     }
 
-    /// AX 쓰기 1건의 결과를 반영한다.
+    /// Records the result of one AX write.
     ///
-    /// **실패 시각은 여기서 — 게시 큐에서 — 캡처한다.** 카운터는 컨트롤러의 MainActor 격리
-    /// 안에서만 돌므로 보고는 메인 홉을 타는데(`FailureBurstCounter` 주석), 홉이 착지한
-    /// 시각으로 세면 메인 스톨 뒤 뭉쳐 착지한 보고들이 1초 창에 몰려
-    /// **거짓 트립**한다. 시각만 실어 보내면 창 판정은 실제로 실패가 난 시점을 본다
-    /// (`20260813_ax-write-failure-whitelist-no-fallback-axes.md`).
+    /// **The failure time is captured here — on the post queue.** The counter runs only inside the
+    /// controller's MainActor isolation, so the report takes a main hop (`FailureBurstCounter` comment);
+    /// counting by the hop's landing time would bunch reports that land together after a main stall into
+    /// the 1-second window and **trip falsely**. Sending only the time lets the window check see when the
+    /// failure actually happened (`20260813_ax-write-failure-whitelist-no-fallback-axes.md`).
     ///
-    /// `.failure` 외에는 보고하지 않는다 — 보고 의미론이 "실행을 시도했는데 깨졌다"뿐이라는
-    /// default-deny의 실행 측 절반이다. 스킵 클래스들은 집계만 되고 요약에서 갈라져 나간다.
+    /// Nothing but `.failure` is reported — the execution half of default-deny, where reporting means only
+    /// "execution was attempted and broke". Skip classes are only tallied and split out in the summary.
     ///
-    /// 이 함수는 **다음 액션을 실행할지 정하지 않는다** — "첫 실패에서 execute 잔여를 통째로
-    /// 스킵"은 드라이버 루프의 구조라 호출자(실행 드라이버)가 outcome을 보고 정한다.
+    /// This function **does not decide whether to run the next action** — "skip the rest of the execute on
+    /// the first failure" is the driver loop's structure, so the caller (the execution driver) decides from
+    /// the outcome.
     mutating func apply(_ outcome: AXWriteOutcome, action: VimAction) {
         if var bucket = buckets[outcome] {
             bucket.count += 1
@@ -92,15 +93,16 @@ nonisolated struct AXWriteEffects {
         report(now())
     }
 
-    /// 되읽어 검증(파괴 단계 게시 전 선택 착지 확인)이 상한 안에 수렴하지 못했다.
+    /// Read-back verification (checking the selection landed before posting the destructive step) did not
+    /// converge within the limit.
     ///
-    /// **보고가 아니다** — 쓰기는 `.success`였고 파괴 단계는 시도 전이다. 남기는 것은 전용
-    /// 버킷의 **상시 `.notice`** 한 줄이며 `.illegalArgument` 관측 로그와 같은 규칙·같은
-    /// 이유다: 이 빈도와 번들 ID가 Visual 양단 검증 승격과 오프셋 공간 문제 판정의 **사후
-    /// 회수 데이터**다(`log show`).
+    /// **Not a report** — the write was `.success` and the destructive step has not been tried. What is left
+    /// is one **persistent `.notice`** line in the dedicated bucket, under the same rule and for the same
+    /// reason as the `.illegalArgument` observation log: this frequency and bundle ID are the **after-the-fact
+    /// data** (`log show`) for promoting Visual both-end verification and for judging offset space problems.
     ///
-    /// 실행 흐름(무동작 + execute 잔여 중단)은 여기서 정하지 않는다 — `apply`와 같은 규칙으로
-    /// 호출자(실행 드라이버) 몫이다.
+    /// The execution flow (no-op + abort the rest of the execute) is not decided here — by the same rule as
+    /// `apply`, it is up to the caller (the execution driver).
     mutating func noteVerifyMismatch(action: VimAction) {
         if var bucket = verifyMismatch {
             bucket.count += 1
@@ -110,48 +112,48 @@ nonisolated struct AXWriteEffects {
         }
     }
 
-    /// 클래스별 누적 — 요약 로그는 단언할 수 없으므로(os.Logger) **버킷이 섞이지 않는다**를
-    /// 테스트가 여기로 본다. 섞이면 심사자가 앱의 정적 미지원(강등 신호)과 일시적 경합을
-    /// 구분하지 못한다.
+    /// Per-class tally — the summary log cannot be asserted (os.Logger), so tests look here to check that
+    /// **buckets do not mix**. If they mixed, a reviewer could not tell an app's static lack of support
+    /// (a demotion signal) from transient contention.
     func count(of outcome: AXWriteOutcome) -> Int { buckets[outcome]?.count ?? 0 }
 
-    /// 위 전용 버킷의 누적 — 같은 이유로 테스트가 여기로 본다.
+    /// Tally of the dedicated bucket above — tests look here for the same reason.
     var verifyMismatchCount: Int { verifyMismatch?.count ?? 0 }
 
-    /// execute 끝에서 1회 — 클래스마다 최대 한 줄이다.
+    /// Once at the end of an execute — at most one line per class.
     func logSummary() {
         if let bucket = verifyMismatch {
             Logger.eventTap.notice(
-                "AX 되읽어 검증 불일치 — 무동작 스킵 ×\(bucket.count, privacy: .public) [\(self.bundleID ?? "앱 미상", privacy: .public)]: \(String(describing: bucket.first), privacy: .public)"
+                "AX read-back verification mismatch — no-op skip ×\(bucket.count, privacy: .public) [\(self.bundleID ?? "unknown app", privacy: .public)]: \(String(describing: bucket.first), privacy: .public)"
             )
         }
         for row in Self.summaryRows {
             guard let bucket = buckets[row.outcome] else { continue }
             #if !DEBUG
-            // 스킵 2종 요약은 관례대로 DEBUG 빌드 전용이다 — 기존 미지원·레이아웃·프로파일
-            // 버킷과 같은 편이며, 릴리스에서 살아남아야 하는 것은 error와 관측 `.notice`뿐이다.
+            // By convention the two skip summaries are DEBUG-build only — on the same side as the existing
+            // unsupported, layout and profile buckets; only errors and the observation `.notice` must survive in release.
             if row.level == .debug { continue }
             #endif
             Logger.eventTap.log(
                 level: row.level,
-                "\(row.label, privacy: .public) ×\(bucket.count, privacy: .public) [\(self.bundleID ?? "앱 미상", privacy: .public)]: \(String(describing: bucket.first), privacy: .public)"
+                "\(row.label, privacy: .public) ×\(bucket.count, privacy: .public) [\(self.bundleID ?? "unknown app", privacy: .public)]: \(String(describing: bucket.first), privacy: .public)"
             )
         }
     }
 
-    /// 요약 표 — **클래스별 로그 레벨이 곧 계약이다.** `.success`가 없는 것도 계약이다(성공은
-    /// 로그를 남기지 않는다).
+    /// Summary table — **the log level per class is the contract.** That `.success` is absent is also the
+    /// contract (success leaves no log).
     ///
-    /// `.illegalArgument`만 `.default`이고 `#if DEBUG` 밖인 것이 관례에서 벗어난 자리다: 이 로그는
-    /// 도그푸딩 중 켜 둔 stream이 아니라 **사후에** 읽히는 판정 데이터라 디스크에 영속돼야
-    /// 하고(`.info`는 macOS가 메모리에만 두다 버린다), `.debug`로 두면
-    /// 재심사가 볼 것이 남지 않는다.
+    /// Only `.illegalArgument` is `.default` and outside `#if DEBUG`, a departure from convention: this log
+    /// is decision data read **after the fact**, not a stream left on during dogfooding, so it must persist
+    /// to disk (macOS keeps `.info` only in memory and then discards it), and as `.debug` nothing would be
+    /// left for the re-examination to look at.
     private static let summaryRows: [(outcome: AXWriteOutcome, level: OSLogType, label: String)] = [
-        (.failure, .error, "AX 쓰기 실패 — 보고됨"),
-        (.illegalArgument, .default, "AX 쓰기 거부(illegalArgument) — 관측 전용"),
-        (.unsupportedSkip, .debug, "AX 미지원 스킵"),
-        (.contentionSkip, .debug, "AX 경합 스킵"),
-        (.apiDisabled, .error, "AX 권한 회수(apiDisabled) — 쓰기 불가"),
-        (.unexpected, .error, "AX 미지 응답 — 미보고 스킵"),
+        (.failure, .error, "AX write failed — reported"),
+        (.illegalArgument, .default, "AX write refused (illegalArgument) — observation only"),
+        (.unsupportedSkip, .debug, "AX unsupported skip"),
+        (.contentionSkip, .debug, "AX contention skip"),
+        (.apiDisabled, .error, "AX permission revoked (apiDisabled) — cannot write"),
+        (.unexpected, .error, "AX unknown response — unreported skip"),
     ]
 }

@@ -1,37 +1,37 @@
-# AX 호출은 메인 밖에서 하고, 메시징 타임아웃은 50ms 단일 상수다
+# AX calls happen off main, and the messaging timeout is a single 50ms constant
 
-- **결정일**: 2026-08-02
+- **Decided**: 2026-08-02
 
-## 결정
+## Decision
 
-- 탭 콜백과 메인 스레드는 AX 를 호출하지 않는다. 탭 생존을 지키는 것은 타임아웃 값이 아니라 이 배치다
-- 리졸버는 알림 두 경로(`NSWorkspace` 앱 활성화, `AXObserver` 포커스 요소 변경)에서 전용 직렬 큐로 계열을 읽는다. 콜백은 캐시만 읽는다
-- 계열과 pid 는 키 입력 시점에 콜백이 캐시에서 읽어 `DispatchContext` 에 싣는다. 게시 큐가 나중에 캐시를 읽지 않는다
-- 캐럿 주변은 게시 직렬 큐에서 액션 처리 시점에 lazy 로 읽는다(`AXSelectedTextRange` + `AXNumberOfCharacters` + `AXStringForRange` 창). `AXValue` 전체 읽기는 키당 경로에 넣지 않는다
-- 메시징 타임아웃은 `AXRead.messagingTimeout` 50ms 하나를 모든 경로가 공유한다. 캡은 병적 정지가 큐를 잡아두는 것을 자르는 차단기다
+- The tap callback and the main thread do not call AX. What keeps the tap alive is this placement, not the timeout value
+- The resolver reads the family on a dedicated serial queue from two notification paths (`NSWorkspace` app activation, `AXObserver` focused element change). The callback only reads the cache
+- The family and the pid are read from the cache by the callback at key input time and carried in `DispatchContext`. The posting queue does not read the cache later
+- The caret surroundings are read lazily on the posting serial queue at the time the action is processed (`AXSelectedTextRange` + `AXNumberOfCharacters` + an `AXStringForRange` window). A full `AXValue` read is kept out of the per-key path
+- The messaging timeout is the single `AXRead.messagingTimeout` of 50ms, shared by every path. The cap is a breaker that cuts off a pathological hang holding the queue
 
-## 근거
+## Reasons
 
-- 실측(2026-08-01, 장수 프로세스, Finder·TextEdit·Notion·Chrome·VS Code·Slack 의 `AXFocusedUIElement`): 앱 최초 접촉은 3ms 캡에서 6/6 `kAXErrorCannotComplete`, 500ms 캡에서 17–21ms 에 성공. 웜은 0.1–1.7ms
-- 3ms 캡이면 앱을 바꿀 때마다 첫 판정이 폴백이 된다. 앱 전환 직후가 정확히 Finder 위험 창이다
-- 실측(2026-08-02, 활성화 직후 콜드 1회 + 웜 60–100회): Notion `selectedRange` 는 웜에서도 p50 7.1 / p95 8.6 / max 16.0ms. 3ms 캡이면 정상 읽기가 전멸하고, 콜백에 두면 그만큼 키 배달이 밀린다
-- 같은 실측: 100만자 TextEdit 의 `AXValue` 는 3.5ms(max 5.3), `AXStringForRange` 창은 크기와 무관하게 ~0.2ms. Slack·VS Code 는 포커스 요소를 노출하지 않아 읽기 폴백이 상시 경로다
-- 50ms 는 콜드 성공 19–35ms 와 웜 최대 16ms 를 모두 통과시킨다. 실패 반환은 캡+1.5–2ms 로 바운드돼(3ms 캡 콜드 실패 ~4.8ms, Notion 웜 실패 p50 4.5ms) 병적 정지 시 큐 점유는 읽기당 ~52ms 다
-- 프로세스 생애 첫 AX 호출 1회만 캡을 무시하고 ~23ms 걸렸다(순서를 바꿔 재현 — 앱이 아니라 첫 호출의 속성). 리졸버가 앱 시작 직후 먼저 부르므로 디스패치 경로는 이것을 맞지 않는다
-- 캡 경계는 퍼지했다(3ms 캡에서 3.3–4.1ms 성공). 그래서 불변식을 캡 값이 아니라 배치로 둔다
-- 계열은 키 입력 시점 값만 일관되고(버스트 도중 포커스가 옮겨갈 수 있다), 선택 범위는 반대로 같은 버스트의 앞 액션이 캐럿을 옮겨 실행 직전 값만 정확하다
-- 캐시만으로 충분함 실측: `AXObserver` 가 앱 내부 포커스 이동(Chrome 옴니박스 → 본문, Finder 리스트 → `Cmd-F` 검색창)을 잡았다. 실사용 앱의 등록 실패 0건, 실패해도 앱 활성화 경로가 남는다
+- Measured (2026-08-01, long-lived process, `AXFocusedUIElement` of Finder, TextEdit, Notion, Chrome, VS Code and Slack): first contact with an app was 6/6 `kAXErrorCannotComplete` at a 3ms cap, and succeeded in 17–21ms at a 500ms cap. Warm: 0.1–1.7ms
+- With a 3ms cap, the first verdict after every app change becomes the fallback. Right after an app switch is exactly the Finder danger window
+- Measured (2026-08-02, 1 cold right after activation + 60–100 warm): Notion `selectedRange` is p50 7.1 / p95 8.6 / max 16.0ms even when warm. A 3ms cap wipes out normal reads; in the callback, key delivery would be pushed back by that much
+- Same measurement: `AXValue` of a 1-million-character TextEdit is 3.5ms (max 5.3), and an `AXStringForRange` window is ~0.2ms regardless of size. Slack and VS Code do not expose the focused element, so the read fallback is their constant path
+- 50ms passes both cold successes at 19–35ms and the warm maximum of 16ms. Failure returns are bounded at cap+1.5–2ms (cold failure at a 3ms cap ~4.8ms, Notion warm failure p50 4.5ms), so under a pathological hang the queue is held ~52ms per read
+- Only the first AX call of the process lifetime ignored the cap and took ~23ms (reproduced with the order changed — a property of the first call, not of the app). The resolver calls first right after app start, so the dispatch path never hits it
+- The cap boundary was fuzzy (successes at 3.3–4.1ms with a 3ms cap). So the invariant rests on placement, not on the cap value
+- The family is consistent only as of key input time (focus can move mid-burst), while the selection range, conversely, is accurate only just before execution, because earlier actions in the same burst move the caret
+- Measured that the cache alone suffices: `AXObserver` caught focus moves inside apps (Chrome omnibox → body, Finder list → the `Cmd-F` search field). 0 registration failures in apps in real use; even on failure the app activation path remains
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| 3ms 하드 캡 (실측 없이 처음 정한 값) | 콜드 6/6 실패, Notion 웜 정상 읽기 전멸 |
-| 25ms | 상수가 둘이 되고 여유가 얇다. 캡 오탐으로 정상 앱의 정확화를 잃는 비용이 병적 앱의 큐 지연 +25ms 보다 크다 |
-| 3ms 로 시도하고 실패 시 비동기 재시도 | 경로가 둘이 되고 얻는 것은 웜 홉 1회뿐이다 |
-| 콜백 동기 읽기 + 짧은 캡 | Notion 7–16ms 가 키 배달을 민다. 캡으로 자르면 Notion 정확화가 죽는다 |
-| `selectedRange` 를 리졸버 캐시에 | 키마다 변해 캐시가 따라갈 수 없다 |
-| 콜백에서 선읽기해 `DispatchContext` 로 운반 | 콜백 지연에 더해 버스트 둘째 액션부터 낡은 값이다 |
-| 게시 큐가 잠금 캐시를 직접 읽기 | 키 입력 시점 계열의 일관성을 잃는다 |
-| 버스트 도중 요소 토큰 재검증 | 합성 이벤트는 어차피 현재 최전면 앱으로 가고 새 입력은 중단 래치가 끊는다. 왕복만 는다 |
-| `AXObserver` 를 전용 런루프 스레드에 | 콜백이 AX 를 읽지 않아 메인 런루프로 충분하다 |
+| A 3ms hard cap (the value first set without measurement) | Cold 6/6 failures, Notion warm normal reads wiped out |
+| 25ms | Two constants, and a thin margin. Losing refinement in normal apps to false cap hits costs more than +25ms of queue delay in pathological apps |
+| Try with 3ms and retry asynchronously on failure | Two paths, and the only gain is one warm hop |
+| Synchronous reads in the callback + a short cap | Notion's 7–16ms pushes key delivery back. Cutting it with a cap kills Notion refinement |
+| Put `selectedRange` in the resolver cache | It changes with every key, so a cache cannot keep up |
+| Pre-read in the callback and carry it in `DispatchContext` | On top of the callback delay, it is a stale value from the second action of a burst on |
+| The posting queue reads the locked cache directly | Loses the consistency of the family as of key input time |
+| Re-verify the element token mid-burst | Synthetic events go to the current frontmost app anyway, and new input is cut off by the abort latch. Only round trips increase |
+| `AXObserver` on a dedicated run-loop thread | The callback does not read AX, so the main run loop suffices |

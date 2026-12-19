@@ -1,6 +1,6 @@
-/// 설정이 표현하는 키 한 타.
+/// One key stroke expressed by the config.
 ///
-/// **플랫폼 중립이다** — `CGKeyCode`/`CGEventFlags` 변환은 앱(`KeyStroke`)의 몫이라 여기 없다.
+/// **Platform neutral** — conversion to `CGKeyCode`/`CGEventFlags` is the app's (`KeyStroke`) job, so it is not here.
 public struct ConfigKeyStroke: Hashable, Sendable {
     public let key: ConfigKey
     public let modifiers: Set<ConfigModifier>
@@ -10,10 +10,10 @@ public struct ConfigKeyStroke: Hashable, Sendable {
         self.modifiers = modifiers
     }
 
-    /// `[modifier-]key` 토큰 파싱. modifier는 순서 무관이고, **전부 소문자만** 유효하다 —
-    /// `Cmd-Down`은 미지 키워드와 같은 실패다(대소문자 관용 없음).
+    /// Parses a `[modifier-]key` token. Modifier order does not matter, and **only all-lowercase** is valid —
+    /// `Cmd-Down` fails the same way as an unknown keyword (no case tolerance).
     ///
-    /// 표기가 파일 밖으로 나가지 않도록 파서 내부 전용으로 둔다.
+    /// Kept internal to the parser so the notation never leaves the file.
     init?(token: String) {
         let components = token.split(separator: "-", omittingEmptySubsequences: false)
         guard let keyName = components.last, let key = ConfigKey(rawValue: String(keyName)) else {
@@ -30,7 +30,7 @@ public struct ConfigKeyStroke: Hashable, Sendable {
     }
 }
 
-/// 키 이름 v1 11종. 문자 키(`cmd-z` 류)는 레이아웃 의존이라 v1에서 제외한다.
+/// Key names v1, eleven of them. Character keys (`cmd-z` and the like) depend on the layout, so v1 excludes them.
 public enum ConfigKey: String, Hashable, Sendable, CaseIterable {
     case left
     case right

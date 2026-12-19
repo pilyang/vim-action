@@ -1,39 +1,39 @@
-# keyboard Visual 은 앵커 상태로 재앵커하고, 증명하지 못하면 무상태 시퀀스로 폴백한다
+# keyboard Visual re-anchors from anchor state, and falls back to the stateless sequence when it cannot prove it
 
-- **결정일**: 2026-08-05
+- **Decided**: 2026-08-05
 
-## 결정
+## Decision
 
-- 앵커 상태(논리 앵커·wise·side·`pinnedEnd`·pid·`V` 의 원래 캐럿·포커스 줄 거리)는 `PasteWiseResolver` 와 같은 형태의 주입 협력자 `VisualAnchorTracker` 가 든다. 게시 직렬 큐가 단독 소유하고, 어댑터는 `Sendable` struct 로 남는다
-- 수립 시점은 진입 시퀀스 게시 직전의 캐럿 읽기뿐이다. 진입 시퀀스(`Shift-→`·`Cmd-←`)가 원래 캐럿을 파괴하므로 다른 시점은 없다
-- 무효화는 전용 신호 없이 매 Visual 액션 읽기의 자가 검증이다: pid 일치 + 앵커 쪽 끝 일치 + 선택이 비어 있지 않음. 포커스 쪽 끝은 앱이 착지를 정하므로 보지 않는다
-- 후진·방향 전환은 재앵커한다: collapse 1타로 선택을 앵커 반대쪽 끝에 접고 위치 상대 스트로크로 다시 늘린다. 한 모션이 앵커를 한 번에 넘는 앵커 크로싱은 수용 엣지다
-- `V` 세션의 charwise 모션(`h l w b e 0 ^ $`)은 무게시 `.skipped` 다. Vim 에서 범위가 바뀌지 않는다
-- `V`→`v` 는 원래 캐럿 P 와 포커스 줄 거리 d 를 둘 다 알 때만 재선택하고, 하나라도 모르면 `nil`(정직한 스킵)이다
-- 상태 부재·읽기 실패·검증 실패는 무상태 시퀀스로 폴백한다(Slack·VS Code 는 항상 이 경로). 폴백 편차를 수용한다: `Vkk`·`Vgg` 의 앵커 줄 누락, `Vl`·`Vw`·`V^`·`V$` 가 다음 줄로 샘, `vb`·`vh` 빈 선택, `v`→`V` 는 포커스 줄만 반올림되고 반복 전환이 비멱등
-- 이 경로는 AX 쓰기로 선택을 잡지 않는다. AX 쓰기는 진입 때 고정되는 AX Visual 세션의 몫이고, AX 부적합 앱(Notion)은 이 경로에 남는다
+- The anchor state (logical anchor, wise, side, `pinnedEnd`, pid, the original caret of `V`, the focus line distance) is held by `VisualAnchorTracker`, an injected collaborator shaped like `PasteWiseResolver`. The posting serial queue owns it alone, and the adapter stays a `Sendable` struct
+- It is established only by the caret read just before the entry sequence is posted. The entry sequence (`Shift-→`, `Cmd-←`) destroys the original caret, so there is no other moment
+- Invalidation has no dedicated signal; it is a self-verification on every Visual action's read: pid matches + the anchor-side end matches + the selection is not empty. The focus-side end is not checked, since the app decides where it lands
+- Moving backward or changing direction re-anchors: 1 collapse stroke folds the selection to the end opposite the anchor, and position-relative strokes extend it again. Anchor crossing, where one motion passes the anchor at once, is an accepted edge
+- Charwise motions in a `V` session (`h l w b e 0 ^ $`) are unposted `.skipped`. In Vim the range does not change
+- `V`→`v` reselects only when both the original caret P and the focus line distance d are known; if either is unknown, it is `nil` (honest skip)
+- Missing state, a failed read or a failed check falls back to the stateless sequence (Slack and VS Code always take this path). The fallback deviations are accepted: `Vkk` and `Vgg` miss the anchor line, `Vl`, `Vw`, `V^` and `V$` leak into the next line, `vb` and `vh` give an empty selection, and `v`→`V` rounds only the focus line and repeated switching is not idempotent
+- This path does not set the selection with AX writes. AX writes belong to the AX Visual session pinned at entry, and AX-unsuitable apps (Notion) stay on this path
 
-## 근거
+## Reasons
 
-- 원점 이동: 진입 `Shift-→` 가 앱 포커스를 P+1 로 밀어, 무상태 `vb` 는 P+1 에서 출발해 현재 단어 시작 P 로 돌아온다(빈 선택). 이 오차는 전진형에만 있어 후진형 `[F, A+1)` 의 연속 후진(`vbb`·`Vkk`)은 보정 없이 정확하다
-- 앵커 A 를 알고 선택을 읽을 수 있으면 collapse 로 캐럿을 원하는 끝에 정확히 놓아 원점 이동이 통째로 사라진다. 읽기만 쓰므로 실패 = 폴백이고, 접두는 상수·재확장은 거리 비례라 [읽기 재조립 원칙](20260803_keyboard-refinement-stale-read-direction.md) 안에 있다
-- 자가 검증은 원인(마우스·앱 전환·앱의 처리 지연)을 가리지 않고, 매 액션 하는 읽기에 비교를 얹을 뿐이다. 헛실패(앱이 직전 확장을 아직 반영하지 않음)는 무상태 강등이라 안전하다
-- `V` 세션 스킵이 desync 되면 모션이 no-op 이 될 뿐이다. Vim 은 커서 열이 움직이지만 범위는 같으므로 수용하고, 그 덕에 `V`→`v` 의 열이 P 의 열과 일치한다
-- `V`→`v` 를 모르는 채 근사하면 잘못된 범위를 정확하게 만들고 파괴적 오퍼레이터가 뒤따른다. 재선택 거리는 32 로 자른다(`reselectSpanClamp` — 페이싱 그룹은 원자라 내부 중단이 없다)
-- 접두 1타: 선택이 있으면 `→` 의 착지가 `←,→` 와 같다. 재앵커 분기는 검증(선택 비어 있지 않음)을 통과해야 도달하고, linewise 는 오른쪽 끝이 줄 시작임을 창에서 증명할 때만 쓴다
-- 폴백 편차는 실행 전에 화면에 보인다. Visual 은 하이라이트를 보고 오퍼레이터를 누르는 모드라 Normal 의 맹목 편집보다 같은 오차의 파괴성이 낮다
+- Origin shift: the entry `Shift-→` pushes the app's focus to P+1, so a stateless `vb` starts from P+1 and returns to P, the start of the current word (an empty selection). This error exists only in the forward form, so consecutive backward moves in the backward form `[F, A+1)` (`vbb`, `Vkk`) are exact without correction
+- If anchor A is known and the selection can be read, collapse puts the caret exactly at the desired end, and the origin shift disappears entirely. It uses only reads, so failure = fallback; the prefix is constant and re-extension is distance-proportional, so it stays within [the read reassembly principle](20260803_keyboard-refinement-stale-read-direction.md)
+- The self-verification does not care about the cause (mouse, app switch, the app's processing delay); it only adds a comparison to the read done on every action anyway. A false failure (the app has not yet applied the previous extension) is a stateless demotion, so it is safe
+- If the `V` session skip desyncs, the motion just becomes a no-op. In Vim the cursor column moves but the range stays the same, so it is accepted, and thanks to it the column of `V`→`v` matches the column of P
+- Approximating `V`→`v` without knowing makes a wrong range precisely, and a destructive operator follows. The reselect distance is capped at 32 (`reselectSpanClamp` — a pacing group is atomic, so there is no interruption inside it)
+- The 1-stroke prefix: with a selection present, the landing of `→` is the same as `←,→`. The re-anchor branch is reached only after passing the check (selection not empty), and linewise uses it only when the window proves the right end is a line start
+- Fallback deviations are visible on screen before execution. Visual is a mode where you look at the highlight and then press the operator, so the same error is less destructive than in Normal's blind edits
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| 무상태 유지 — 원점 이동은 코드 무변경 수용, 방향 1비트로 앵커만 P+1 재배치 (처음 택했던 안) | 앵커를 옮겨도 포커스가 P+1 에서 출발한다. 앵커 오프셋과 선택 읽기가 있으면 collapse 로 풀린다 |
-| 상태를 어댑터 자신(struct → class)·엔진·컨트롤러가 보유 | 값 타입 계약이 깨지고, 엔진은 오프셋을 모르고, 컨트롤러 소유는 게시 큐 위 갱신과 격리가 어긋난다 |
-| 신호 기반 무효화 / 병행 / 마우스 감시 탭 | 같은 요소 안의 마우스 선택 변경은 신호가 없고, 잡는 범위가 자가 검증의 진부분집합이다 |
-| 게시 후 재읽기로 크로싱 보정 | `CGEvent.post` 가 비동기라 폴링이 필요하고 액션당 읽기 1회 구조가 깨진다 |
-| keyboard 경로에서 `AXSelectedTextRange` 쓰기로 선택 설정 | 모션 시맨틱을 오프셋으로 재구현하고 쓰기 실패 경로까지 들여야 한다. AX Visual 세션의 몫이다 |
-| `V`→`v` 무조건 `nil` (처음 택했던 안) / 모르면 근사로 재선택 | 전자는 게시 전 보관으로 복원 불가 전제가 사라졌다. 후자는 근사 범위를 파괴적 오퍼레이터가 자른다 |
-| `V` 세션 charwise 모션을 Shift+모션 그대로 / `0 ^ h l` 만 스킵 | 다음 줄을 오염시키는 가장 파괴적인 축(단어·`$`)이 남는다 |
-| 폴백 `v`→`V` 에서 포커스를 줄 끝까지만(`Shift-Cmd-→`) | 멱등해지지만 개행이 빠져 `vVd` 가 줄을 병합한다 |
-| `V` 앵커를 줄 끝에 두기 | 후진이 맞는 대신 훨씬 잦은 `Vj` 가 현재 줄을 잃는다 |
-| 재앵커 접두 `←,→`·`←,↓` 2타 (처음 택했던 안) | 동치라 짧은 쪽을 쓴다. 동치가 깨지는 앱이 나오면 이것으로 돌아간다 |
+| Stay stateless — accept the origin shift with no code change, and with 1 direction bit only relocate the anchor to P+1 (the option first chosen) | Even with the anchor moved, the focus starts from P+1. With an anchor offset and a selection read, collapse resolves it |
+| The state held by the adapter itself (struct → class), the engine or the controller | Breaks the value-type contract; the engine does not know offsets; controller ownership mismatches isolation with updates on the posting queue |
+| Signal-based invalidation / in parallel / a mouse-watching tap | Mouse selection changes within the same element have no signal, and what they catch is a proper subset of the self-verification |
+| Correct crossings with a re-read after posting | `CGEvent.post` is asynchronous, so polling is needed and the one-read-per-action structure breaks |
+| Set the selection by writing `AXSelectedTextRange` on the keyboard path | Reimplements motion semantics in offsets and also brings in write failure paths. It belongs to the AX Visual session |
+| `V`→`v` always `nil` (the option first chosen) / reselect by approximation when unknown | For the former, the premise that it cannot be restored disappeared with keeping the state before posting. For the latter, a destructive operator cuts an approximated range |
+| Charwise motions in a `V` session as Shift+motion as is / skip only `0 ^ h l` | The most destructive axis that pollutes the next line (words, `$`) remains |
+| In the fallback `v`→`V`, extend the focus only to line end (`Shift-Cmd-→`) | Becomes idempotent, but the newline is left out, so `vVd` joins lines |
+| Put the `V` anchor at line end | Backward moves become correct, but the far more frequent `Vj` loses the current line |
+| A 2-stroke re-anchor prefix `←,→` / `←,↓` (the option first chosen) | Equivalent, so the shorter one is used. If an app breaks the equivalence, go back to this |

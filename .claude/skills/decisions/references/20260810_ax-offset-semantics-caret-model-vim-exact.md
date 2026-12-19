@@ -1,40 +1,40 @@
-# AX 오프셋은 캐럿 모델·논리 줄을 따르고, 정확화 표가 침묵하는 자리는 Vim 정확값이다
+# AX offsets follow the caret model and logical lines, and where the refinement table is silent they take Vim's exact value
 
-- **결정일**: 2026-08-10
+- **Decided**: 2026-08-10
 
-## 결정
+## Decision
 
-| Vim 과 일부러 다른 것 (버그로 고치지 않는다) | 이유 |
+| Deliberately different from Vim (do not fix as a bug) | Reason |
 |---|---|
-| 캐럿 모델 — `e` 는 글자 뒤, `$`·`A` 는 줄 끝 캐럿, `gg` 는 오프셋 0 | keyboard 경로와 같은 목표 자리라 전략에 따라 커서 모델이 갈리지 않는다 |
-| linewise 는 논리 줄, `j`/`k` 는 앱의 표시 줄이다(`dj` ≠ `d`+`j`) | Vim 시맨틱이 논리 줄이고 랩 문단은 화면에서도 한 덩어리(Notion 에선 블록)다 |
-| 종결자 없는 마지막 줄의 linewise delete/yank 는 앞 개행을 흡수하지 않아 빈 줄 1개가 남는다 | 클립보드가 곧 레지스터다 (근거 참조) |
+| Caret model — `e` lands after the character, `$`/`A` at the end-of-line caret, `gg` at offset 0 | It is the same target position as the keyboard path, so the cursor model does not split by strategy |
+| Linewise is the logical line; `j`/`k` are the app's display lines (`dj` ≠ `d`+`j`) | Vim semantics are logical lines, and a wrapped paragraph is one piece on screen too (a block in Notion) |
+| Linewise delete/yank of an unterminated last line does not absorb the preceding newline, leaving 1 empty line | The clipboard is the register (see Reasons) |
 
-- 산출은 순수 함수 이름공간 `FocusedTextOffsets` 이고 반환은 3상태다(`.invalid` 스킵 / 범위 → AX 쓰기 / `.unproven` → keyboard 위임). `Insertion`(`o`·`O`·`p`·`P`)과 Visual 진입에는 `.invalid` 가 없다. 입력 창은 AX 전용 반경 4096 이다
-- 정확화 표가 침묵하는 자리는 Vim 정확값이다: 줄 끝 `dw` 는 개행을 넘지 않는다(뒤 공백은 포함), linewise 카운트는 클램프하고 0줄 이동만 무효, `iw` 는 공백·구두점 런 전체
-- Visual inclusive 끝은 줄 종결자도 문다. 글자 뒤에 착지하는 `e` 만 예외다
-- charwise Visual `j`/`k` 는 희망 열을 추적한다: 포커스 = 줄 시작 + `min(열, 줄 길이)`, `$` 뒤는 줄 끝 sentinel, 열을 모르면 건너뛴다
-- `v`↔`V` 전환은 양방향 모두 정확하다. 산출(`Selection`)이 범위와 함께 새 논리 앵커·열을 낸다
+- The computation is the pure-function namespace `FocusedTextOffsets`, and it returns three states (`.invalid` skip / range → AX write / `.unproven` → keyboard delegation). `Insertion` (`o`, `O`, `p`, `P`) and Visual entry have no `.invalid`. The input window is an AX-only radius of 4096
+- Where the refinement table is silent, Vim's exact value applies: `dw` at the end of a line does not cross the newline (trailing whitespace included), linewise counts clamp and only a 0-line move is invalid, `iw` is the whole run of whitespace or punctuation
+- The inclusive end of Visual takes in the line terminator too. Only `e`, which lands after the character, is an exception
+- Charwise Visual `j`/`k` tracks the desired column: focus = line start + `min(column, line length)`, after `$` it is the end-of-line sentinel, and when the column is unknown it is skipped
+- The `v`↔`V` switch is exact in both directions. The computation (`Selection`) returns a new logical anchor and column together with the range
 
-## 근거
+## Reasons
 
-- 블록 커서 모델은 편집 범위 계약·정확화 표·하이브리드 배선을 AX 용으로 다시 짜야 하고, 전략 하나로 커서 모델이 바뀌면 앱을 옮길 때마다 근육 기억이 갈린다. AX 가 정확하게 만드는 것은 단어 경계(`RunClass`)와 `^` 다
-- 우리 레지스터는 OS 클립보드의 생 텍스트라 한 번의 `Cmd-X` 가 자르는 범위가 곧 레지스터다. 흡수하면 내용이 `"\n마지막줄"` 이 되어 `ddp`·`yy`·외부 붙여넣기·wise 휴리스틱이 함께 틀린다. 도그푸딩(TextEdit·Notion)에서 흡수 시 `alpha⏎bravo` 의 마지막 줄 `ddp` 가 `alpha⏎⏎bravo` 가 됐다
-- keyboard 가 반경 확대를 기각한 사유(원자 그룹 폭증·낡은 읽기)는 AX 에 없다. 8192단위 웜 p50 이 TextEdit 0.37ms·Notion 0.26ms 로 창 크기와 무관하고, `dgg`/`dG` 는 끝점 두 개만 필요하다
-- `RunClass` 는 `FocusedTextAnalysis` 와 따로 둔다 — 비ASCII 가 `keyword` 여야 CJK `w`/`diw` 가 산다. 한 extension 에 둘이 공존하면 호출부가 조용히 잘못 고른다
-- Vim 실측(`vim -Nes -u NONE`): 2행에서 `3dd` 는 남은 줄을 클램프해 지우고, 마지막 행에서 `3dd`·`2dd` 는 무변화다. `foo bar/baz` 의 `bar` 에서 `dw` → `foo /baz`, `d2w` → `foo `
-- Vim 실측(Visual): `["ab","cd"]` 에서 `v$` → `"ab\n"`(마지막 줄에선 `"ab"`), `lvl` → `"b\n"`, `ve` → `"ab"`. `4lvjj` 는 짧은 줄을 지나 열 5 를 복원한다. `llVjv` → `'<`=1:3 `'>`=2:3, `llvjVv` 는 `llvj` 와 같은 선택이다
+- A block cursor model would need the edit range contract, the refinement table and the hybrid wiring rewritten for AX, and if one strategy changed the cursor model, muscle memory would split every time the user moves between apps. What AX makes exact is word boundaries (`RunClass`) and `^`
+- Our register is the raw text of the OS clipboard, so the range one `Cmd-X` cuts is the register. With absorption the content becomes `"\nlast line"`, and `ddp`, `yy`, outside pastes and the wise heuristic all go wrong together. In dogfooding (TextEdit, Notion), with absorption, `ddp` on the last line of `alpha⏎bravo` produced `alpha⏎⏎bravo`
+- The reasons keyboard rejected a larger radius (atomic group explosion, stale reads) do not exist for AX. Warm p50 for 8192 units is TextEdit 0.37ms and Notion 0.26ms, independent of window size, and `dgg`/`dG` need only two end points
+- `RunClass` is kept apart from `FocusedTextAnalysis` — non-ASCII must be `keyword` for CJK `w`/`diw` to work. If both coexisted in one extension, call sites would silently pick the wrong one
+- Vim measured (`vim -Nes -u NONE`): on line 2, `3dd` clamps and deletes the remaining lines; on the last line, `3dd` and `2dd` change nothing. On `bar` in `foo bar/baz`, `dw` → `foo /baz`, `d2w` → `foo `
+- Vim measured (Visual): in `["ab","cd"]`, `v$` → `"ab\n"` (`"ab"` on the last line), `lvl` → `"b\n"`, `ve` → `"ab"`. `4lvjj` passes a short line and restores column 5. `llVjv` → `'<`=1:3 `'>`=2:3, and `llvjVv` gives the same selection as `llvj`
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| 블록 커서 모델 / `gg` 를 첫 비공백으로 | 위 근거. `gg` 는 keyboard `Cmd-↑` 와 전략별로 갈린다. 재개 조건: 도그푸딩에서 "`e` 뒤 `x` 가 다음 글자를 지운다"가 문제로 보고되면 |
-| keyboard 완전 패리티 / 반경 256 + 창 밖 위임 | AX 가 keyboard 가 이미 잘하던 자리에서만 정확해지고 공짜 정확성을 버린다 |
-| 적응적 창 / 파라미터화 속성(`AXLineForIndex`·`AXRangeForLine`) | 전자는 왕복 log n 회와 테스트 표 곱셈, 후자는 표시 줄 시맨틱이고 Notion visible 오보가 있다 |
-| `j`/`k` 도 논리 줄 | 800자 문단에서 `j` 한 번에 문단을 건너뛴다 |
-| 마지막 줄 앞 개행 흡수 (처음 택했던 안) / 흡수 + 붙여넣기 보정 / yank 만 흡수 철회 / 흡수 + `[Cmd-X, Backspace]` | 클립보드 모양이 그대로 틀리고, 축이 레지스터 모양이라 오퍼레이터별로 갈리지 않는다. 2타 안은 `Cmd-X` 가 착지하지 않으면 Backspace 가 멀쩡한 글자를 먹는다 |
-| "`v$` 는 개행을 물지 않는다" (처음 택했던 안) / `$` 만 예외 | 마지막 줄에서만 잰 값이었다. `l`·`j` 도 같은 자리를 겪어 표가 된다 |
-| charwise Visual `j`/`k` 위임 (처음 택했던 안) / curswant 미추적 | 세션 중 위임은 무상태 폴백이고, 미추적은 짧은 줄을 지나면 열이 깎인다 |
-| `v`→`V` 한 방향만 | 이미 정확히 들고 있는 원래 캐럿·열을 버리고 keyboard 세션과 비대칭이 남는다 |
-| SPM 타깃 승격 | 동작 가치가 없다. 재개 조건: 표 기반 테스트가 커져 `xcodebuild test` 루프가 병목이 되면 |
+| Block cursor model / `gg` to the first non-blank | Reasons above. `gg` would split from keyboard `Cmd-↑` by strategy. Reopen when: dogfooding reports "`x` after `e` deletes the next character" as a problem |
+| Full keyboard parity / radius 256 + delegation outside the window | AX becomes exact only where keyboard was already good, and the accuracy that comes for free is thrown away |
+| Adaptive window / parameterized attributes (`AXLineForIndex`, `AXRangeForLine`) | The former costs log n round trips and multiplies the test tables; the latter has display-line semantics, and Notion misreports visible |
+| `j`/`k` on logical lines too | One `j` skips a whole 800-character paragraph |
+| Absorb the newline before the last line (the first choice) / absorb + paste correction / withdraw absorption for yank only / absorb + `[Cmd-X, Backspace]` | The clipboard shape stays wrong, and the axis is the register shape, so it does not split by operator. In the two-stroke option, if `Cmd-X` does not land, Backspace eats a healthy character |
+| "`v$` does not take in the newline" (the first choice) / an exception for `$` only | It was measured only on the last line. `l` and `j` hit the same position too, so it becomes a table |
+| Delegate charwise Visual `j`/`k` (the first choice) / no curswant tracking | Delegation mid-session is a stateless fallback, and without tracking the column gets shaved after passing a short line |
+| `v`→`V` in one direction only | Throws away the original caret and column already held exactly, and leaves an asymmetry with the keyboard session |
+| Promoting it to an SPM target | No behavioural value. Reopen when: the table-based tests grow until the `xcodebuild test` loop becomes the bottleneck |

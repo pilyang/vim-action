@@ -10,106 +10,124 @@ import os
 import VimActionConfig
 import VimEngine
 
-/// Keyboard 전략의 실행 어댑터 — 엔진이 낸 `VimAction`을 합성 `CGEvent`로 바꿔
-/// `ActionExecutor`로 내보낸다.
+/// The execution adapter of the Keyboard strategy — turns the `VimAction`s the engine emits into
+/// synthetic `CGEvent`s and sends them out through `ActionExecutor`.
 ///
-/// **호출은 게시 직렬 큐 위에서** 한다: `CGEvent`는 비-`Sendable`이라 만든 컨텍스트에서
-/// 게시까지 끝내야 하고(격리를 건너는 값이 애초에 없게), 탭 콜백은 경량 불변식에 묶여 있다.
-/// 그래서 타입 단위 `nonisolated`다 — 메인 격리를 가정하지 않는다.
+/// **Call it on the post serial queue**: `CGEvent` is non-`Sendable`, so it must be posted in the
+/// context that created it (so no value ever crosses isolation), and the tap callback is bound by
+/// the lightweight invariant. Hence `nonisolated` for the whole type — it assumes no main
+/// isolation.
 ///
-/// 실행 범위는 v1 어휘 전체다 — 이동(`.move`), 편집(`.edit`), Visual 선택 세션, 그리고
-/// 네이티브 명령 위임(`.openLine`·`.paste`·`.undo`·`.redo`·`.scroll`). 아직 구현하지 않은
-/// 액션은 **실패가 아니다** — 조용히 스킵하고 DEBUG 로그만 남긴다. 미지원을 실패로 세면
-/// 정상 연타(매퍼가 `nil`을 내는 `daw` 등)가 1초 5회 폭주 카운터를 트립해 가로채기 전체가
-/// 꺼진다. 카운터가 재는 것은 "실행 코드 오동작"이지 "기능 부재"가 아니다.
+/// It executes the whole v1 vocabulary — motion (`.move`), editing (`.edit`), the Visual selection
+/// session, and delegation to native commands (`.openLine`, `.paste`, `.undo`, `.redo`, `.scroll`).
+/// An action not yet implemented is **not a failure** — it is skipped quietly with only a DEBUG
+/// log. Counting unsupported as failure would let normal rapid typing (e.g. `daw`, for which the
+/// mapper returns `nil`) trip the 5-per-second burst counter and turn all interception off. The
+/// counter measures "the execution code misbehaving", not "a missing feature".
 nonisolated struct KeyboardAdapter: Sendable {
     private let executor: ActionExecutor
 
-    /// 붙여넣기 단위 판정. 우리가 게시한 편집의 wise를 기억하므로 **상태를 가진 참조 타입**이며,
-    /// 게시 직렬 큐가 단독 소유한다. 주입하는 이유는 `ActionExecutor.postEvent`와 같다 —
-    /// 실제 패스트보드를 읽으면 테스트가 **개발자의 클립보드**에 따라 갈려 비결정적이 된다.
+    /// The paste-unit check. It remembers the wise of the edits we posted, so it is **a stateful
+    /// reference type**, owned solely by the post serial queue. Injected for the same reason as
+    /// `ActionExecutor.postEvent` — reading the real pasteboard would make tests depend on **the
+    /// developer's clipboard** and turn them nondeterministic.
     private let pasteWise: PasteWiseResolver
 
-    /// 합성 명령 키(`Cmd-Z/X/C/V`)의 물리 위치가 QWERTY와 일치하는가. 주입하는 이유는
-    /// `pasteWise`와 같다 — 실제 값(`KeyTranslator.hasQwertyCommandKeys`)을 읽으면 테스트가
-    /// 개발자 머신의 레이아웃에 따라 갈린다. 클로저인 이유: 값은 레이아웃 전환으로 실행 중
-    /// 바뀌므로 액션마다 다시 물어야 한다.
+    /// Whether the physical positions of the synthetic command keys (`Cmd-Z/X/C/V`) match QWERTY.
+    /// Injected for the same reason as `pasteWise` — reading the real value
+    /// (`KeyTranslator.hasQwertyCommandKeys`) would make tests depend on the layout of the
+    /// developer's machine. A closure because the value changes at runtime with layout switches,
+    /// so it must be asked again for every action.
     private let hasQwertyCommandKeys: @Sendable () -> Bool
 
-    /// 현재 레이아웃에서 `z/x/c/v`를 내는 키코드의 역조회 표 — 비-QWERTY에서 게시 직전
-    /// 논리 ANSI 키코드(6/7/8/9)를 치환하는 입력이다. 주입 이유·클로저인 이유는
-    /// `hasQwertyCommandKeys`와 같다 (`20260806_non-qwerty-command-key-handling.md`).
+    /// Reverse lookup table of the key codes that produce `z/x/c/v` in the current layout — the
+    /// input for replacing the logical ANSI key codes (6/7/8/9) right before posting on non-QWERTY
+    /// layouts. Injected, and a closure, for the same reasons as `hasQwertyCommandKeys`
+    /// (`20260806_non-qwerty-command-key-handling.md`).
     private let commandKeyCodes: @Sendable () -> [Character: CGKeyCode]
 
-    /// 캐럿 주변 텍스트 리더 — 무상태 시퀀스를 정확화하는 입력이다. 주입하는 이유는
-    /// `pasteWise`와 같다: 실제 AX를 읽으면 골든 테스트가 실기기 권한과 개발자 머신의
-    /// 포커스 상태에 따라 갈린다.
+    /// Reader of the text around the caret — the input that refines stateless sequences. Injected
+    /// for the same reason as `pasteWise`: reading real AX would make golden tests depend on
+    /// device permissions and the focus state of the developer's machine.
     ///
-    /// 소비자는 `mapping`의 `.edit` 분기·Visual 세션 분기·`.paste` 분기 **세 곳**이다.
-    /// 편집은 범위가 캐럿 주변을 묻는 경우(`EditKeyMapper.consultsFocusedText`)에만 읽는
-    /// **범위 술어**, Visual은 앵커 상태의 수립·검증 때문에 읽는 **세션 술어**, 붙여넣기는
-    /// charwise `p`의 줄 끝 증명(`pasteConsultsFocusedText`)만 읽는다 — 모션·undo는 묻지
-    /// 않으므로 AX 왕복이 0건이다. 읽기가 실패하면 정확화만 포기하고 실행은 한다.
+    /// It has **three** consumers: the `.edit` branch, the Visual session branch and the `.paste`
+    /// branch of `mapping`. Editing reads it as a **range predicate**, only when the range asks
+    /// about the caret's surroundings (`EditKeyMapper.consultsFocusedText`); Visual reads it as a
+    /// **session predicate**, to establish and verify the anchor state; paste reads it only for
+    /// the line-end proof of charwise `p` (`pasteConsultsFocusedText`) — motions and undo never
+    /// ask, so they make zero AX round trips. If the read fails, only the refinement is given up;
+    /// the action still executes.
     private let reader: FocusedTextReader
 
-    /// Visual 세션의 앵커 상태 — `pasteWise`와 같은 형태의 상태 보유 협력자이며 게시 직렬
-    /// 큐가 단독 소유한다. 주입하는 이유도 같다: 골든 테스트가 세션 중간 상태를 실기기
-    /// 없이 만든다 (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
+    /// Anchor state of the Visual session — a stateful collaborator of the same shape as
+    /// `pasteWise`, owned solely by the post serial queue. Injected for the same reason too: golden
+    /// tests build mid-session states without a device
+    /// (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
     private let visualAnchor: VisualAnchorTracker
 
-    /// 뷰포트 표시 줄 수 리더 — 스크롤 근사(15/30)를 정확화하는 입력이며 `reader`(캐럿 주변
-    /// 창)와 **별개의 프리미티브**다. 주입 이유는 `reader`와 같다. 소비자는 `mapping`의
-    /// `.scroll` 분기 한 곳이고, 그 extent의 프로파일 명시값이 있으면 묻지 않는다
+    /// Reader of the viewport's visible line count — the input that refines the scroll
+    /// approximation (15/30), and **a separate primitive** from `reader` (the window around the
+    /// caret). Injected for the same reason as `reader`. Its only consumer is the `.scroll` branch
+    /// of `mapping`, and it is not asked when the profile gives an explicit value for that extent
     /// (`CommandKeyMapper.scrollConsultsViewport`).
     private let viewportReader: ViewportReader
 
-    /// **AX 쓰기 경로 전용 창 읽기 seam** — 같은 프리미티브(`FocusedText`)를 읽지만 둘이 다르다:
-    /// pid가 아니라 **요소**를 받고(쓰기와 같은 핸들 — `AXWindowSnapshot` doc), 반경이 4096이다.
+    /// **Window-read seam for the AX write path only** — it reads the same primitive
+    /// (`FocusedText`), but differs in two ways: it takes an **element**, not a pid (the same
+    /// handle as the write — `AXWindowSnapshot` doc), and its radius is 4096.
     ///
-    /// 소비자는 둘이다: `mapping`의 AX 실행 계획 분기(전략이 accessibility가 아니면 아예
-    /// 묻지 않는다 — keyboard 전략 앱은 이 경로로 인한 AX 왕복이 0건이다)와, **AX로 pin된
-    /// Visual 세션의 `.edit(_, .selection)` 위임 직전 가드**. 후자는 `sessionPath` 기준이라
-    /// **런타임 강등 뒤에도** 그 액션 1건에 한해 묻는다 — pin된 화면 선택이 AX가 쓴 범위라
-    /// 위험이 전략과 무관하게 그대로다 (architecture `ax-adapter.md`).
+    /// It has two consumers: the AX execution plan branch of `mapping` (not asked at all when the
+    /// strategy is not accessibility — keyboard-strategy apps make zero AX round trips through
+    /// this path), and **the guard right before delegating `.edit(_, .selection)` in a Visual
+    /// session pinned to AX**. The latter goes by `sessionPath`, so it asks **even after a runtime
+    /// demotion**, for that one action only — the pinned on-screen selection is a range AX wrote,
+    /// so the risk stays regardless of strategy (architecture `ax-adapter.md`).
     private let axWindow: @Sendable (AXUIElement) -> FocusedText?
 
-    /// **되읽어 검증 전용 재읽기 seam** — 선택 범위만 읽는다. `axWindow`와 갈린 이유가
-    /// 검증의 존재 이유 그 자체다: 창 스냅샷은 액션당 1회 memo라 **쓰기 전** 값이고, 그것과
-    /// 비교하면 검증이 자기 자신을 확인하는 장식이 된다. 그래서 이쪽은 memo가 없고 폴링
-    /// 간격마다 새로 부른다 (`20260809_ax-writes-position-delegates-commands.md`).
+    /// **Re-read seam for read-back verification only** — reads only the selected range. Why it is
+    /// split from `axWindow` is the very reason verification exists: the window snapshot is
+    /// memoized once per action, so it holds the value **before the write**, and comparing against
+    /// it would turn verification into an ornament that checks itself. So this one has no memo and
+    /// is called afresh at every polling interval
+    /// (`20260809_ax-writes-position-delegates-commands.md`).
     private let axSelection: @Sendable (AXUIElement) -> NSRange?
 
-    /// AX 쓰기 단일 통로. 주입 이유는 리더들과 같고 하나 더 있다 — 실제로 쓰면 테스트가
-    /// **개발자의 실제 문서를 편집한다** (`AXWriter` doc).
+    /// The single AX write channel. Injected for the same reason as the readers, plus one more —
+    /// writing for real would make tests **edit the developer's actual documents** (`AXWriter`
+    /// doc).
     private let writer: AXWriter
 
-    /// 쓰기 대상 요소 획득 seam. 실구현은 `AXRead.focusedElement`이며 그것이 50ms 메시징
-    /// 타임아웃이 쓰기 경로에 상속되는 고리다. 주입은 테스트가 실기기 AX 없이 요소를
-    /// 만들어 내기 위한 것이다 (`AXElementSnapshot` doc).
+    /// Seam for getting the write target element. The real implementation is
+    /// `AXRead.focusedElement`, the link through which the 50ms messaging timeout is inherited by
+    /// the write path. Injected so tests can produce elements without device AX
+    /// (`AXElementSnapshot` doc).
     private let axElement: @Sendable (pid_t) -> AXUIElement?
 
-    /// 실행 실패 보고 seam — 게시 직렬 큐에서 `EventTapController.reportExecutionFailure(at:)`
-    /// 로 가는 경로다. **시각을 인자로 싣는 것이 계약이다**: 카운터는 MainActor 격리 안에서만
-    /// 돌아 보고가 메인 홉을 타는데, 홉 착지 시각으로 세면 메인 스톨 뒤 뭉쳐 착지한 보고들이
-    /// 1초 창에 몰려 거짓 트립한다 (`AXWriteEffects.apply` 주석).
+    /// Execution failure report seam — the path from the post serial queue to
+    /// `EventTapController.reportExecutionFailure(at:)`. **Carrying the time as an argument is the
+    /// contract**: the counter runs only inside MainActor isolation, so reports take a main hop,
+    /// and counting by hop landing time would let reports that land bunched after a main stall
+    /// crowd into the 1-second window and trip falsely (`AXWriteEffects.apply` comment).
     ///
-    /// 기본값 no-op은 다른 주입들과 같은 XCTest 무해화다 — 유일한 실배선은 컨트롤러의
-    /// `keyboardActionSink`이고, 그것만이 컨트롤러에 닿을 수 있다.
+    /// The no-op default is the same XCTest defusing as the other injections — the only real
+    /// wiring is the controller's `keyboardActionSink`, the only thing that can reach the
+    /// controller.
     private let reportExecutionFailure: @Sendable (TimeInterval) -> Void
 
-    /// auto 유래 `.axUnavailable` 보고 seam — 게시 직렬 큐에서 `AXTrustProber`의 런타임 강등
-    /// 진입점(`noteAutoAXUnavailable`)으로 가는 경로다(홉은 컨트롤러 클로저 몫). **시각을
-    /// 인자로 싣는 것은 `reportExecutionFailure`와 같은 계약이다** — 강등 카운터가 슬라이딩
-    /// 창이라, 홉 착지 시각으로 세면 메인 스톨 뒤 뭉쳐 착지한 보고들이 창에 몰려 거짓
-    /// 강등한다. pid는 판정 캐시의 키(리졸버 출처의 `processID`), bundleID는 강등 로그의
-    /// 라벨이다.
+    /// Report seam for auto-originated `.axUnavailable` — the path from the post serial queue to
+    /// the runtime demotion entry point of `AXTrustProber` (`noteAutoAXUnavailable`); the hop is the
+    /// controller closure's job. **Carrying the time as an argument is the same contract as
+    /// `reportExecutionFailure`** — the demotion counter is a sliding window, so counting by hop
+    /// landing time would let reports landing bunched after a main stall crowd into the window and
+    /// demote falsely. The pid is the key of the verdict cache (the resolver-sourced `processID`);
+    /// the bundleID is the label of the demotion log.
     ///
-    /// 기본값 no-op은 다른 주입들과 같은 XCTest 무해화다 — 유일한 실배선은 컨트롤러의
-    /// `keyboardActionSink`다.
+    /// The no-op default is the same XCTest defusing as the other injections — the only real
+    /// wiring is the controller's `keyboardActionSink`.
     private let reportAutoAXUnavailable: @Sendable (pid_t, String?, TimeInterval) -> Void
 
-    /// 실패 시각 캡처 seam. 주입 이유는 `pasteWise`와 같다 — 실시계를 읽으면 폭주 창(1초)
-    /// 판정을 테스트가 실제로 기다려야 한다.
+    /// Seam for capturing failure time. Injected for the same reason as `pasteWise` — reading the
+    /// real clock would make tests actually wait out the burst window (1 second).
     private let now: @Sendable () -> TimeInterval
 
     init(
@@ -154,60 +172,68 @@ nonisolated struct KeyboardAdapter: Sendable {
         self.now = now
     }
 
-    /// AX 쓰기 결과의 효과 실행 지점 — **execute 1회당 하나** 만들어 쓰기마다 `apply`하고
-    /// 끝에서 `logSummary()`한다 (보고 접기·요약 버킷의 수명이 곧 execute다).
+    /// The point where the effects of AX write results are carried out — create **one per execute**,
+    /// `apply` it on every write, and `logSummary()` at the end (the lifetime of report folding and
+    /// the summary buckets is exactly one execute).
     ///
-    /// 어댑터가 seam 둘을 들고 여기서 묶는 것이 요점이다: 효과 타입은 순수하게 유지되고
-    /// (주입만 받는다), 배선을 아는 자리는 여전히 어댑터 하나다.
+    /// The point is that the adapter holds the two seams and ties them together here: the effects
+    /// type stays pure (it only receives injections), and the adapter remains the only place that
+    /// knows the wiring.
     func axWriteEffects(bundleID: String?) -> AXWriteEffects {
         AXWriteEffects(bundleID: bundleID, report: reportExecutionFailure, now: now)
     }
 
-    /// 키 입력 1건이 만든 액션 시퀀스를 실행한다.
+    /// Executes the action sequence produced by one key input.
     ///
-    /// **통짜로 게시하지 않고 청크로 나눠 게시하며, 청크 사이마다 `isCurrent`에 묻는다.**
-    /// `1000j`·`1000p`급 버스트를 킬스위치·새 입력·토글 off가 도중에 끊을 수 있게 하는 것이
-    /// 목적이고(`ExecutionAbortLatch`), 생성도 청크 단위로 미뤄져 게시 전에 이벤트 2,000개를
-    /// 통째로 만들지 않는다. `isCurrent`가 false를 내는 순간 **잔여는 게시되지 않는다.**
+    /// **It does not post everything at once but in chunks, asking `isCurrent` between chunks.**
+    /// The goal is to let the kill switch, new input or interception off cut off a `1000j`- or
+    /// `1000p`-sized burst midway (`ExecutionAbortLatch`), and generation is also deferred per
+    /// chunk so 2,000 events are not built in full before posting. The moment `isCurrent` returns
+    /// false, **the remainder is not posted.**
     ///
-    /// 기본값 `{ true }`는 "중단 없음" — 중단이 관심사가 아닌 호출자(대부분의 테스트)를 위한
-    /// 것이고, 프로덕션 경로는 `EventTapController.keyboardActionSink`가 항상 주입한다.
+    /// The default `{ true }` means "never abort" — for callers that do not care about aborting
+    /// (most tests); the production path always gets it injected by
+    /// `EventTapController.keyboardActionSink`.
     ///
-    /// `family`는 **키 입력 시점의 스냅샷**이다 — 컨트롤러가 콜백에서 캐시를 읽어 넘긴다.
-    /// 게시 큐 위에서 뒤늦게 읽으면 그 사이 포커스가 옮겨간 뒤일 수 있고, 그러면 이미 결정된
-    /// 시퀀스가 다른 요소를 기준으로 걸러지거나 통과한다. 기본값 `.textArea`는 계열이 관심사가
-    /// 아닌 호출자(대부분의 테스트)를 위한 것이며 폴백 기본값과 같은 값이다.
+    /// `family` is **a snapshot at key-input time** — the controller reads the cache in the callback
+    /// and passes it. Reading it late on the post queue might come after focus has moved, and then
+    /// an already-decided sequence would be filtered or passed against a different element. The
+    /// default `.textArea` is for callers that do not care about the family (most tests) and equals
+    /// the fallback default.
     ///
-    /// `profile`도 같은 이유의 스냅샷이다 — 최전면 앱의 프로파일을 컨트롤러가 콜백에서
-    /// 캐시로 읽어 넘긴다. 기본값 `.empty`는 프로파일이 관심사가 아닌 호출자를 위한 것이다.
-    /// `effectiveStrategy`는 그 프로파일의 전략을 프로브 판정과 함께 **접은 값**이며, 접기가
-    /// 콜백 1회인 것도 같은 이유다(버스트 도중 라우팅이 갈리지 않는다).
+    /// `profile` is a snapshot for the same reason — the controller reads the frontmost app's
+    /// profile from its cache in the callback and passes it. The default `.empty` is for callers
+    /// that do not care about profiles. `effectiveStrategy` is that profile's strategy **folded**
+    /// with the probe verdict, and the folding happens once in the callback for the same reason
+    /// (routing does not split in the middle of a burst).
     ///
-    /// `processID`만은 **스냅샷이되 값이 아니라 대상**이다 — 이 pid로 아래에서 액션마다
-    /// 캐럿 주변을 다시 읽는다(lazy). 계열·프로파일과 시점 요구가 정반대이기 때문이다:
-    /// 같은 버스트의 앞 액션이 캐럿을 옮기므로 선택 범위는 실행 직전 값만 정확하다.
-    /// 기본값 `nil`은 읽기가 관심사가 아닌 호출자(대부분의 테스트)를 위한 것이며,
-    /// 그때 리더는 아예 불리지 않는다.
-    /// `bundleID`는 **값도 대상도 아닌 라벨**이다 — AX 쓰기 요약 로그가 앱을 특정하는 데만
-    /// 쓴다. 출처가 `FrontmostAppGate`라 `processID`(포커스 요소 소유자)와 다르지만, 로그
-    /// 라벨이라 그 차이가 계약을 깨지 않는다 (`DispatchContext.bundleID`).
+    /// `processID` alone is **a snapshot, but of a target rather than a value** — below, the text
+    /// around the caret is re-read through this pid for every action (lazily). Its timing need is
+    /// the opposite of family and profile: earlier actions in the same burst move the caret, so
+    /// the selected range is accurate only right before execution. The default `nil` is for
+    /// callers that do not care about reading (most tests), and then the reader is never called.
+    /// `bundleID` is **neither a value nor a target but a label** — used only to identify the app
+    /// in the AX write summary log. Its source is `FrontmostAppGate`, so it can differ from
+    /// `processID` (the owner of the focused element), but as a log label that difference does not
+    /// break the contract (`DispatchContext.bundleID`).
     func execute(
         _ actions: [VimAction], family: ElementFamily = .textArea,
         profile: ResolvedProfile = .empty, effectiveStrategy: ProfileStrategy? = nil,
         processID: pid_t? = nil, bundleID: String? = nil,
         isCurrent: () -> Bool = { true }
     ) {
-        // dispatch 직후 곧바로 다음 키에 밀려난 경우 — 한 이벤트도 내보내지 않는다.
+        // Pushed out by the next key right after dispatch — post not a single event.
         guard isCurrent() else { return }
 
-        // AX 실행 계획이 보는 유일한 전략. `nil`은 전략이 관심사가 아닌 호출자(대부분의
-        // 테스트)를 위한 기본값이고, `.auto`가 아닌 프로파일에서는 접기와 결과가 같다
-        // (`effectiveStrategy(_:verdict:)`가 명시 전략을 그대로 돌려주기 때문).
+        // The only strategy the AX execution plan looks at. `nil` is the default for callers that
+        // do not care about strategy (most tests), and for profiles other than `.auto` the result
+        // equals the folding (`effectiveStrategy(_:verdict:)` returns an explicit strategy as is).
         let strategy = effectiveStrategy ?? profile.strategy
 
-        // AX 쓰기 효과(보고 1회 접기·요약 버킷)의 수명은 **execute 1회**다. `defer`인 이유는
-        // 아래 중단 경로의 이른 `return`들이 요약을 건너뛰면 안 되기 때문이고, 쓰기가 한 건도
-        // 없으면 버킷이 비어 아무것도 남기지 않으므로 keyboard 경로에는 공짜다.
+        // The lifetime of the AX write effects (folding into one report, summary buckets) is **one
+        // execute**. It is a `defer` because the early `return`s of the abort paths below must not
+        // skip the summary; with no writes the buckets are empty and leave nothing, so the keyboard
+        // path pays nothing.
         var effects = axWriteEffects(bundleID: bundleID)
         defer { effects.logSummary() }
 
@@ -219,25 +245,26 @@ nonisolated struct KeyboardAdapter: Sendable {
         var disabledCount = 0
         var firstDisabled: VimAction?
         #endif
-        /// 아직 청크 크기에 못 미쳐 게시를 미뤄 둔 이벤트.
+        /// Events held back because they have not yet filled a chunk.
         var pending: [CGEvent] = []
         var pendingStrokes = 0
         var postedChunks = 0
 
-        /// 미뤄 둔 이벤트를 게시한다. 두 번째 청크부터는 앞에 간격을 둔다.
+        /// Posts the held-back events. From the second chunk on, an interval goes in front.
         ///
-        /// 최신 여부 재확인은 **페이싱 뒤, 게시 직전**이다 — 간격에 잠들어 있는 동안 무효화가
-        /// 오면 이 청크째 폐기된다. 체크가 sleep보다 앞이면 무효화 **뒤에도** 청크 하나가 더
-        /// 나가고, 그 화살표들이 새 사용자 키와 인터리브돼 문서를 오염시킨다 (실기기 실증 —
-        /// 도그푸딩에서 3ms 창이 정확히 1청크 폭의 순서 역전으로 나타났다).
-        /// 반환 false = 이 실행이 밀려남 — 호출자는 즉시 그만둔다.
+        /// The currency re-check comes **after pacing, right before posting** — if invalidation
+        /// arrives while sleeping through the interval, this whole chunk is dropped. With the check
+        /// before the sleep, one more chunk would go out **even after** invalidation, and its arrows
+        /// would interleave with the user's new keys and corrupt the document (proven on a device —
+        /// in dogfooding, the 3ms window showed up as an order inversion exactly one chunk wide).
+        /// Returns false = this execution was pushed out — the caller stops at once.
         @discardableResult
         func flush() -> Bool {
             guard !pending.isEmpty else { return true }
             if postedChunks > 0 { Thread.sleep(forTimeInterval: Self.chunkInterval) }
             guard isCurrent() else {
                 #if DEBUG
-                Logger.eventTap.debug("실행 중단 — 잔여 폐기 (게시 청크 \(postedChunks, privacy: .public))")
+                Logger.eventTap.debug("execution aborted — remainder dropped (posted chunks \(postedChunks, privacy: .public))")
                 #endif
                 return false
             }
@@ -248,13 +275,16 @@ nonisolated struct KeyboardAdapter: Sendable {
             return true
         }
 
-        /// 한 그룹을 **스트로크(다운·업 쌍) 사이 고정 간격**으로 게시한다 — 래치 질의도 청크
-        /// 간격도 없는 순수 게시다. Notion 실측에서 0간격 버스트는 재앵커의 Shift 확장도
-        /// 붙여넣기 접두의 화살표도 소화하지 못했다(이벤트당 5ms 프로브는 완전 정상 — 간격
-        /// 문제로 확정). 그룹은 원자라 내부 중단 확인이 없다(최대 수 타 × 5ms라 무해).
+        /// Posts one group with **a fixed interval between strokes (down/up pairs)** — pure posting,
+        /// with neither latch queries nor chunk intervals. In Notion measurements, a zero-interval
+        /// burst could digest neither the Shift extension of a re-anchor nor the arrows of a paste
+        /// prefix (a 5ms-per-event probe was entirely normal — confirmed as an interval problem).
+        /// A group is atomic, so there is no abort check inside (at most a few strokes × 5ms, so
+        /// harmless).
         ///
-        /// 하이브리드의 첫 그룹은 이것을 **직접** 부른다 — 원자 그룹 ④는 그 앞에 래치 질의를
-        /// 두지 못하기 때문이다. 간격 규칙이 두 경로에서 갈리지 않도록 함수를 공유한다.
+        /// The first group of the hybrid calls this **directly** — atomic group ④ cannot put a latch
+        /// query in front of it. The function is shared so the interval rule cannot diverge between
+        /// the two paths.
         func postSpaced(_ events: [CGEvent]) {
             for index in stride(from: 0, to: events.count, by: 2) {
                 if index > 0 { Thread.sleep(forTimeInterval: Self.pacedStrokeInterval) }
@@ -262,14 +292,15 @@ nonisolated struct KeyboardAdapter: Sendable {
             }
         }
 
-        /// 페이싱 그룹을 청크 경계 규칙 아래 게시한다 — 최신 여부 확인·중단 계약은 `flush`와
-        /// 같다. 반환 false = 이 실행이 밀려남 — 호출자는 즉시 그만둔다.
+        /// Posts a paced group under the chunk-boundary rules — the currency check and abort
+        /// contract are the same as `flush`. Returns false = this execution was pushed out — the
+        /// caller stops at once.
         func postPaced(_ events: [CGEvent]) -> Bool {
             if postedChunks > 0 { Thread.sleep(forTimeInterval: Self.chunkInterval) }
             guard isCurrent() else {
                 #if DEBUG
                 Logger.eventTap.debug(
-                    "실행 중단 — 페이싱 그룹 폐기 (게시 청크 \(postedChunks, privacy: .public))")
+                    "execution aborted — paced group dropped (posted chunks \(postedChunks, privacy: .public))")
                 #endif
                 return false
             }
@@ -278,49 +309,54 @@ nonisolated struct KeyboardAdapter: Sendable {
             return true
         }
 
-        /// AX 쓰기 앞의 **순서 봉인** — 같은 execute에 아직 게시되지 않은 keyboard 이벤트를
-        /// 먼저 비운다. 게시는 배달만 걸고 돌아오고 AX 쓰기는 대상 앱 런루프까지 동기라,
-        /// 두고 쓰면 화면 순서가 액션 순서와 그대로 뒤집힌다 — "동기 AX 쓰기 → 게시"만
-        /// 레이스가 없다는 계약의 코드 측 대응이다.
-        /// 반환 false = 이 실행이 밀려남 — 호출자는 즉시 그만둔다.
+        /// **Order seal** before an AX write — first drains the keyboard events of the same execute
+        /// that have not been posted yet. Posting returns once delivery is queued, while an AX write
+        /// is synchronous all the way into the target app's run loop, so writing with events still
+        /// held would invert the on-screen order relative to the action order — the code-side
+        /// counterpart of the contract that only "synchronous AX write → post" is race-free.
+        /// Returns false = this execution was pushed out — the caller stops at once.
         func sealOrder(before action: VimAction) -> Bool {
             guard flush() else {
                 visualAnchor.apply(.discard)
                 return false
             }
             #if DEBUG
-            // `flush`는 **미게시분**만 해결한다 — 이미 게시된 이벤트를 대상 앱이 소비하는
-            // 순서 대 동기 AX 쓰기는 미확정 방향이다(계약이 보증하는 것은 "AX 쓰기 → 게시"
-            // 하나뿐). 한 execute가 전부 AX이거나 전부 위임이라 도달 불가여야 하므로, 뜨면
-            // 그 전제가 깨진 것이다.
+            // `flush` only resolves **what has not been posted** — the order in which the target
+            // app consumes already-posted events versus a synchronous AX write is undetermined (the
+            // contract guarantees only "AX write → post"). Every execute is either all AX or all
+            // delegation, so this should be unreachable; if it shows, that premise is broken.
             if postedChunks > 0 {
                 Logger.eventTap.debug(
-                    "AX 쓰기가 위임 게시 뒤에 온다 — 소비 순서 미보장: \(String(describing: action), privacy: .public)"
+                    "AX write comes after a delegated post — consumption order not guaranteed: \(String(describing: action), privacy: .public)"
                 )
             }
             #endif
             return true
         }
 
-        // 뷰포트 스냅샷은 **execute당 1회**다 — 액션별 재생성 계약(`FocusedTextSnapshot`)의
-        // 사유는 앞 액션이 캐럿을 옮긴다는 것인데, 뷰포트 높이는 버스트 중 불변이라 액션별
-        // 재읽기는 이득 0에 비용만 곱한다(`3Ctrl-f`는 엔진이 액션 3건으로 복제한다).
-        // 만드는 것만으로는 AX를 부르지 않는다 (lazy).
+        // The viewport snapshot is **once per execute** — the per-action regeneration contract
+        // (`FocusedTextSnapshot`) exists because earlier actions move the caret, but the viewport
+        // height does not change during a burst, so re-reading per action only multiplies cost
+        // for zero gain (`3Ctrl-f` is replicated by the engine into 3 actions). Creating it alone
+        // does not call AX (lazy).
         let viewport = ViewportSnapshot(processID: processID, reader: viewportReader)
 
         for action in actions {
-            // 액션마다 새 스냅샷 — 앞 액션이 캐럿을 옮겼으므로 이전 액션의 읽기를 물려받으면
-            // 낡은 오프셋으로 계산한다. 만드는 것만으로는 AX를 부르지 않는다 (lazy).
+            // A new snapshot per action — earlier actions moved the caret, so inheriting the
+            // previous action's read would compute with stale offsets. Creating it alone does not
+            // call AX (lazy).
             let text = FocusedTextSnapshot(processID: processID, reader: reader)
-            // AX 경로의 요소·읽기도 액션당 1회 lazy·memo다. 요소는 반드시
-            // `AXRead.focusedElement` 경유라 50ms 캡을 상속하고, 창 읽기가 그 **같은 핸들**을
-            // 받아 뒤따르는 쓰기와 요소가 갈리지 않는다. 만드는 것만으로는 AX를 부르지 않으므로
-            // keyboard 전략 앱은 왕복 0건이다.
+            // The element and read of the AX path are also lazy and memoized once per action. The
+            // element always goes through `AXRead.focusedElement`, so it inherits the 50ms cap,
+            // and the window read receives that **same handle**, so the element cannot diverge
+            // from the write that follows. Creating these alone does not call AX, so
+            // keyboard-strategy apps make zero round trips.
             let axTarget = AXElementSnapshot(processID: processID, acquire: axElement)
             let axText = AXWindowSnapshot(element: axTarget, read: axWindow)
-            // 레이아웃도 액션당 1회 스냅샷 — 게이트(mapping)와 치환(게시 직전)이 같은 값을
-            // 읽어야, 그 사이 레이아웃 전환으로 "게이트는 통과했는데 표에는 없는" 창이
-            // 생기지 않는다. QWERTY면 표는 읽지 않는다 (치환 자체가 생략된다).
+            // The layout is also snapshotted once per action — the gate (mapping) and the
+            // substitution (right before posting) must read the same value, so a layout switch in
+            // between cannot open a window where "the gate passed but the table has no entry". On
+            // QWERTY the table is not read (the substitution itself is skipped).
             let layout = LayoutSnapshot(
                 isQwerty: hasQwertyCommandKeys(), commandKeyCodes: commandKeyCodes)
             let groups: [[KeyStroke]]
@@ -330,120 +366,136 @@ nonisolated struct KeyboardAdapter: Sendable {
                 bundleID: bundleID, text: text, axText: axText, viewport: viewport,
                 layout: layout) {
             case .ax(let range, let visual):
-                // ① 순서 봉인 (위 `sealOrder` 주석).
+                // ① Order seal (see the `sealOrder` comment above).
                 guard sealOrder(before: action) else { return }
-                // ② 중단 래치는 **파괴적 쓰기 직전**에 한 번 더 — AX 경로에는 청크가 없으므로
-                //    질의 지점이 "액션 사이 + 쓰기 직전"이 되어 keyboard 8타 청크보다 촘촘하다.
+                // ② The abort latch once more **right before the destructive write** — the AX path
+                //    has no chunks, so the query points become "between actions + right before the
+                //    write", finer than the keyboard 8-stroke chunks.
                 guard isCurrent() else {
                     #if DEBUG
                     Logger.eventTap.debug(
-                        "실행 중단 — AX 쓰기 폐기: \(String(describing: action), privacy: .public)")
+                        "execution aborted — AX write dropped: \(String(describing: action), privacy: .public)")
                     #endif
                     return
                 }
-                // ③ 쓰기 **전** 단계의 실패(요소 없음·읽기 실패·사전 경계 검증 탈락)는 보고도
-                //    폴백도 아닌 **스킵**이다 — 실행을 시도하지 않았기 때문이다. 그 execute의
-                //    잔여까지 함께 접는 것은 "첫 미지원·첫 실패" 구조 규칙과 같은 근거다:
-                //    한 키 입력 안에서 이 실패는 일시적이지 않고, 접지 않으면 `100j`가
-                //    100×50ms로 게시 큐를 잡는다.
-                //    (아래 `provenTarget` 주석 참고 — memo·경계 증명·실패 로그가 거기 있다.)
+                // ③ A failure **before** the write (no element, read failure, failing the up-front
+                //    bounds check) is neither a report nor a fallback but a **skip** — execution was
+                //    never attempted. Folding the rest of that execute along with it rests on the same
+                //    grounds as the "first unsupported, first failure" structural rule: within one
+                //    key input this failure is not transient, and without folding, `100j` would hold
+                //    the post queue for 100×50ms.
+                //    (See the `provenTarget` comment below — the memo, bounds proof and failure
+                //    logs live there.)
                 guard let target = Self.provenTarget(
                     range, element: axTarget, window: axText, action: action)
                 else { return }
-                // ④ `written`은 흐름을 정하지 않는다 — 호출자가 outcome을 보고 끊는다. `.success`
-                //    외 전부에서 끊는 것이 "실행 실패 보고는 키 입력 1건당 최대 1회"를 구조로
-                //    보장하고, 미지원·경합 앱에서 동기 왕복이 곱해지는 것을 함께 막는다.
+                // ④ `written` does not decide the flow — the caller looks at the outcome and stops.
+                //    Stopping on everything but `.success` structurally guarantees "at most one
+                //    execution failure report per key input", and also keeps synchronous round trips
+                //    from multiplying in unsupported or contended apps.
                 guard written(target, action: action, effects: &effects) == .success else {
                     return
                 }
-                // ⑤ 확정 부수효과는 **쓰기 성공 뒤**다. Visual 아닌 액션은 `.unchanged`라 무동작
-                //    이고, 되읽어 검증이 없는 것은 이 케이스가 뒤에 아무것도 게시하지 않기
-                //    때문이다 — 실질 방어선은 다음 액션 읽기의 자가 검증이다.
+                // ⑤ The confirming side effects come **after a successful write**. Non-Visual
+                //    actions are `.unchanged`, so a no-op; there is no read-back verification because
+                //    this case posts nothing afterwards — the real line of defense is the
+                //    self-verification of the next action's read.
                 confirmVisual(action, update: visual, path: .accessibility)
                 continue
             case .axUnavailable:
-                // auto가 이 실행을 AX로 보냈다면(원본 auto — mapping이 `.axUnavailable`을
-                // 내려면 접힌 값 accessibility는 보장돼 있다) 이 스킵은 판정 반증의 신호이자
-                // 릴리스에서 사후 회수돼야 하는 관측 데이터다(관측 ② — 기본값 전환 게이트의
-                // 판정 데이터). 상시 `.notice`의 출처 라벨("auto 라우팅")이 명시 accessibility의
-                // 스킵과 사후에도 갈리게 한다 — 그쪽은 사용자 지시라 강등할 판정이 없고
-                // 현행 DEBUG 요약 그대로다(어느 쪽에서도 섞임 금지 문언). execute를 통째로
-                // 접으므로 키 입력당 최대 1건 — 이 한 줄이 곧 요약이라 `AXWriteEffects`
-                // 버킷을 늘리지 않는다. 시각은 게시 큐에서 캡처한다(`reportExecutionFailure`
-                // 선례 — 홉 착지 시각으로 세면 뭉침 착지가 거짓 강등).
+                // If auto sent this execution to AX (originally auto — for mapping to return
+                // `.axUnavailable`, the folded value accessibility is guaranteed), this skip is a
+                // signal against the verdict and observation data to be collected after the fact in
+                // release builds (observation ② — the verdict data for the default-switch gate). The
+                // source label ("auto routing") of the always-on `.notice` keeps it distinguishable,
+                // even after the fact, from skips under an explicit accessibility — those are the
+                // user's instruction, so there is no verdict to demote, and they stay in the current
+                // DEBUG summary (wording forbids mixing in either direction). The whole execute is
+                // folded, so at most one per key input — this one line is itself the summary, so no
+                // `AXWriteEffects` bucket is added. The time is captured on the post queue (the
+                // `reportExecutionFailure` precedent — counting by hop landing time would let
+                // bunched landings demote falsely).
                 if profile.strategy == .auto, let processID {
                     Logger.eventTap.notice(
-                        "AX 경로 스킵(요소·읽기 없음) — auto 라우팅, execute 잔여 접힘 [\(bundleID ?? "앱 미상", privacy: .public)]: \(String(describing: action), privacy: .public)"
+                        "AX path skipped (no element or read) — auto routing, rest of execute folded [\(bundleID ?? "unknown app", privacy: .public)]: \(String(describing: action), privacy: .public)"
                     )
                     reportAutoAXUnavailable(processID, bundleID, now())
                 } else {
                     #if DEBUG
                     Logger.eventTap.debug(
-                        "AX 경로 스킵 — 포커스 요소·읽기 없음, execute 잔여도 접는다: \(String(describing: action), privacy: .public)"
+                        "AX path skipped — no focused element or read, rest of execute folded too: \(String(describing: action), privacy: .public)"
                     )
                     #endif
                 }
                 return
             case .hybrid(let range, let mapped, let pacedGroups):
-                // 하이브리드도 위임 그룹을 게시하므로 치환은 `.groups`와 같은 자리·같은
-                // `LayoutSnapshot`을 쓴다 (게이트와 치환의 TOCTOU 봉쇄가 그대로 상속된다).
+                // The hybrid also posts a delegated group, so the substitution uses the same place
+                // and the same `LayoutSnapshot` as `.groups` (the TOCTOU seal between gate and
+                // substitution is inherited as is).
                 guard let substituted = Self.substituted(mapped, layout: layout, action: action),
                     let delegated = substituted.first
                 else {
                     visualAnchor.apply(.discard)
                     continue
                 }
-                // ① 순서 봉인 — `.ax`와 같은 자리·같은 이유다.
+                // ① Order seal — same place and same reason as `.ax`.
                 guard sealOrder(before: action) else { return }
-                // ② 중단 래치는 **접두 쓰기 직전까지만**이다. 이 뒤 게시 그룹까지는 원자 그룹
-                //    ④라 질의가 없다 — 사이에서 끊기면 AX 선택이 화면에 잔류하고 다음 Normal
-                //    `x`가 그것을 통째로 잘라낸다.
+                // ② The abort latch applies **only up to right before the prefix write**. From here
+                //    through the posted group is atomic group ④, with no query — cut off in between,
+                //    the AX selection would linger on screen and the next Normal `x` would cut it out
+                //    whole.
                 guard isCurrent() else {
                     #if DEBUG
                     Logger.eventTap.debug(
-                        "실행 중단 — 하이브리드 접두 폐기: \(String(describing: action), privacy: .public)")
+                        "execution aborted — hybrid prefix dropped: \(String(describing: action), privacy: .public)")
                     #endif
                     return
                 }
                 guard let target = Self.provenTarget(
                     range, element: axTarget, window: axText, action: action)
                 else { return }
-                // ③ **CGEvent 생성을 쓰기 앞으로 당긴다.** 그룹을 만들 수 없는데 접두만 쓰면
-                //    선택이 잔류하는 그 창이 그대로 열린다 — 같은 결정의 후반부다.
+                // ③ **Pull CGEvent creation ahead of the write.** Writing only the prefix when the
+                //    group cannot be built opens exactly that window of a lingering selection — the
+                //    second half of the same decision.
                 guard let delegatedEvents = Self.events(for: delegated) else {
                     Logger.eventTap.error(
-                        "CGEvent 생성 실패 — 접두 쓰기 없이 액션 폐기: \(String(describing: action), privacy: .public)"
+                        "CGEvent creation failed — action dropped without the prefix write: \(String(describing: action), privacy: .public)"
                     )
                     continue
                 }
-                // ④ 접두 쓰기 — 실패 처리는 `.ax`와 같다(폴백 없음, execute 잔여 중단).
+                // ④ The prefix write — failure handling is the same as `.ax` (no fallback, rest of
+                //    the execute aborted).
                 guard written(target, action: action, effects: &effects) == .success else {
                     return
                 }
-                // ⑤ 되읽어 검증 — 쓴 범위가 착지해야 파괴 단계가 나간다. 실패는 보고가 아니라
-                //    무동작 + execute 잔여 중단이다(쓰기는 `.success`였고 파괴는 시도 전).
+                // ⑤ Read-back verification — the destructive step goes out only if the written range
+                //    landed. A failure is not a report but a no-op + aborting the rest of the execute
+                //    (the write was `.success`, and the destruction was not attempted yet).
                 guard verifiedSelection(target.element, matches: target.range) else {
                     effects.noteVerifyMismatch(action: action)
                     return
                 }
-                // ⑥ 게시는 **래치 질의를 거치지 않고** 곧장 — 원자 그룹 ④다. 스트로크 간격만은
-                //    `.groups`와 같은 규칙으로 둔다(2타 이상 페이싱 그룹 = `.paste`의
-                //    `[Return, Cmd-V]` — 0간격 버스트에서 앞 키를 잃는 앱이 실측됐다).
+                // ⑥ Post straight away **without a latch query** — atomic group ④. Only the stroke
+                //    interval follows the same rule as `.groups` (a paced group of 2+ strokes =
+                //    `[Return, Cmd-V]` of `.paste` — apps that lose the first key in a zero-interval
+                //    burst were measured).
                 if pacedGroups, delegated.count >= 2 {
                     postSpaced(delegatedEvents)
                 } else {
                     executor.post(delegatedEvents)
                 }
                 postedChunks += 1
-                // **게시가 실제로 나간 뒤에** wise를 기억한다. `.groups`에서는 매핑 확정이 곧
-                // 게시 확정에 가까웠지만, 하이브리드는 그 사이에 설계된 실패 단계(검증 불일치
-                // 등)가 여럿 있어 매핑 시점 기록이면 나가지도 않은 편집의 wise가 남는다 —
-                // 그 뒤 외부 복사 1회가 델타를 정확히 1로 만들면 `p`가 그 기억으로 오판된다.
-                // 편집이 아닌 하이브리드(`.openLine`·`.paste`)에는 부수효과가 없어 no-op이다.
+                // Remember the wise **after the post has actually gone out**. In `.groups`, a
+                // confirmed mapping was close to a confirmed post, but the hybrid has several
+                // designed failure steps in between (verification mismatch and so on), so recording
+                // at mapping time would leave the wise of an edit that never went out — and if one
+                // external copy afterwards makes the delta exactly 1, `p` would be misjudged from
+                // that memory. Hybrids that are not edits (`.openLine`, `.paste`) have no side
+                // effect, so this is a no-op for them.
                 recordEditWise(for: action)
-                // 둘째 그룹부터는 원자가 아니다 — `.groups`와 **같은 청크·페이싱 루프**로
-                // 낙하한다(`.paste`의 나머지 `Cmd-V`들). 그룹이 하나뿐이면 빈 배열이라 루프가
-                // 그냥 지나간다.
+                // From the second group on, nothing is atomic — they fall through to **the same
+                // chunk and pacing loop** as `.groups` (the remaining `Cmd-V`s of `.paste`). With
+                // only one group the array is empty and the loop simply passes.
                 groups = Array(substituted.dropFirst())
                 paced = pacedGroups
 
@@ -477,35 +529,38 @@ nonisolated struct KeyboardAdapter: Sendable {
                 continue
             }
 
-            // Visual `y`는 `[.edit(.yank, .selection), .clearSelection]`을 함께 낸다. 그 사이가
-            // 끊기면 **살아 있는 선택이 Normal로 넘어오고**, Normal `x`(`Shift-→, Cmd-X`)가
-            // 그것을 통째로 잘라낸다. 그래서 이 액션을 처리하는 동안에는 flush하지 않고,
-            // 잠금은 **다음 액션의 첫 경계**까지만 이어진다 (판정은 액션 진입 시점이어야
-            // 한다 — 액션을 다 처리한 뒤 세우면 이미 그 안에서 끊긴 뒤다).
+            // Visual `y` emits `[.edit(.yank, .selection), .clearSelection]` together. If the gap
+            // between them is cut, **a live selection carries over into Normal**, and Normal `x`
+            // (`Shift-→, Cmd-X`) cuts it out whole. So no flush happens while this action is being
+            // processed, and the hold extends only up to **the first boundary of the next action**
+            // (the decision must be made on entering the action — set after the action is fully
+            // processed, the cut would already have happened inside it).
             let holdsNextAction = Self.isSelectionEdit(action)
 
             for group in groups {
-                // 그룹 단위 all-or-nothing — 스트로크 하나라도 CGEvent 생성에 실패하면 그룹
-                // 전체를 버린다. 부분 시퀀스는 편집에서 "선택은 어긋난 채 Cmd-X만 나가는"
-                // 파괴적 실행이 된다 (이동만 실행하던 시절의 스킵-계속은 한 타 누락으로
-                // 무해했다). `.paste`를 뺀 모든 액션은 그룹이 곧 액션 전체라 의미가 같다.
+                // All-or-nothing per group — if CGEvent creation fails for even one stroke, the
+                // whole group is dropped. In editing, a partial sequence becomes a destructive run
+                // where "Cmd-X goes out with the selection off" (skip-and-continue was harmless back
+                // when only motions ran, costing one missed stroke). For every action except
+                // `.paste`, a group is the whole action, so the meaning is the same.
                 guard let groupEvents = Self.events(for: group) else {
-                    // 미지원 스킵(DEBUG)과 달리 실제 이상 상황이라 항상 남긴다.
+                    // Unlike the unsupported skip (DEBUG), this is a real anomaly, so always log it.
                     Logger.eventTap.error(
-                        "CGEvent 생성 실패 — 액션 폐기: \(String(describing: action), privacy: .public)")
-                    // 게시되지 않은 액션의 Visual 상태가 남으면 화면과 어긋난 채 검증을
-                    // 거짓 통과할 수 있다 — 재앵커 `.set`이 그 자리다(진입형 선택이 새
-                    // `pinnedEnd`와 우연히 일치한다). 폐기 = 무상태 강등이라 안전 방향이다.
+                        "CGEvent creation failed — action dropped: \(String(describing: action), privacy: .public)")
+                    // If the Visual state of an action that was never posted remained, it could pass
+                    // verification falsely while out of step with the screen — the re-anchor `.set`
+                    // is exactly that spot (an entry-style selection happens to match the new
+                    // `pinnedEnd`). Discard = stateless demotion, so the safe direction.
                     visualAnchor.apply(.discard)
                     continue
                 }
-                // 페이싱 그룹은 pending과 섞지 않고 단독으로, 스트로크 사이 간격을 두고
-                // 게시한다 — 순서 보존을 위해 미뤄 둔 것을 먼저 비운다. 1타 그룹은 간격
-                // 자체가 없으므로 일반 경로 그대로다.
+                // A paced group is posted alone, not mixed with pending, with an interval between
+                // strokes — what was held back is drained first to keep order. A 1-stroke group has
+                // no interval at all, so it takes the normal path.
                 if paced, group.count >= 2 {
                     guard flush(), postPaced(groupEvents) else {
-                        // 아래 flush 실패와 같은 이유 — 폐기된 게시에 실린 Visual 액션의
-                        // 상태가 남으면 안 된다.
+                        // Same reason as the flush failure below — the state of Visual actions
+                        // carried in a dropped post must not remain.
                         visualAnchor.apply(.discard)
                         return
                     }
@@ -513,108 +568,123 @@ nonisolated struct KeyboardAdapter: Sendable {
                 }
                 pending.append(contentsOf: groupEvents)
                 pendingStrokes += group.count
-                // 원자 그룹은 절대 가르지 않는다 — 경계는 그룹 **사이**에만 온다.
+                // Never split an atomic group — boundaries come only **between** groups.
                 guard pendingStrokes >= Self.chunkStrokes, !holdsNextAction else { continue }
                 guard flush() else {
-                    // 위 CGEvent 실패와 같은 이유 — 폐기된 청크에 실린 Visual 액션의 상태가
-                    // 남으면 안 된다.
+                    // Same reason as the CGEvent failure above — the state of Visual actions
+                    // carried in a dropped chunk must not remain.
                     visualAnchor.apply(.discard)
                     return
                 }
             }
         }
 
-        // 마지막 청크가 중단으로 버려지면 그 안의 Visual 액션 상태도 함께 버린다 (위와 동일).
+        // If the last chunk is dropped by an abort, drop the state of the Visual actions in it too
+        // (same as above).
         if !flush() { visualAnchor.apply(.discard) }
 
         #if DEBUG
-        // 카운트 반복(`1000u`, Visual `1000j` 등)으로 액션이 수백~천 개일 수 있어 요약 1건으로
-        // 접는다. 요약에 쓰는 건 개수와 첫 1개뿐이라 액션 자체를 쌓아 두지 않는다.
+        // Count repetition (`1000u`, Visual `1000j`, etc.) can produce hundreds to a thousand
+        // actions, so fold them into one summary. The summary uses only the count and the first
+        // one, so the actions themselves are not accumulated.
         if let first = firstSkipped {
-            // 계열을 함께 남기는 것이 요점이다 — 단계 4의 게이트 판정은 이 로그의 전수 확인인데,
-            // 걸러내기 스킵(계열이 `.nonText`/`.textField`)과 진짜 미구현이 섞이면 심사자가
-            // 구현된 어휘를 미구현으로 읽는다.
+            // Logging the family alongside is the point — the gate check of step 4 is an
+            // exhaustive review of this log, and if filtering skips (family `.nonText`/`.textField`)
+            // mixed with genuinely unimplemented ones, a reviewer would read implemented
+            // vocabulary as unimplemented.
             Logger.eventTap.debug(
-                "미지원 액션 스킵 ×\(skippedCount, privacy: .public) [\(String(describing: family), privacy: .public)]: \(String(describing: first), privacy: .public)"
+                "unsupported action skipped ×\(skippedCount, privacy: .public) [\(String(describing: family), privacy: .public)]: \(String(describing: first), privacy: .public)"
             )
         }
         if let first = firstLayoutBlocked {
-            // 미지원과 별도 요약인 이유는 Mapping.layoutBlocked 주석 참고.
+            // Why this is a separate summary from unsupported: see the Mapping.layoutBlocked
+            // comment.
             Logger.eventTap.debug(
-                "비-QWERTY 레이아웃 스킵 ×\(layoutBlockedCount, privacy: .public): \(String(describing: first), privacy: .public)"
+                "non-QWERTY layout skipped ×\(layoutBlockedCount, privacy: .public): \(String(describing: first), privacy: .public)"
             )
         }
         if let first = firstDisabled {
-            // 미지원·레이아웃과 별도 집계인 이유는 Mapping.disabledByProfile 주석 참고 —
-            // 사용자 설정이 만든 스킵이 미구현으로 읽히면 안 된다.
+            // Why this is counted separately from unsupported and layout: see the
+            // Mapping.disabledByProfile comment — skips created by user config must not read as
+            // unimplemented.
             Logger.eventTap.debug(
-                "프로파일 disable 스킵 ×\(disabledCount, privacy: .public) [\(profile.name ?? "프로파일", privacy: .public)]: \(String(describing: first), privacy: .public)"
+                "profile disable skipped ×\(disabledCount, privacy: .public) [\(profile.name ?? "profile", privacy: .public)]: \(String(describing: first), privacy: .public)"
             )
         }
         #endif
     }
 
-    /// 한 청크에 담는 키스트로크 수 (스트로크 = keyDown+keyUp 쌍이라 이벤트로는 두 배).
+    /// The number of keystrokes in one chunk (a stroke = a keyDown+keyUp pair, so twice as many
+    /// events).
     ///
-    /// 이 값과 `chunkInterval`은 **도그푸딩 조절값**이다 — 작을수록 중단이 빠르고, 클수록
-    /// 버스트 총 소요가 짧다.
+    /// This value and `chunkInterval` are **dogfooding tunables** — smaller aborts faster, larger
+    /// shortens the total time of a burst.
     ///
-    /// 청크 분할은 `ActionExecutor.post`가 아니라 어댑터 몫이다 — 원자 그룹·액션 경계는
-    /// 어댑터만 알고, 게시 프리미티브를 그대로 두어야 마커 감사 지점이 좁게 남는다.
-    /// `.paste`에만 낮은 카운트 상한을 두는 안은 기각했다 — 붙여넣기 횟수가 조용히 줄어
-    /// 문서 내용이 달라지는 "틀린 결과"가 청크·중단 래치로 다루는 "느린 결과"보다 나쁘다.
+    /// Splitting into chunks is the adapter's job, not `ActionExecutor.post`'s — only the adapter
+    /// knows atomic groups and action boundaries, and leaving the post primitive untouched keeps
+    /// the marker audit point narrow. A low count cap for `.paste` alone was rejected — silently
+    /// reducing the number of pastes yields a "wrong result" with different document content,
+    /// which is worse than the "slow result" the chunks and the abort latch deal with.
     private static let chunkStrokes = 8
 
-    /// 두 번째 청크부터 청크 앞에 두는 간격.
+    /// The interval put in front of each chunk from the second chunk on.
     ///
-    /// 지연이 **중단을 가능하게 하는 장치**다: `CGEvent.post`는 배달만 걸어 두고 즉시 돌아오는
-    /// 반면 소비하는 쪽은 대상 앱이라, 간격이 없으면 수천 개를 수십 ms에 다 넘겨버려 끊을
-    /// 잔여가 남지 않는다(단계 0 실측: 킬스위치 발동은 즉시지만 이미 게시된 이벤트는 끝까지
-    /// 소진됐다). 첫 청크는 지연 없이 나가므로 일상 입력(1~3 스트로크)의 반응성은 그대로다.
-    /// 게시 직렬 큐를 막는 것이 곧 스로틀이며, 새 키는 탭 콜백에서 래치만 세우고 그 뒤에 쌓인다.
+    /// The delay is **what makes aborting possible**: `CGEvent.post` only queues delivery and
+    /// returns at once, while the consuming side is the target app, so without an interval
+    /// thousands of events would be handed over within tens of ms, leaving no remainder to cut
+    /// (step 0 measurement: the kill switch fired at once, but events already posted were drained
+    /// to the end). The first chunk goes out without delay, so everyday input (1–3 strokes) stays
+    /// as responsive as before. Blocking the post serial queue is itself the throttle; a new key
+    /// only raises the latch in the tap callback and queues up behind.
     private static let chunkInterval: TimeInterval = 0.002
 
-    /// 페이싱 다타 그룹(Visual 정확화·paste 접두·단일 청크 편집)의 스트로크 간 간격 —
-    /// 도그푸딩 조절값이다 (Notion 실측: 5ms 충분 확인, 최솟값 미탐). `chunkInterval`과 달리
-    /// 중단 장치가 아니라 **대상 앱이 각 스트로크의 의미(collapse·이동 → Shift 확장·
-    /// Cmd-V·Cmd-C)를 소화할 시간**이다.
+    /// The interval between strokes of a paced multi-stroke group (Visual refinement, paste prefix,
+    /// single-chunk edit) — a dogfooding tunable (Notion measurement: 5ms confirmed sufficient,
+    /// minimum not explored). Unlike `chunkInterval`, it is not an abort device but **time for the
+    /// target app to digest what each stroke means (collapse, motion → Shift extension, Cmd-V,
+    /// Cmd-C)**.
     private static let pacedStrokeInterval: TimeInterval = 0.005
 
-    /// 편집 그룹 페이싱 판정 — **단일 청크에 담기는 편집 그룹만** 페이싱한다.
+    /// The edit-group pacing check — **only edit groups that fit in a single chunk** are paced.
     ///
-    /// 편집 그룹은 오퍼레이터(`Cmd-X`/`Cmd-C`)의 의미가 직전 선택 스트로크의 착지에,
-    /// yank collapse `←`가 다시 `Cmd-C`의 착지에 의존하는 형태다 — Notion 0간격 버스트에서
-    /// 선택이 착지하기 전에 오퍼레이터가 처리되면 "선택 없는 `Cmd-C`/`Cmd-X` = 블록 전체
-    /// 복사/잘라내기"라는 앱 자체 의미론이 발동한다 (`y$` 도그푸딩 실측 — 재앵커·paste
-    /// 접두와 같은 약점·같은 대응). 카운트 버스트(`500x` = 501타 단일 그룹)는 "카운트
-    /// 버스트 타이밍 현행 유지" 제약대로 페이싱 밖이다 — 경계는 청크 폭을 재사용한다.
+    /// In an edit group, the meaning of the operator (`Cmd-X`/`Cmd-C`) depends on the landing of
+    /// the preceding selection strokes, and the yank collapse `←` in turn on the landing of
+    /// `Cmd-C` — in a Notion zero-interval burst, if the operator is processed before the selection
+    /// lands, the app's own semantics "`Cmd-C`/`Cmd-X` with no selection = copy/cut the whole
+    /// block" kick in (`y$` dogfooding measurement — the same weakness and the same remedy as the
+    /// re-anchor and the paste prefix). Count bursts (`500x` = a single group of 501 strokes) stay
+    /// outside pacing per the "keep count-burst timing as is" constraint — the boundary reuses the
+    /// chunk width.
     static func editGroupPaced(strokeCount: Int) -> Bool {
         strokeCount <= chunkStrokes
     }
 
-    /// 되읽어 검증의 폴링 간격 — 도그푸딩 조절값이다.
+    /// Polling interval of read-back verification — a dogfooding tunable.
     ///
-    /// Notion은 `AXSelectedTextRange` 쓰기가 `.success`를 돌려준 뒤에도 적용이 **비동기**여서
-    /// 되읽기가 ~6ms까지 낡은 값을 주고 ~10ms경 수렴한다(세션 0 실측). 즉시 1회 읽기로
-    /// 설계하면 그 앱에서 편집 전부가 상시 헛스킵이 된다.
+    /// In Notion, applying an `AXSelectedTextRange` write is **asynchronous** even after it returns
+    /// `.success`, so a read-back gives the stale value for up to ~6ms and converges around ~10ms
+    /// (session 0 measurement). A design with one immediate read would make every edit in that
+    /// app a permanent false skip.
     private static let readbackPollInterval: TimeInterval = 0.002
 
-    /// 되읽어 검증의 총 상한 — 실측 수렴 ~10ms의 3~4배 마진이다. 도달 = 검증 실패.
+    /// Total cap of read-back verification — a 3–4× margin over the measured ~10ms convergence.
+    /// Reaching it = verification failure.
     ///
-    /// `AXRead.messagingTimeout`(50ms)과 공유하지 않는 것은 의미가 달라서다 — 그쪽은 병적
-    /// 정지 차단기, 이쪽은 정상 앱의 적용 지연 대기다
+    /// It is not shared with `AXRead.messagingTimeout` (50ms) because the meaning differs — that one
+    /// is a breaker for pathological stalls, this one waits out the apply delay of a normal app
     /// (`20260809_ax-writes-position-delegates-commands.md`).
     private static let readbackVerifyTimeout: TimeInterval = 0.040
 
-    /// 접두 쓰기가 착지했는가 — **신선한 선택 전용 재읽기의 수렴 폴링**이다.
+    /// Whether the prefix write landed — **convergence polling of a fresh, selection-only re-read**.
     ///
-    /// 첫 재읽기는 지연 없이 나가므로 즉시 일관한 앱(TextEdit 실측)에서는 폴링 비용이 0이다.
-    /// 창 스냅샷(`AXWindowSnapshot`) memo를 쓰지 않는 것이 이 함수의 존재 이유다 — 그 값은
-    /// 쓰기 **전**이라 비교가 자기 확인이 된다.
+    /// The first re-read goes out without delay, so in apps that are immediately consistent
+    /// (measured in TextEdit) polling costs nothing. Not using the window snapshot
+    /// (`AXWindowSnapshot`) memo is the reason this function exists — that value is from **before**
+    /// the write, so comparing against it would check itself.
     ///
-    /// 상한 판정에 `now` seam을 쓰므로 **테스트에서 상한 도달을 재현하려면 진행하는 `now`를
-    /// 주입해야 한다** (프로덕션 `systemUptime`은 항상 진행한다). 수렴·즉시 일치 경로는
-    /// 시각을 아예 보지 않는다.
+    /// The cap check uses the `now` seam, so **to reproduce reaching the cap in a test, inject a
+    /// `now` that advances** (production `systemUptime` always advances). The converging and
+    /// immediately-matching paths never look at the time.
     private func verifiedSelection(_ element: AXUIElement, matches range: NSRange) -> Bool {
         let deadline = now() + Self.readbackVerifyTimeout
         while true {
@@ -624,13 +694,16 @@ nonisolated struct KeyboardAdapter: Sendable {
         }
     }
 
-    /// 접두·캐럿 쓰기가 겨냥할 요소와 **사전 경계 검증을 통과한** 범위.
+    /// The element the prefix or caret write aims at, and the range that **passed the up-front
+    /// bounds check**.
     ///
-    /// `window`가 memo라 여기서 다시 물어도 **범위를 계산한 바로 그 읽기**다 — 따로 읽으면
-    /// 사전 검증이 범위와 다른 문서 상태를 기준으로 서서 방어가 아니라 장식이 된다. 요소·읽기가
-    /// 여기서 `nil`인 것은 정상 경로에서는 불가능하다(계획이 그 둘을 이미 통과했고 둘 다
-    /// memo다) — 옵셔널은 타입이 요구하는 형식이지 분기가 아니다. 남는 실질 분기는 경계 증명
-    /// 하나이며, 그 탈락은 우리 계산이 어긋났다는 신호라 미지원 스킵(DEBUG)과 달리 항상 남긴다.
+    /// `window` is memoized, so asking again here returns **the very read the range was computed
+    /// from** — a separate read would base the up-front check on a different document state than
+    /// the range, making it an ornament rather than a defense. The element or read being `nil` here
+    /// is impossible on the normal path (the plan already passed both, and both are memoized) — the
+    /// optionals are a form the types require, not a branch. The one real branch left is the
+    /// bounds proof, and failing it signals that our computation went wrong, so unlike the
+    /// unsupported skip (DEBUG) it is always logged.
     private static func provenTarget(
         _ range: NSRange, element: AXElementSnapshot, window: AXWindowSnapshot, action: VimAction
     ) -> (element: AXUIElement, range: NSRange)? {
@@ -639,39 +712,43 @@ nonisolated struct KeyboardAdapter: Sendable {
                 range, characterCount: focused.characterCount)
         else {
             Logger.eventTap.error(
-                "AX 쓰기 범위 증명 실패 — 스킵 [\(range.location, privacy: .public), \(range.upperBound, privacy: .public)): \(String(describing: action), privacy: .public)"
+                "AX write range proof failed — skipped [\(range.location, privacy: .public), \(range.upperBound, privacy: .public)): \(String(describing: action), privacy: .public)"
             )
             return nil
         }
         return (handle, proven)
     }
 
-    /// 게시 직전의 단일 치환 단계 — 비-QWERTY에서만 논리 ANSI 명령 키코드(6/7/8/9)를 현재
-    /// 레이아웃의 역조회 키코드로 바꾼다. QWERTY 생략이 현행 바이트 동일의 증명이다.
+    /// The single substitution step right before posting — only on non-QWERTY layouts, replaces
+    /// the logical ANSI command key codes (6/7/8/9) with the reverse-lookup key codes of the
+    /// current layout. Skipping it on QWERTY is the proof that current bytes stay identical.
     ///
-    /// `.groups`와 `.hybrid`가 **같은 함수를 거치는 것이 계약**이다 — 하이브리드의 오퍼레이터
-    /// 그룹도 `Cmd-X`/`Cmd-C`라 치환 대상인데, 분기마다 따로 두면 한쪽이 조용히 빠진다.
+    /// **Both `.groups` and `.hybrid` going through the same function is the contract** — the
+    /// operator group of a hybrid is also `Cmd-X`/`Cmd-C` and needs substitution, and with a
+    /// separate copy per branch one side would silently be left out.
     ///
-    /// `nil` = 액션 폐기다. 게이트가 필요 문자를 확인한 뒤라 정상 경로에서는 도달하지 않지만
-    /// (레이아웃 스냅샷을 게이트와 공유한다), ANSI 코드가 비-QWERTY로 그대로 나가는 것이 이
-    /// 축의 위험 그 자체라 CGEvent 생성 실패와 같은 all-or-nothing으로 버린다.
+    /// `nil` = drop the action. It is unreachable on the normal path, since the gate has already
+    /// checked the required characters (the layout snapshot is shared with the gate), but ANSI
+    /// codes going out unchanged on non-QWERTY is the very risk of this axis, so it is dropped
+    /// all-or-nothing just like a CGEvent creation failure.
     private static func substituted(
         _ groups: [[KeyStroke]], layout: LayoutSnapshot, action: VimAction
     ) -> [[KeyStroke]]? {
         if layout.isQwerty { return groups }
         guard let rewritten = rewritten(groups, using: layout.commandKeyCodes) else {
             Logger.eventTap.error(
-                "역조회 치환 실패 — 액션 폐기: \(String(describing: action), privacy: .public)")
+                "reverse-lookup substitution failed — action dropped: \(String(describing: action), privacy: .public)")
             return nil
         }
         return rewritten
     }
 
-    /// AX 쓰기 1회 — 통로 호출과 효과 반영이 **한 자리에** 있어야 `.ax`와 `.hybrid`가 같은
-    /// 감사 경로를 쓴다(분류·보고·요약 버킷이 한쪽에서만 바뀌는 일이 없다).
+    /// One AX write — the channel call and applying its effects must sit **in one place** for
+    /// `.ax` and `.hybrid` to share the same audit path (classification, reporting and summary
+    /// buckets can never change on only one side).
     ///
-    /// 흐름은 정하지 않는다 — 호출자가 outcome을 보고 끊는 것이 `AXWriteEffects.apply`의 계약
-    /// 그대로다.
+    /// It does not decide the flow — the caller looking at the outcome and stopping is exactly
+    /// the contract of `AXWriteEffects.apply`.
     private func written(
         _ target: (element: AXUIElement, range: NSRange), action: VimAction,
         effects: inout AXWriteEffects
@@ -682,25 +759,29 @@ nonisolated struct KeyboardAdapter: Sendable {
         return outcome
     }
 
-    /// 이 편집이 클립보드에 남기는 내용의 wise를 기억한다 — 뒤따르는 `p`가 끝 개행
-    /// 휴리스틱(앱마다 틀린다)에 기대지 않게 하는 자리다.
+    /// Remembers the wise of what this edit leaves on the clipboard — the place that keeps a
+    /// following `p` from relying on the trailing-newline heuristic (which is wrong differently
+    /// per app).
     ///
-    /// **호출 시점이 계약이다: 게시가 확정된 뒤.** 스킵된 편집이 기억을 남기면 다음 외부 복사
-    /// 한 번 뒤의 `p`가 그 wise로 오판된다(델타-1 규칙이 그때는 자가 치유하지 못한다).
-    /// 위임(`.groups`)은 매핑 확정이 곧 게시 확정이라 그 자리에서 부르고, 하이브리드는 접두
-    /// 쓰기·되읽어 검증이라는 실패 단계가 사이에 있어 **실제 게시 뒤에** 부른다.
+    /// **The call timing is the contract: after the post is confirmed.** If a skipped edit left a
+    /// memory, a `p` after one external copy would be misjudged with that wise (the delta-1 rule
+    /// cannot self-heal in that case). For delegation (`.groups`), a confirmed mapping is a
+    /// confirmed post, so it is called right there; the hybrid has failure steps in between
+    /// (prefix write, read-back verification), so it is called **after the actual post**.
     private func recordEditWise(for action: VimAction) {
         guard case .edit(let op, let range) = action else { return }
         if case .selection = range {
-            // 내용 wise는 범위가 아니라 세션이 정한다 — change도 선택을 그대로 자르므로
-            // (cc의 줄 유지 반올림이 없다) 세션 wise가 곧 내용이다.
+            // The content wise is decided by the session, not the range — change also cuts the
+            // selection as is (no line-keeping rounding as in cc), so the session wise is the
+            // content.
             pasteWise.recordSelectionEdit()
         } else if let wise = Self.contentWise(op, range) {
             pasteWise.recordEdit(wise)
         }
     }
 
-    /// 원자 그룹 하나의 CGEvent. 하나라도 생성에 실패하면 `nil` — 부분 시퀀스를 내지 않는다.
+    /// The CGEvents of one atomic group. `nil` if creating even one fails — no partial sequence is
+    /// emitted.
     private static func events(for strokes: [KeyStroke]) -> [CGEvent]? {
         var events: [CGEvent] = []
         events.reserveCapacity(strokes.count * 2)
@@ -713,13 +794,15 @@ nonisolated struct KeyboardAdapter: Sendable {
             else {
                 return nil
             }
-            // 소스가 nil인 이벤트는 flags 기본값이 **실행 시점의 실제 modifier 상태**라,
-            // 대입은 선택이 아니라 필수다 — 사용자가 누르고 있던 키가 새어 들어간다.
-            // 전역 modifier 상태(`CGEventSource.flagsState` 등)를 따로 읽는 앱 채널은 2026-07-26
-            // Notion·TextEdit에서 Shift를 누른 채 `$`·`G`·`A`로 실측했을 때 재현되지 않았다.
-            // 합성 flags-changed로 물리 Shift를 떼었다 붙이는 정리는 시스템 전체가 modifier를
-            // 오인하게 만드는 침습적 핵이라 기각했다. 전역 상태 채널에서 이동→선택 변질이 실제로
-            // 관찰되면 그 앱·증상에 맞춰 재검토한다.
+            // For an event with a nil source, the default flags are **the actual modifier state at
+            // execution time**, so assigning them is mandatory, not optional — keys the user is
+            // holding would leak in. An app channel that reads the global modifier state on its own
+            // (`CGEventSource.flagsState` and the like) did not reproduce when measured on
+            // 2026-07-26 in Notion and TextEdit with `$`, `G` and `A` while holding Shift. Cleaning
+            // up by releasing and re-pressing the physical Shift with synthetic flags-changed events
+            // was rejected as an invasive hack that makes the whole system misread modifiers. If a
+            // motion actually turning into a selection through the global-state channel is
+            // observed, revisit it for that app and symptom.
             down.flags = stroke.flags
             up.flags = stroke.flags
             events.append(down)
@@ -728,107 +811,129 @@ nonisolated struct KeyboardAdapter: Sendable {
         return events
     }
 
-    /// 화면에 이미 있는 선택에 대한 편집인가 — 뒤따르는 `clearSelection`과 갈라지면 안 된다.
-    /// `VimAction`에 exhaustive switch를 걸지 않는 것은 매퍼와 같은 계약이다.
+    /// Whether this is an edit on a selection already on screen — it must not be split from the
+    /// `clearSelection` that follows. Not putting an exhaustive switch on `VimAction` is the same
+    /// contract as the mappers.
     private static func isSelectionEdit(_ action: VimAction) -> Bool {
         guard case .edit(_, .selection) = action else { return false }
         return true
     }
 
-    /// 액션 1건의 매핑 결과. 스킵을 **두 종류로 가르는 것이 요점**이다 — 단계 4의 릴리스
-    /// 게이트 판정이 "미지원 스킵 로그 전수 확인"이라, 지원하는데 이번 입력에는 할 일이 없는
-    /// 경우가 미지원으로 집계되면 심사자가 그 어휘를 미구현으로 읽는다.
+    /// The mapping result of one action. **Splitting skips into two kinds is the point** — the
+    /// release gate check of step 4 is "an exhaustive review of the unsupported-skip log", so if a
+    /// supported case with nothing to do for this input were counted as unsupported, a reviewer
+    /// would read that vocabulary as unimplemented.
     private enum Mapping {
-        /// **원자 그룹**의 목록. 청크 경계는 그룹 사이에만 올 수 있다 — 대부분의 액션은
-        /// 그룹 1개(액션 전체)이고, `.paste`만 카운트만큼 갈라져 온다.
+        /// The list of **atomic groups**. Chunk boundaries can come only between groups — most
+        /// actions are one group (the whole action), and only `.paste` comes split by its count.
         ///
-        /// `paced`는 **Visual 정확화 그룹·`.paste`·단일 청크 편집 그룹**만 참이다 — 다타
-        /// 그룹의 스트로크 사이에 고정 간격을 둔다 (Notion 실측: 0간격 버스트는 재앵커의
-        /// Shift 확장도, 붙여넣기 접두의 화살표도 소화하지 못했고, 선택이 착지하기 전의
-        /// `Cmd-C`는 블록 전체 복사가 됐다. 이벤트당 5ms에서는 완전 정상 — 간격 문제로
-        /// 확정). 편집이 청크 폭으로 잘리는 것은(`editGroupPaced`) 스크롤(단일 화살표
-        /// 그룹 — 뷰포트 유래면 최대 200타)·폴백 카운트 반복(`500x`)·카운트 버스트를
-        /// 타이밍까지 현행 그대로 두기 위해서다.
-        /// 스크롤이 계속 무페이싱인 것은 드롭의 실패 방향이 "덜 스크롤"이라 무해해서다.
+        /// `paced` is true only for **Visual refinement groups, `.paste` and single-chunk edit
+        /// groups** — a fixed interval goes between the strokes of a multi-stroke group (Notion
+        /// measurement: a zero-interval burst digested neither the Shift extension of a re-anchor
+        /// nor the arrows of a paste prefix, and a `Cmd-C` before the selection landed became a
+        /// copy of the whole block. At 5ms per event everything was normal — confirmed as an
+        /// interval problem). Edits are cut at the chunk width (`editGroupPaced`) to keep scrolling
+        /// (single arrow groups — up to 200 strokes when derived from the viewport), fallback
+        /// count repetition (`500x`) and count bursts as they are, timing included.
+        /// Scrolling stays unpaced because the failure direction of a drop is "scrolled less",
+        /// which is harmless.
         case groups([[KeyStroke]], paced: Bool)
-        /// **AX 쓰기 계획** — `AXSelectedTextRange`에 쓸 범위다(길이 0이면 캐럿).
+        /// **AX write plan** — the range to write to `AXSelectedTextRange` (a caret when the length
+        /// is 0).
         ///
-        /// `.groups`(위임)와 형제 케이스인 것이 "단일 실행 드라이버"의 코드 측 모양이다:
-        /// execute 루프(중단 래치·스냅샷·요약 로그)와 게이트 3종·부수효과를 그대로 공유하고
-        /// **액션 분기 안쪽만** 갈린다. "AX 어댑터가 keyboard 어댑터를 부른다"(감사 안 되는
-        /// 둘째 진입점)와 "디스패처가 액션 단위로 어댑터를 가른다"(execute당 계약 분열)는
-        /// 둘 다 기각됐다 (`20260809_ax-writes-position-delegates-commands.md`).
+        /// Being a sibling case of `.groups` (delegation) is the code-side shape of "a single
+        /// execution driver": it shares the execute loop (abort latch, snapshots, summary logs),
+        /// the three gates and the side effects as they are, and diverges **only inside the action
+        /// branch**. "The AX adapter calls the keyboard adapter" (an unaudited second entry point)
+        /// and "the dispatcher splits adapters per action" (splitting the per-execute contract)
+        /// were both rejected (`20260809_ax-writes-position-delegates-commands.md`).
         ///
-        /// `paced:`가 없는 것도 계약이다 — AX 쓰기는 합성 이벤트가 아니라 드롭 모드가 없어
-        /// 페이싱 대상이 아니고, `paced`는 위임 전용 속성으로 남는다.
+        /// Having no `paced:` is also the contract — an AX write is not a synthetic event and has
+        /// no drop mode, so it is not subject to pacing, and `paced` remains a delegation-only
+        /// property.
         ///
-        /// `visual`은 Visual 세션의 상태 변화다(그 외 액션은 `.unchanged`). 매핑 시점에 적용할
-        /// 수 없어 여기 실린다 — **쓰기 `.success` 뒤**에야 확정이고, 그 사이에 설계된 실패
-        /// 단계(요소·경계 증명·쓰기 자체)가 여럿이라 매핑 시점 적용이면 나가지도 않은 액션의
-        /// side가 남는다 (`recordEditWise`가 하이브리드에서 게시 뒤로 간 것과 같은 함정).
+        /// `visual` is the state change of the Visual session (`.unchanged` for other actions). It
+        /// cannot be applied at mapping time, so it rides along here — it is confirmed only **after
+        /// the write returns `.success`**, and there are several designed failure steps in between
+        /// (element, bounds proof, the write itself), so applying at mapping time would leave the
+        /// side of an action that never went out (the same trap that moved `recordEditWise` after
+        /// the post in the hybrid).
         case ax(NSRange, visual: VisualAnchorUpdate)
-        /// **하이브리드** — AX 범위/캐럿 접두 쓰기 + 위임 게시 그룹. 편집(delete·change·yank)·
-        /// `.openLine`·`.paste`가 이 케이스를 공유한다.
+        /// **Hybrid** — an AX range/caret prefix write + delegated posted groups. Edits (delete,
+        /// change, yank), `.openLine` and `.paste` share this case.
         ///
-        /// 접두 쓰기(및 되읽어 검증)와 **첫 게시 그룹 사이에는 중단 질의가 없다** — 원자 그룹
-        /// ④다. 사이에서 끊기면 편집의 AX 선택이 화면에 잔류하고, 다음 Normal `x`
-        /// (`Shift-→, Cmd-X`)가 그것을 통째로 잘라낸다. 접두가 캐럿 이동뿐인 `.openLine`·
-        /// `.paste`도 같은 규칙이다 — 액션별로 가르면 ④가 표가 되고 얻는 것은 1타 분의
-        /// 반응성뿐이며, 사이에서 끊고 보정 게시를 하는 안은 "잔여 폐기"라는 중단의 의미를 깬다.
+        /// **There is no abort query between the prefix write (with read-back verification) and
+        /// the first posted group** — atomic group ④. Cut off in between, the edit's AX selection
+        /// would linger on screen, and the next Normal `x` (`Shift-→, Cmd-X`) would cut it out
+        /// whole. `.openLine` and `.paste`, whose prefix is only a caret move, follow the same
+        /// rule — splitting per action would turn ④ into a table and gain only one stroke's worth of
+        /// responsiveness, and cutting in between followed by a corrective post breaks the meaning
+        /// of an abort, "drop the remainder".
         ///
-        /// **원자인 것은 첫 그룹뿐이다** — 둘째 그룹부터는 `.groups`와 **같은 청크·페이싱
-        /// 경로**를 탄다. 그룹이 여럿인 액션은 `.paste` 하나이고(`1000p` = `Cmd-V` 1,000타),
-        /// 통짜로 내면 중단 래치가 파고들 틈이 없다는 것이 `.groups`에서와 같은 이유다.
+        /// **Only the first group is atomic** — from the second group on, groups take **the same
+        /// chunk and pacing path** as `.groups`. The only action with several groups is `.paste`
+        /// (`1000p` = 1,000 strokes of `Cmd-V`), and the reason is the same as for `.groups`:
+        /// posting it all at once leaves the abort latch no gap to cut in.
         ///
-        /// `paced`의 의미도 `.groups`와 같다(2타 이상 그룹의 스트로크 사이 간격). 실효 지점은
-        /// `.paste`의 `[Return, Cmd-V]` 한 그룹뿐이지만 — 나머지 paste 그룹은 1타라 페이싱
-        /// 규칙 밖이다 — 그 자리가 정확히 Notion 0간격 버스트 약점의 재현 지점이고, 편집·
-        /// openLine은 `false`라 세션 2가 확인한 타이밍이 그대로 유지된다.
+        /// `paced` means the same as in `.groups` (an interval between strokes of 2+-stroke
+        /// groups). The only place it takes effect is the single `[Return, Cmd-V]` group of
+        /// `.paste` — the other paste groups are single strokes, outside the pacing rule — but
+        /// that is exactly where the Notion zero-interval burst weakness reproduces; edits and
+        /// openLine are `false`, so the timing confirmed in session 2 stays as is.
         case hybrid(NSRange, [[KeyStroke]], paced: Bool)
-        /// AX 경로인데 **쓰기 시도 전 단계**가 실패했다 — 포커스 요소 미노출, 읽기 타임아웃.
+        /// The AX path, but **a step before the write attempt** failed — the focused element is not
+        /// exposed, or the read timed out.
         ///
-        /// 보고도 폴백도 아닌 스킵이다(실행을 시도하지 않았다). `.skipped`와 갈라 두는 것은
-        /// 흐름이 다르기 때문이다: 이쪽은 **execute 잔여까지 함께 접는다** — 한 키 입력 안에서
-        /// 이 실패는 일시적이지 않고(Slack처럼 요소를 아예 안 여는 앱이 전형), 접지 않으면
-        /// `100j`가 100×50ms로 게시 큐를 잡는다. "첫 미지원·첫 실패에서 잔여 스킵" 구조 규칙의
-        /// 쓰기 전 단계 대응이다.
+        /// A skip, neither a report nor a fallback (execution was not attempted). It is kept apart
+        /// from `.skipped` because the flow differs: this one **also folds the rest of the
+        /// execute** — within one key input this failure is not transient (apps like Slack that
+        /// never expose the element are typical), and without folding, `100j` would hold the post
+        /// queue for 100×50ms. The pre-write counterpart of the "skip the remainder at the first
+        /// unsupported or first failure" structural rule.
         case axUnavailable
-        /// 매퍼가 `nil` — 이 어휘가 아직 구현되지 않았다. 요약 로그에 집계된다.
+        /// The mapper returned `nil` — this vocabulary is not implemented yet. Counted in the
+        /// summary log.
         case unsupported
-        /// 지원하지만 이번엔 게시할 것이 없다. 사유를 아는 자리에서 **자체 로그를 이미 남겼다**.
+        /// Supported, but nothing to post this time. **Its own log was already written** at the
+        /// place that knows the reason.
         case skipped
-        /// 지원하지만 현재 레이아웃이 비-QWERTY라 보류했다. 미지원과 별도로 집계된다 —
-        /// 섞이면 게이트 심사자가 구현된 어휘를 미구현으로 읽는다 (스킵 2종 분리와 같은 규칙).
+        /// Supported, but held back because the current layout is non-QWERTY. Counted separately
+        /// from unsupported — mixed together, a gate reviewer would read implemented vocabulary as
+        /// unimplemented (the same rule as splitting the two skip kinds).
         case layoutBlocked
-        /// 지원하지만 이 앱의 프로파일이 껐다 (모션 disable 또는 `actions:` disable).
-        /// 미지원과 별도로 집계된다 — 사용자 설정이 만든 "동작 없음"이 미구현으로 읽히면
-        /// 설정 오타 진단도, 게이트 심사도 함께 틀린다.
+        /// Supported, but this app's profile turned it off (a motion disable or an `actions:`
+        /// disable). Counted separately from unsupported — if a "no action" created by user config
+        /// read as unimplemented, both diagnosing config typos and the gate review would go
+        /// wrong.
         case disabledByProfile
     }
 
-    /// 액션 1건 처리 동안 고정되는 레이아웃 상태 — 게이트(`mapping`)와 치환(게시 직전)이
-    /// 같은 값을 읽는 것이 계약이다. 따로 읽으면 그 사이 레이아웃 전환으로 게이트는
-    /// 통과했는데 치환 표에는 없는 창이 생긴다.
+    /// Layout state fixed while one action is processed — the gate (`mapping`) and the
+    /// substitution (right before posting) reading the same value is the contract. Read
+    /// separately, a layout switch in between would open a window where the gate passed but the
+    /// substitution table has no entry.
     private struct LayoutSnapshot {
         let isQwerty: Bool
         let commandKeyCodes: [Character: CGKeyCode]
 
         init(isQwerty: Bool, commandKeyCodes: () -> [Character: CGKeyCode]) {
             self.isQwerty = isQwerty
-            // QWERTY면 치환이 생략되므로 표를 읽을 이유가 없다.
+            // On QWERTY the substitution is skipped, so there is no reason to read the table.
             self.commandKeyCodes = isQwerty ? [:] : commandKeyCodes()
         }
     }
 
-    /// 논리 ANSI 명령 키코드(6/7/8/9 = Z/X/C/V)를 역조회 키코드로 치환한다. 플래그는
-    /// 보존한다 — redo의 `Shift-Cmd`는 z의 새 키코드에 그대로 얹힌다.
+    /// Replaces the logical ANSI command key codes (6/7/8/9 = Z/X/C/V) with the reverse-lookup
+    /// key codes. Flags are kept — the `Shift-Cmd` of redo rides on the new key code of z as is.
     ///
-    /// 6/7/8/9가 명령 키 외의 의미로 시퀀스에 등장할 길은 없다: 우리가 합성하는 다른 키는
-    /// 화살표·Return·기능 키뿐이고, 프로파일 스트로크 어휘(`ConfigKey`)도 문자 키를
-    /// 제외한다 — `KeyboardAdapterLayoutGateTests`가 전 매퍼 출력으로 고정하는 사실이다.
+    /// There is no way for 6/7/8/9 to appear in a sequence with a meaning other than a command
+    /// key: the only other keys we synthesize are arrows, Return and function keys, and the
+    /// profile stroke vocabulary (`ConfigKey`) also excludes character keys — a fact that
+    /// `KeyboardAdapterLayoutGateTests` pins over every mapper's output.
     ///
-    /// `nil` = 치환 대상 키코드가 표에 없다 — 호출측이 액션을 통째로 폐기한다(부분 치환은
-    /// ANSI 코드가 비-QWERTY로 그대로 나가는 부분 시퀀스류의 파괴적 실행이다).
+    /// `nil` = a key code to substitute is missing from the table — the caller drops the whole
+    /// action (a partial substitution is a destructive run of the partial-sequence kind, with ANSI
+    /// codes going out unchanged on non-QWERTY).
     private static func rewritten(
         _ groups: [[KeyStroke]], using codes: [Character: CGKeyCode]
     ) -> [[KeyStroke]]? {
@@ -850,82 +955,95 @@ nonisolated struct KeyboardAdapter: Sendable {
         return result
     }
 
-    /// 논리 ANSI 명령 키코드 → 기대 문자. 치환과 게이트(`requiredCommandCharacters`)가
-    /// 참조하는 유일한 대응표다.
+    /// Logical ANSI command key code → expected character. The only correspondence table that the
+    /// substitution and the gate (`requiredCommandCharacters`) refer to.
     private static let logicalCommandKeyCharacters: [CGKeyCode: Character] = [
         CGKeyCode(kVK_ANSI_Z): "z", CGKeyCode(kVK_ANSI_X): "x",
         CGKeyCode(kVK_ANSI_C): "c", CGKeyCode(kVK_ANSI_V): "v",
     ]
 
-    /// 액션 → 합성할 키스트로크.
+    /// Action → keystrokes to synthesize.
     ///
-    /// `VimAction`에 exhaustive switch를 걸지 않는 것이 계약이다 — 엔진에 케이스가 늘어도
-    /// 폴백이 흡수해 어댑터가 컴파일 에러로 무너지지 않는다.
+    /// Not putting an exhaustive switch on `VimAction` is the contract — when the engine gains
+    /// cases, the fallback absorbs them, so the adapter does not collapse with compile errors.
     ///
-    /// 폴백이 맨 `default:`가 아니라 `@unknown default:`인 이유: v1 어휘 11종이 전부 채워진
-    /// 지금 맨 `default:`는 도달 불가라 컴파일러가 "실행되지 않는다"고 경고하고, 그 경고는
-    /// 계약을 몰라 지우라고 부추긴다. `@unknown default:`는 런타임 흡수를 그대로 두면서
-    /// 그 경고를 없애고, 케이스가 늘면 **에러가 아니라 경고로** 여기를 짚어 준다 —
-    /// "무너지지 않되 조용하지도 않다"는 이 계약이 원래 원하던 것이다.
+    /// Why the fallback is `@unknown default:` rather than a bare `default:`: with all 11 kinds of
+    /// the v1 vocabulary filled in, a bare `default:` is unreachable, so the compiler warns that it
+    /// "will never be executed", and that warning, unaware of the contract, invites deleting it.
+    /// `@unknown default:` keeps the runtime absorption while removing that warning, and when cases
+    /// are added it points here **with a warning, not an error** — "never collapsing, but never
+    /// silent either" is what this contract wanted in the first place.
     ///
-    /// `static`이 아닌 이유는 `.paste`가 주입된 클립보드 읽기를 쓰기 때문이다.
+    /// It is not `static` because `.paste` uses the injected clipboard read.
     ///
-    /// `text`를 읽는 것은 아래 `.edit` 분기·Visual 세션 분기·`.paste` 분기 **세 곳**이다 —
-    /// 묻지 않으면 AX 왕복도 없다(lazy). `viewport`는 `.scroll` 분기만 읽는다 — 별개
-    /// 프리미티브라 `text`와 리더도 수명(execute당 1회)도 다르다.
+    /// `text` is read in **three** places below: the `.edit` branch, the Visual session branch and
+    /// the `.paste` branch — without asking there is no AX round trip (lazy). `viewport` is read
+    /// only by the `.scroll` branch — a separate primitive, so it differs from `text` in both reader
+    /// and lifetime (once per execute).
     private func mapping(
         for action: VimAction, family: ElementFamily, profile: ResolvedProfile,
         strategy: ProfileStrategy, bundleID: String?, text: FocusedTextSnapshot,
         axText: AXWindowSnapshot, viewport: ViewportSnapshot, layout: LayoutSnapshot
     ) -> Mapping {
-        // 새 Visual 세션의 시작은 옛 세션 wise를 **게이트보다 앞에서** 잊는다 — note는
-        // 게시 확정에 게이팅되므로, 걸러진 begin(`.nonText`·`.unresolved`) 뒤의
-        // `.selection` 편집이 이전 세션의 wise로 기록되는 구멍을 여기서 막는다. 망각은
-        // 기록이 아니라서 "게이트가 부수효과보다 앞" 계약을 깨지 않는다(보수 방향 —
-        // 틀려봐야 휴리스틱 폴백이다).
+        // Starting a new Visual session forgets the old session's wise **ahead of the gates** —
+        // notes are gated on post confirmation, so this closes the hole where a `.selection` edit
+        // after a filtered begin (`.nonText`, `.unresolved`) would be recorded with the previous
+        // session's wise. Forgetting is not recording, so it does not break the "gates come before
+        // side effects" contract (the conservative direction — if wrong, it only falls back to the
+        // heuristic).
         if case .beginSelection = action {
             pasteWise.forgetSelectionWise()
-            // **새 세션의 경로도 여기서 잊는다.** 고정은 확정 뒤(`confirmVisual`)인데, AX 분기를
-            // 골라 놓고 그 앞에서 실패하는 경로(요소·읽기 실패·경계 증명 실패·쓰기 실패)는
-            // 확정에 도달하지 않는다 — 잊지 않으면 **AX가 된 적 없는 세션이 옛 pin을 상속해**
-            // 남은 확장이 전부 스킵된다(쓴 것이 없으니 keyboard 폴백이 안전한 자리다).
-            // 망각은 기록이 아니라서 위 `forgetSelectionWise`와 같은 이유로 게이트보다 앞이다.
+            // **The new session's path is forgotten here too.** Pinning happens after
+            // confirmation (`confirmVisual`), but paths that pick the AX branch and then fail before
+            // it (element or read failure, bounds-proof failure, write failure) never reach
+            // confirmation — without forgetting, **a session that never became AX would inherit the
+            // old pin** and every remaining extension would be skipped (nothing was written, so a
+            // keyboard fallback is safe here). Forgetting is not recording, so for the same reason
+            // as `forgetSelectionWise` above it comes ahead of the gates.
             visualAnchor.pin(.keyboard)
         }
-        // `actions:` disable 판정은 **모든 게이트·부수효과보다 앞**이다 — 사용자가 끈
-        // 액션은 `recordEdit`·클립보드 읽기 같은 부수효과도 남기면 안 되고
-        // (걸러내기 게이트가 부수효과보다 앞인 것과 같은 규칙), 분류도 미지원이 아니라
-        // `.disabledByProfile`이어야 한다.
+        // The `actions:` disable check comes **ahead of every gate and side effect** — an action
+        // the user turned off must not leave side effects such as `recordEdit` or a clipboard read
+        // either (the same rule as the filter gate coming before side effects), and it must be
+        // classified as `.disabledByProfile`, not unsupported.
         if let configAction = Self.configAction(for: action),
             profile.actionOverrides[configAction] == .disabled {
             return .disabledByProfile
         }
-        // force-text의 실효 계열 — 치환은 **keyboard 실행 쪽에만** 닿는다: 아래 걸러내기
-        // 게이트·매퍼 호출·하이브리드 위임분 진입점이 이 값을 보고, `usesAXWrite`와 AX
-        // 분기의 계열 판정은 **원본 `family`를 유지**한다 — 치환이 AX로 새면 비텍스트
-        // 요소에 AX 범위 쓰기가 나가고 `.unresolved` 창(위험 어휘 보류)이 뚫린다.
-        // AX 강등(`.nonText`·`.unresolved` → keyboard)·`unproven` 위임의 keyboard 낙하는
-        // 같은 mapping 호출 안의 순차 낙하라 이 값을 자연히 승계한다 — force-text는
-        // "이 앱의 role 보고를 믿지 말라"는 사용자 지시라 keyboard 실행이 어느 경로로
-        // 오든 일관 적용이다 (architecture `keyboard-adapter.md`).
+        // The effective family of force-text — the substitution reaches **only the keyboard
+        // execution side**: the filter gate below, the mapper calls and the entry point of the
+        // hybrid's delegated part look at this value, while `usesAXWrite` and the family checks
+        // of the AX branches **keep the original `family`** — if the substitution leaked into AX,
+        // AX range writes would go out to non-text elements and the `.unresolved` window (holding
+        // back risky vocabulary) would be breached. AX demotion (`.nonText`, `.unresolved` →
+        // keyboard) and the keyboard fall-through of an `unproven` delegation are sequential
+        // fall-throughs within the same mapping call, so they inherit this value naturally —
+        // force-text is the user's instruction "do not trust this app's role reports", so it
+        // applies consistently whichever path keyboard execution arrives by (architecture
+        // `keyboard-adapter.md`).
         let effectiveFamily =
             profile.keyboardFamily == .forceText ? ElementFamily.textArea : family
-        // 비텍스트 걸러내기는 **여기 한 곳**이다 — 매퍼가 아니라 어댑터인 이유가 셋 있고,
-        // 셋 다 "게이트가 부수효과보다 앞이어야 한다"로 모인다:
-        //   ① `.move`에는 family가 없다 (모션은 계열 무관이 계약).
-        //   ② 아래 `.edit`은 게시 확정 시 `recordEdit`으로 wise를 기억한다 — 게시하지도
-        //      않을 편집을 기억하면 뒤따르는 `p`의 wise가 오염된다.
-        //   ③ 아래 `.paste`는 매퍼 호출 전에 클립보드를 읽는다 — 순서가 반대면 걸러내기가
-        //      "클립보드에 텍스트 없음"(`.skipped`)으로 잘못 집계돼 스킵 2종 구분이 무너진다.
+        // Non-text filtering happens **in this one place** — there are three reasons it is the
+        // adapter rather than the mappers, and all three come down to "the gate must come before
+        // side effects":
+        //   ① `.move` has no family (motions being family-agnostic is the contract).
+        //   ② `.edit` below remembers the wise via `recordEdit` once the post is confirmed —
+        //      remembering an edit that will never be posted would pollute the wise of a
+        //      following `p`.
+        //   ③ `.paste` below reads the clipboard before calling the mapper — in the reverse order,
+        //      filtering would be miscounted as "no text on the clipboard" (`.skipped`) and the
+        //      distinction between the two skip kinds would collapse.
         guard Self.survivesFilterGate(action, family: effectiveFamily) else { return .unsupported }
-        // 비-QWERTY 레이아웃 게이트 — ANSI **문자** 키코드를 합성하는 액션만 본다. 매퍼는
-        // ANSI 상수를 논리 키코드로 내고 대상 앱은 활성 레이아웃으로 재해석하므로, 치환
-        // 없이는 AZERTY에서 `u`의 `Cmd-Z`가 `Cmd-W`(창 닫기 — 데이터 손실)가 된다.
-        // 비-QWERTY에서는 이 액션이 필요로 하는 문자가 역조회 표에 있으면 통과시키고
-        // (게시 직전 치환이 처리한다 — `execute`), 못 찾은 문자가 필요하면 종전대로
-        // 보류한다(최후 방어선). 화살표·Return만 쓰는 액션(모션·스크롤·openLine·선택)은
-        // 필요 문자가 없어 통과한다. 걸러내기 게이트와 같은 이유로 부수효과(`recordEdit`·
-        // 클립보드 읽기)보다 앞이다.
+        // Non-QWERTY layout gate — looks only at actions that synthesize ANSI **character** key
+        // codes. The mappers emit ANSI constants as logical key codes and the target app
+        // reinterprets them in the active layout, so without substitution the `Cmd-Z` of `u`
+        // becomes `Cmd-W` on AZERTY (close window — data loss). On non-QWERTY, an action passes
+        // if the characters it needs are in the reverse lookup table (the substitution right
+        // before posting handles it — `execute`), and is held back as before if it needs a
+        // character that cannot be found (the last line of defense). Actions using only arrows and
+        // Return (motions, scrolling, openLine, selection) need no characters and pass. For the
+        // same reason as the filter gate, it comes before side effects (`recordEdit`, clipboard
+        // reads).
         guard layout.isQwerty
             || Self.requiredCommandCharacters(action).allSatisfy({
                 layout.commandKeyCodes[$0] != nil
@@ -936,29 +1054,33 @@ nonisolated struct KeyboardAdapter: Sendable {
 
         switch action {
         case .move(let motion):
-            // **AX 실행 계획의 갈림길은 여기 한 곳이다.** 게이트 3종 뒤라 위임 경로와 전제가
-            // 같고, 확대 창 읽기는 그 뒤에 온다 — 게이트에 걸린 액션은 AX 왕복도 0건이다.
+            // **The fork for the AX execution plan is here, in one place.** It comes after the
+            // three gates, so its premises match the delegation path, and the wide-window read
+            // comes after it — an action stopped at a gate makes zero AX round trips too.
             if Self.usesAXWrite(action, family: family, strategy: strategy, profile: profile) {
-                // 읽기 실패(포커스 요소 미노출·타임아웃)는 **`unproven`과 다른 축**이다 —
-                // 창이 답을 못 한 것이 아니라 물어볼 창이 없는 것이라, 위임이 아니라 스킵이며
-                // execute 잔여까지 함께 접는다 (`Mapping.axUnavailable`).
+                // A read failure (focused element not exposed, timeout) is **a different axis from
+                // `unproven`** — not a window that could not answer but no window to ask, so it is
+                // a skip, not a delegation, and folds the rest of the execute along with it
+                // (`Mapping.axUnavailable`).
                 guard let focused = axText.value() else { return .axUnavailable }
                 switch FocusedTextOffsets.caretTarget(for: motion, in: focused) {
                 case .caret(let offset):
                     return .ax(NSRange(location: offset, length: 0), visual: .unchanged)
                 case .invalid:
-                    // 미지원이 아니라 "지원하지만 Vim에서 무효" — 편집의 증명된 무게시와 같은
-                    // 편이다(첫 줄 `k`류가 위임되면 실제로 캐럿이 움직인다).
+                    // Not unsupported but "supported, yet invalid in Vim" — on the same side as the
+                    // proven no-post of edits (if a first-line `k` and the like were delegated, the
+                    // caret would actually move).
                     #if DEBUG
                     Logger.eventTap.debug(
-                        "AX 모션 스킵 — 오프셋이 Vim 무효를 증명했다: \(String(describing: action), privacy: .public)"
+                        "AX motion skipped — the offset proved it invalid in Vim: \(String(describing: action), privacy: .public)"
                     )
                     #endif
                     return .skipped
                 case .unproven:
-                    // 창이 답하지 못했다 → 아래 위임으로 낙하한다. 쓰기 시도 **전**이라
-                    // 이중 실행이 원리적으로 불가하며, 쓰기 시도 **후** 실패의 폴백 금지와는
-                    // 별개 축이다 (`20260813_ax-write-failure-whitelist-no-fallback-axes.md`).
+                    // The window could not answer → fall through to the delegation below. It is
+                    // **before** the write attempt, so double execution is impossible in principle,
+                    // and it is a separate axis from the no-fallback rule for failures **after** a
+                    // write attempt (`20260813_ax-write-failure-whitelist-no-fallback-axes.md`).
                     break
                 }
             }
@@ -967,94 +1089,108 @@ nonisolated struct KeyboardAdapter: Sendable {
             }
 
         case .edit(let op, let range):
-            // **AX로 pin된 Visual 세션의 `.selection` 편집은 위임 직전 선택 재검증 1회**를
-            // 거친다 (M5 PR-D2). Visual의 AX 범위 쓰기는 뒤에 게시가 없어 실질 방어선이
-            // "다음 Visual 액션 읽기의 자가 검증"인데, `.edit(op, .selection)`은 Visual 매퍼
-            // 액션이 아니라 읽기 없이 맨 `Cmd-X`/`Cmd-C`로 나간다 — 방어선이 정확히 파괴
-            // 단계 앞에서만 비어 있었다. 앱이 우리가 쓴 범위를 재정규화·클램프한 위의
-            // `Cmd-X`는 **앱의 선택**(우리 의도보다 크거나 다른 범위)을 자른다
-            // (architecture `ax-adapter.md`).
+            // **A `.selection` edit in a Visual session pinned to AX goes through one selection
+            // re-validation right before delegation** (M5 PR-D2). A Visual AX range write posts
+            // nothing afterwards, so the real line of defense is "the self-verification of the
+            // next Visual action's read", but `.edit(op, .selection)` is not a Visual mapper action
+            // and goes out as a bare `Cmd-X`/`Cmd-C` without a read — the defense was missing
+            // exactly in front of the destructive step. If the app renormalized or clamped the
+            // range we wrote, that `Cmd-X` cuts **the app's selection** (a range larger than or
+            // different from our intent) (architecture `ax-adapter.md`).
             //
-            // 가드 기준은 `sessionPath`이지 실효 전략이 아니다 — 런타임 강등 뒤에도 pin된
-            // 세션의 화면 선택은 AX가 쓴 범위라 위험이 그대로다(pin 세션 스킵 중 유일한
-            // 파괴 축이 여기서 닫힌다). keyboard 세션(게시된 키가 만든 선택 — 기존 위험
-            // 등급)은 가드 밖·현행 그대로다. 아래 `recordEditWise`(`.groups` 확정 시)보다
-            // 앞이라 스킵된 편집은 wise 기억도 남기지 않는다.
+            // The guard goes by `sessionPath`, not the effective strategy — even after a runtime
+            // demotion, the on-screen selection of a pinned session is a range AX wrote, so the risk
+            // stays (the only destructive axis among pinned-session skips is closed here). Keyboard
+            // sessions (selections made by posted keys — the existing risk level) stay outside the
+            // guard, unchanged. It comes before `recordEditWise` below (on `.groups`
+            // confirmation), so a skipped edit leaves no wise memory either.
             if case .selection = range, visualAnchor.sessionPath == .accessibility {
-                // 읽기 실패는 폐기 트리거가 아니다 — 그 액션만 정직한 스킵이고 상태는
-                // 남는다(`anchorContext`와 같은 규칙). `.axUnavailable`로 접지 않는 것은
-                // 결정 문언이다("불일치·읽기 실패 = 정직한 스킵").
+                // A read failure is not a discard trigger — only that action is an honest skip, and
+                // the state stays (the same rule as `anchorContext`). Not folding into
+                // `.axUnavailable` is the decision's wording ("mismatch or read failure = honest
+                // skip").
                 guard let focused = axText.value() else {
                     #if DEBUG
                     Logger.eventTap.debug(
-                        "AX Visual 편집 스킵 — 위임 직전 재검증의 읽기 실패: \(String(describing: action), privacy: .public)"
+                        "AX Visual edit skipped — read failed in the re-validation before delegation: \(String(describing: action), privacy: .public)"
                     )
                     #endif
                     return .skipped
                 }
-                // 불일치·상태 부재는 `validated`가 상태를 폐기한다(pin은 유지 — 이후 확장·
-                // 전환도 스킵, `sessionPath` doc). 상시 `.notice`인 것은 이 빈도가 "직전 가드로
-                // 충분한가 vs 수렴 폴링 재검토"의 판정 데이터라서다 — 도그푸딩은 릴리스
-                // 빌드라 DEBUG로는 회수가 불가하다(되읽어 검증 불일치 버킷과 같은 규칙).
+                // On a mismatch or missing state, `validated` discards the state (the pin stays —
+                // later extensions and switches are skipped too, `sessionPath` doc). It is an
+                // always-on `.notice` because this frequency is the data for deciding "is the guard
+                // right before delegation enough, or revisit convergence polling" — dogfooding runs
+                // release builds, so DEBUG could not collect it (the same rule as the read-back
+                // verification mismatch bucket).
                 guard visualAnchor.validated(against: focused, processID: text.processID) != nil
                 else {
                     Logger.eventTap.notice(
-                        "AX Visual 편집 스킵 — 위임 직전 재검증 불일치 [\(bundleID ?? "앱 미상", privacy: .public)]: \(String(describing: action), privacy: .public), 읽은 선택 [\(focused.selection.location, privacy: .public), \(focused.selection.upperBound, privacy: .public))"
+                        "AX Visual edit skipped — re-validation mismatch before delegation [\(bundleID ?? "unknown app", privacy: .public)]: \(String(describing: action), privacy: .public), selection read [\(focused.selection.location, privacy: .public), \(focused.selection.upperBound, privacy: .public))"
                     )
                     return .skipped
                 }
             }
-            // **읽기의 첫 소비 지점**이다 (M5 PR-B — 둘째는 Visual 세션 분기).
-            // 게이트 뒤·부수효과 앞이라
-            // `recordEdit`·클립보드 오염 없이 빠져나가고, 범위가 묻지 않으면
-            // AX 왕복도 없다(읽기는 lazy이므로 `value()`를 부르지 않으면 호출 0건이다).
-            // 단 하나의 예외가 위 가드다 — `.selection` + AX pin 세션은 가드가 먼저 확대 창을
-            // 읽었고(액션당 memo라 왕복은 그래도 1회), 강등 뒤에도 그 조합만은 왕복이 있다.
+            // **The first consumer of the read** (M5 PR-B — the second is the Visual session
+            // branch). It sits after the gates and before side effects, so it exits without
+            // `recordEdit` or clipboard pollution, and if the range does not ask, there is no AX
+            // round trip either (the read is lazy, so without calling `value()` there are zero
+            // calls). The single exception is the guard above — for `.selection` + an AX-pinned
+            // session, the guard has already read the wide window (memoized per action, so still
+            // one round trip), and that combination alone makes a round trip even after demotion.
             //
-            // 읽기 실패·타임아웃·pid 없음은 전부 `nil`이라 매퍼가 무상태 시퀀스를 낸다 —
-            // 정확화만 포기하고 실행은 한다. 스킵도, 실행 실패 보고도 아니다.
+            // A read failure, a timeout and a missing pid are all `nil`, so the mapper emits the
+            // stateless sequence — only the refinement is given up; the action still executes. It
+            // is neither a skip nor an execution failure report.
             //
-            // **AX 실행 계획이 먼저다** — 통과하면 확대 창(4096)이 범위를 증명하고, 그 창이
-            // 위임 낙하 시 정확화 입력까지 겸한다(한 액션은 창을 한 번만 읽는다).
+            // **The AX execution plan comes first** — if it passes, the wide window (4096) proves
+            // the range, and on a fall-through to delegation the same window doubles as the
+            // refinement input (one action reads the window only once).
             var axFocused: FocusedText?
             var hybrid: Mapping?
             if Self.usesAXWrite(action, family: family, strategy: strategy, profile: profile) {
-                // 읽기 실패는 `unproven`과 **다른 축**이다 — 창이 답을 못 한 것이 아니라
-                // 물어볼 창이 없는 것이라, 위임이 아니라 스킵이며 execute 잔여도 접는다.
+                // A read failure is **a different axis** from `unproven` — not a window that could
+                // not answer but no window to ask, so it is a skip, not a delegation, and the rest
+                // of the execute is folded too.
                 guard let focused = axText.value() else { return .axUnavailable }
                 axFocused = focused
                 switch FocusedTextOffsets.editSpan(for: op, range: range, in: focused) {
                 case .range(let span):
-                    // 오퍼레이터 그룹은 keyboard 경로와 **같은 함수**에서 나온다 — yank
-                    // collapse `←`의 프로파일 재정의·disable 전파가 두 경로에서 갈리지 않는다.
-                    // `nil`(= `char_left` disable)이면 아래 위임으로 낙하해 기존 경로가
-                    // `.disabledByProfile`로 정직하게 집계한다.
+                    // The operator group comes from **the same function** as the keyboard path —
+                    // profile overrides and disable propagation of the yank collapse `←` cannot
+                    // diverge between the two paths. If `nil` (= `char_left` disabled), it falls
+                    // through to the delegation below, and the existing path counts it honestly as
+                    // `.disabledByProfile`.
                     if let operatorKeys = EditKeyMapper.operatorStrokes(for: op, profile: profile) {
-                        // 위임분은 `[Cmd-X]` 또는 `[Cmd-C, ←]` 한 그룹으로 무페이싱 유지 —
-                        // keyboard 편집 그룹의 페이싱(`editGroupPaced`)은 버스트에 취약한
-                        // 앱에서 선택 스트로크가 착지하기 전에 오퍼레이터가 처리되는 축인데,
-                        // 하이브리드의 선택은 AX 쓰기 + 되읽어 검증으로 이미 착지가 확인된
-                        // 상태라 그 축이 없다.
+                        // The delegated part stays unpaced as one group, `[Cmd-X]` or
+                        // `[Cmd-C, ←]` — keyboard edit-group pacing (`editGroupPaced`) addresses
+                        // the axis where, in burst-sensitive apps, the operator is processed before
+                        // the selection strokes land; a hybrid's selection has already been
+                        // confirmed as landed by the AX write + read-back verification, so that
+                        // axis does not exist.
                         hybrid = .hybrid(span, [operatorKeys], paced: false)
                     }
                 case .invalid:
-                    // 미지원이 아니라 "지원하지만 Vim에서 무효" — 모션의 증명된 무게시와 같은
-                    // 편이다(마지막 줄 `dj`·첫 줄 `dk`가 위임되면 실제로 줄이 지워진다).
+                    // Not unsupported but "supported, yet invalid in Vim" — on the same side as the
+                    // proven no-post of motions (if a last-line `dj` or first-line `dk` were
+                    // delegated, lines would actually be deleted).
                     #if DEBUG
                     Logger.eventTap.debug(
-                        "AX 편집 스킵 — 범위가 Vim 무효를 증명했다: \(String(describing: action), privacy: .public)"
+                        "AX edit skipped — the range proved it invalid in Vim: \(String(describing: action), privacy: .public)"
                     )
                     #endif
                     return .skipped
                 case .unproven:
-                    // 창이 답하지 못했다 → 아래 위임으로 낙하한다. 쓰기 시도 **전**이라 이중
-                    // 실행이 원리적으로 불가하며, 쓰기 시도 **후** 실패의 폴백 금지와는 별개
-                    // 축이다 (`20260813_ax-write-failure-whitelist-no-fallback-axes.md`).
+                    // The window could not answer → fall through to the delegation below. It is
+                    // **before** the write attempt, so double execution is impossible in principle,
+                    // and it is a separate axis from the no-fallback rule for failures **after** a
+                    // write attempt (`20260813_ax-write-failure-whitelist-no-fallback-axes.md`).
                     break
                 }
             }
-            // 위임 낙하는 **이미 읽은 AX 창을 그대로** 정확화에 먹인다 — 256 창 재읽기는
-            // 액션당 왕복을 두 배로 만들고, 4096 창은 그 초집합이라 술어에 같은 답을 낸다.
+            // A delegation fall-through feeds **the already-read AX window as is** into the
+            // refinement — re-reading the 256 window would double the round trips per action, and
+            // the 4096 window is a superset of it, so it gives the predicates the same answers.
             let result: Mapping
             if let hybrid {
                 result = hybrid
@@ -1064,34 +1200,39 @@ nonisolated struct KeyboardAdapter: Sendable {
                 result = Self.classifyEdit(
                     op: op, range: range, family: effectiveFamily, profile: profile, text: focused)
                 if case .skipped = result {
-                    // 미지원이 아니라 "지원하지만 이번 입력에는 게시할 것이 없다"이므로 `.skipped`다
-                    // (`p`의 빈 클립보드와 같은 편) — `op`·`range`·액션을 다 아는 이 자리에서
-                    // 자체 로그를 남긴다. `classifyEdit`은 사유를 알지만 액션을 모른다.
+                    // Not unsupported but "supported, yet nothing to post for this input", hence
+                    // `.skipped` (on the same side as an empty clipboard for `p`) — the own log is
+                    // written here, where `op`, `range` and the action are all known.
+                    // `classifyEdit` knows the reason but not the action.
                     #if DEBUG
                     Logger.eventTap.debug(
-                        "편집 스킵 — 읽기가 Vim 무효를 증명했다: \(String(describing: action), privacy: .public)"
+                        "edit skipped — the read proved it invalid in Vim: \(String(describing: action), privacy: .public)"
                     )
                     #endif
                 }
             }
-            // 편집은 전부 클립보드를 쓴다(delete·change는 `Cmd-X`, yank는 `Cmd-C`) — 뒤따르는
-            // `p`가 끝 개행 휴리스틱(앱마다 틀린다)에 기대지 않게 내용의 wise를 기억해 둔다.
-            // **게시가 확정된 뒤에만** 기억한다 — 프로파일 disable로 스킵된 편집이 기억을
-            // 남기면, 다음 외부 복사 한 번 뒤의 `p`가 그 wise로 오판된다 (게이트 2종과 같은
-            // 규칙이되, 모션 disable은 매퍼 안에서야 드러나므로 판정이 앞설 수 없어 기억을
-            // 뒤로 미룬다). **하이브리드는 여기서 기억하지 않는다** — 접두 쓰기·되읽어 검증이
-            // 매핑과 게시 사이에 있어 실제 게시 뒤에 부른다 (`recordEditWise` doc).
+            // Every edit uses the clipboard (`Cmd-X` for delete and change, `Cmd-C` for yank) —
+            // remember the content's wise so a following `p` does not rely on the trailing-newline
+            // heuristic (which is wrong differently per app). It is remembered **only after the
+            // post is confirmed** — if an edit skipped by a profile disable left a memory, a `p`
+            // after one external copy would be misjudged with that wise (the same rule as the two
+            // gates, but a motion disable only shows up inside the mapper, so the check cannot come
+            // first and the memory is deferred instead). **The hybrid does not remember here** —
+            // the prefix write and read-back verification sit between mapping and posting, so it
+            // is called after the actual post (`recordEditWise` doc).
             if case .groups = result { recordEditWise(for: action) }
             return result
 
         case .beginSelection, .extendSelection, .switchSelectionWise, .clearSelection:
-            // **읽기의 두 번째 소비 지점**이다 (M5 PR-C1). 편집의 범위 술어와 달리 Visual은
-            // **세션 술어**다 — 앵커 상태의 수립(진입)과 자가 검증(세션 중)이 읽기의
-            // 소비자라, 어떤 액션이 읽는지는 범위가 아니라 세션 상태가 정한다.
+            // **The second consumer of the read** (M5 PR-C1). Unlike the range predicate of
+            // editing, Visual is a **session predicate** — establishing the anchor state (entry)
+            // and self-verification (mid-session) consume the read, so which actions read is
+            // decided by the session state, not the range.
             //
-            // AX 경로가 **먼저**다 — 진입이 세션 경로를 정하고, AX로 고정된 세션은 아래
-            // keyboard 재앵커 기계로 낙하하지 않는다(무상태·재정의 시퀀스 금지). `nil`은
-            // "이 세션은 keyboard다"이며 그때 아래가 현행 그대로 돈다.
+            // The AX path comes **first** — entry decides the session path, and a session pinned
+            // to AX does not fall through to the keyboard re-anchor machinery below (no stateless
+            // or override sequences). `nil` means "this session is keyboard", and then the code
+            // below runs as it does today.
             if let ax = axVisualMapping(
                 for: action, family: family, profile: profile, strategy: strategy, text: text,
                 axText: axText) {
@@ -1101,28 +1242,31 @@ nonisolated struct KeyboardAdapter: Sendable {
             let (result, update) = Self.classifyVisual(
                 action: action, family: effectiveFamily, profile: profile, anchor: context)
             if case .skipped = result {
-                // 미지원이 아니라 "지원하지만 게시할 것이 없다" — 편집의 읽기 증명 무효와
-                // 같은 편이다. 세션 1에서는 도달하지 않는다: 첫 소비자는 `V` 세션의 범위
-                // 무변화 charwise 모션이다 (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
+                // Not unsupported but "supported, yet nothing to post" — on the same side as an
+                // edit whose read proved it invalid. Unreachable in session 1: the first consumer
+                // is a charwise motion with no range change in a `V` session
+                // (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
                 #if DEBUG
                 Logger.eventTap.debug(
-                    "Visual 스킵 — 범위 무변화가 정확 동작이다: \(String(describing: action), privacy: .public)"
+                    "Visual skipped — no range change is the correct behavior: \(String(describing: action), privacy: .public)"
                 )
                 #endif
             }
-            // 게시가 확정된 뒤에만 상태를 남긴다 — `recordEdit`과 같은 규칙이다.
-            // 걸러진 액션이 side를 뒤집으면 다음 액션이 있지도 않은 재앵커를 전제로 계산한다.
-            // 위임은 매핑 확정이 곧 게시 확정에 가깝다(AX는 쓰기 성공 뒤 — `confirmVisual`).
+            // Leave state only after the post is confirmed — the same rule as `recordEdit`.
+            // If a filtered action flipped the side, the next action would compute on the premise
+            // of a re-anchor that never happened. For delegation, a confirmed mapping is close to a
+            // confirmed post (for AX, after a successful write — `confirmVisual`).
             if case .groups = result {
                 confirmVisual(action, update: update, path: .keyboard)
             }
             return result
 
         case .openLine(let above):
-            // AX 접두는 **논리** 줄 시작/끝이라 `Cmd-←`/`Cmd-→`(시각 줄)가 못 서던 자리가
-            // 함께 풀린다 — 소프트 랩 문단에서 `O`가 빈 줄을 못 만들던 수용 엣지가 그것이다.
-            // 위임분(`Return`·`O`의 복귀)은 매퍼가 내므로 `.textField` 게이트와 `new_line`
-            // 재정의가 keyboard 경로와 같은 함수를 지난다.
+            // The AX prefix is the **logical** line start/end, so the spots where `Cmd-←`/`Cmd-→`
+            // (visual line) could not land are resolved along with it — the accepted edge where
+            // `O` could not create an empty line in a soft-wrapped paragraph. The delegated part
+            // (`Return`, the return trip of `O`) is emitted by the mapper, so the `.textField` gate
+            // and the `new_line` override go through the same function as the keyboard path.
             if Self.usesAXWrite(action, family: family, strategy: strategy, profile: profile) {
                 guard let focused = axText.value() else { return .axUnavailable }
                 if case .at(let offset) = FocusedTextOffsets.openLineInsertion(
@@ -1132,9 +1276,10 @@ nonisolated struct KeyboardAdapter: Sendable {
                     return .hybrid(
                         NSRange(location: offset, length: 0), [delegated], paced: false)
                 }
-                // `.unproven`(창이 답 못 함)·위임분 `nil`(계열 게이트·모션 disable)은 아래
-                // 위임으로 낙하한다. `Insertion`의 `.appendingLine`은 openLine이 내지 않지만,
-                // 오면 같은 보수 방향(위임)으로 흡수된다.
+                // `.unproven` (the window could not answer) and a `nil` delegated part (family
+                // gate, motion disable) fall through to the delegation below. openLine never
+                // emits `.appendingLine` of `Insertion`, but if it came, it would be absorbed in
+                // the same conservative direction (delegation).
             }
             return Self.classify(
                 CommandKeyMapper.keyStrokes(for: action, family: effectiveFamily, profile: profile)
@@ -1150,16 +1295,18 @@ nonisolated struct KeyboardAdapter: Sendable {
             }
 
         case .scroll(let extent, _):
-            // **읽기의 네 번째 소비 지점** — 뷰포트 표시 줄 수로 반복 줄 수를 정확화한다.
-            // 그 extent의 프로파일 명시값이 있으면 묻지 않고(우선순위상 AX가 어차피 진다),
-            // 읽기 실패·pid 없음은 `nil`이라 현행 사다리(프로파일 → 상수 15/30) 그대로다.
-            // 정확화가 줄 수만 바꾸고 `nil`을 새로 만들지 않으므로 paste처럼 프로브는 둘이다.
+            // **The fourth consumer of the read** — refines the repeated line count with the
+            // viewport's visible line count. Not asked when the profile gives an explicit value
+            // for that extent (by precedence AX would lose anyway); a read failure or missing pid
+            // is `nil`, so the current ladder (profile → constants 15/30) stays as is. The
+            // refinement only changes the line count and never creates a new `nil`, so as with
+            // paste there are two probes.
             let lines = CommandKeyMapper.scrollConsultsViewport(extent: extent, profile: profile)
                 ? viewport.value() : nil
             #if DEBUG
             if let lines {
                 Logger.eventTap.debug(
-                    "스크롤 뷰포트 정확화: \(lines, privacy: .public)줄 — \(String(describing: action), privacy: .public)"
+                    "scroll viewport refinement: \(lines, privacy: .public) lines — \(String(describing: action), privacy: .public)"
                 )
             }
             #endif
@@ -1171,18 +1318,21 @@ nonisolated struct KeyboardAdapter: Sendable {
             }
 
         case .paste(let before, let count):
-            // 텍스트가 없는 클립보드(이미지만 있는 등)는 미지원이 아니라 "붙여넣을 것이 없음"이다.
-            // 접두만 게시하면 붙여넣기 없이 캐럿만 움직이는 조용한 오동작이 된다.
+            // A clipboard with no text (only an image, say) is not unsupported but "nothing to
+            // paste". Posting only the prefix would be a silent malfunction that moves the caret
+            // without pasting.
             guard let wise = pasteWise.resolve() else {
-                Logger.eventTap.debug("paste 스킵 — 클립보드에 텍스트가 없다")
+                Logger.eventTap.debug("paste skipped — no text on the clipboard")
                 return .skipped
             }
-            // **AX 실행 계획이 먼저다** — 접두가 화살표 조합이 아니게 되면서 keyboard가 우회
-            // 장치로 덮던 자리들이 사라진다: 줄 끝 접두 생략(`pasteConsultsFocusedText`)과
-            // linewise after의 꼬리 `Cmd-←` 멱등 보정자는 **폴백 경로 전담**으로 남는다.
+            // **The AX execution plan comes first** — since the prefix is no longer an arrow
+            // combination, the spots the keyboard covered with workarounds disappear: skipping the
+            // prefix at line end (`pasteConsultsFocusedText`) and the idempotent trailing `Cmd-←`
+            // corrector of linewise after remain **dedicated to the fallback path**.
             var axFocused: FocusedText?
             if Self.usesAXWrite(action, family: family, strategy: strategy, profile: profile) {
-                // 읽기 실패는 `unproven`과 **다른 축**이다 (`.edit`·`.move`와 같은 규칙).
+                // A read failure is **a different axis** from `unproven` (the same rule as `.edit`
+                // and `.move`).
                 guard let focused = axText.value() else { return .axUnavailable }
                 axFocused = focused
                 switch FocusedTextOffsets.pasteInsertion(before: before, wise: wise, in: focused) {
@@ -1194,11 +1344,13 @@ nonisolated struct KeyboardAdapter: Sendable {
                             NSRange(location: offset, length: 0), groups, paced: true)
                     }
                 case .appendingLine(let offset):
-                    // 마지막 줄(뒤 개행 없음)의 linewise `p` — 문서 끝 캐럿 + `[Return, Cmd-V]`
-                    // 원자 그룹이다. naive 문서 끝 캐럿은 병합 훼손이 실측됐고, 캐럿 쓰기만으로는
-                    // 구분 개행을 만들 수 없다(실측은 `CommandKeyMapper.pasteDelegatedGroups` doc).
-                    // 위임분이 `nil`이면(단일행 필드 — `Return`이 submit) 아래 위임으로 낙하해
-                    // 현행 동작(`P` 퇴행) 그대로다.
+                    // Linewise `p` on the last line (no trailing newline) — a caret at the end of
+                    // the document + the `[Return, Cmd-V]` atomic group. A naive end-of-document
+                    // caret was measured to damage the text by merging, and a caret write alone
+                    // cannot create the separating newline (measurements in the
+                    // `CommandKeyMapper.pasteDelegatedGroups` doc). If the delegated part is `nil`
+                    // (single-line field — `Return` submits), it falls through to the delegation
+                    // below with the current behavior (degrading to `P`).
                     if let groups = CommandKeyMapper.pasteDelegatedGroups(
                         count: count, appendsLine: true, family: effectiveFamily, profile: profile)
                     {
@@ -1206,26 +1358,29 @@ nonisolated struct KeyboardAdapter: Sendable {
                             NSRange(location: offset, length: 0), groups, paced: true)
                     }
                 case .unproven:
-                    // 창이 답하지 못했다 → 아래 위임으로 낙하한다. 쓰기 시도 **전**이라 이중
-                    // 실행이 원리적으로 불가하다 (`20260813_ax-write-failure-whitelist-no-fallback-axes.md`).
+                    // The window could not answer → fall through to the delegation below. It is
+                    // **before** the write attempt, so double execution is impossible in principle
+                    // (`20260813_ax-write-failure-whitelist-no-fallback-axes.md`).
                     break
                 }
             }
-            // **읽기의 세 번째 소비 지점** — charwise `p`만 줄 끝 증명을 위해 묻는다
-            // (`P`·linewise는 왕복 0건 유지). 읽기 실패·pid 없음은 `nil`이라 현행 접두
-            // 그대로다. 정확화가 접두를 비울 뿐 `nil`을 새로 만들지 않으므로 편집·Visual과
-            // 달리 프로브는 그대로 둘이다. 위임 낙하는 **이미 읽은 AX 창을 그대로** 먹인다 —
-            // 한 액션은 창을 한 번만 읽는다.
+            // **The third consumer of the read** — only charwise `p` asks, for the line-end proof
+            // (`P` and linewise keep zero round trips). A read failure or missing pid is `nil`, so
+            // the current prefix stays. The refinement only empties the prefix and never creates a
+            // new `nil`, so unlike editing and Visual there are still two probes. A delegation
+            // fall-through feeds **the already-read AX window as is** — one action reads the window
+            // only once.
             let focused =
                 axFocused
                 ?? (CommandKeyMapper.pasteConsultsFocusedText(before: before, wise: wise)
                     ? text.value() : nil)
-            // 유일하게 그룹이 여럿인 액션 — 액션 1개 안에서 카운트가 곱해지므로 래치가
-            // 파고들 틈을 매퍼가 직접 낸다. 분류 규칙은 `classify`와 같고 그룹 모양만 다르다.
-            // `paced`인 것은 접두 다타 그룹(linewise 4타 등)이 Notion 0간격 버스트에서
-            // 화살표를 소화하지 못해 `Cmd-V`가 낡은 캐럿에서 터지기 때문이다 (도그푸딩 실측 —
-            // Visual 정확화 그룹과 같은 약점·같은 대응). 후속 `Cmd-V` 그룹은 1타라 자연히
-            // 일반 경로다.
+            // The only action with several groups — the count multiplies within a single action,
+            // so the mapper itself opens gaps for the latch to cut in. The classification rule is
+            // the same as `classify`; only the group shape differs. It is `paced` because in a
+            // Notion zero-interval burst, the multi-stroke prefix group (4 strokes for linewise,
+            // etc.) fails to digest the arrows and `Cmd-V` fires at a stale caret (dogfooding
+            // measurement — the same weakness and the same remedy as Visual refinement groups). The
+            // following `Cmd-V` groups are single strokes, so they naturally take the normal path.
             if let groups = CommandKeyMapper.pasteStrokeGroups(
                 before: before, count: count, wise: wise, family: effectiveFamily,
                 profile: profile, text: focused) {
@@ -1241,9 +1396,10 @@ nonisolated struct KeyboardAdapter: Sendable {
         }
     }
 
-    /// 매퍼의 `nil`을 두 스킵으로 가른다 — 프로파일 없이 다시 물어 값이 나오면 프로파일이
-    /// 만든 disable이고, 그래도 `nil`이면 진짜 미지원이다. 재조회는 `nil` 경로(드묾)에서만
-    /// 일어나고, 분류 규칙이 이 한 곳에 있어 집계가 어긋날 자리가 없다.
+    /// Splits a mapper `nil` into the two skips — if asking again without the profile yields a
+    /// value, the profile made the disable; if it is still `nil`, it is truly unsupported. The
+    /// re-query happens only on the `nil` path (rare), and the classification rule lives in this
+    /// one place, so the counts have nowhere to diverge.
     private static func classify(
         _ strokes: [KeyStroke]?, builtIn: () -> [KeyStroke]?
     ) -> Mapping {
@@ -1251,91 +1407,101 @@ nonisolated struct KeyboardAdapter: Sendable {
         return builtIn() != nil ? .disabledByProfile : .unsupported
     }
 
-    /// 편집 전용 분류 — 매퍼의 `nil`을 **세 스킵**으로 가른다. 읽기가 정확화의 입력이 되면서
-    /// `nil`이 "미지원"과 "읽기가 증명한 무효" 두 뜻을 갖게 됐고, 그래서 프로브가 하나 늘었다.
+    /// Edit-only classification — splits a mapper `nil` into **three skips**. Once the read became
+    /// an input to refinement, `nil` took on two meanings, "unsupported" and "invalid as proven by
+    /// the read", so one more probe was added.
     ///
-    /// **프로브 순서가 계약이고, 그 계약을 이 함수의 존재가 강제한다.** 위 `classify`처럼
-    /// 클로저로 열어 두면 호출부가 `text`를 어느 프로브에 넘기든 컴파일이 통과하는데,
-    /// 순서가 하나만 어긋나도 정확화 결과가 `.unsupported`로 집계돼 릴리스 게이트 심사자가
-    /// **구현된 어휘를 미구현으로 읽는다**. 인접한 두 줄에 같은 인자를 넘기지 않는 것에
-    /// 의존하는 계약은 감사할 수 없으므로, `text`를 받는 자리를 여기 한 곳으로 닫는다.
+    /// **The probe order is the contract, and this function's existence enforces it.** Left open
+    /// with closures like `classify` above, the call site would compile whichever probe it passed
+    /// `text` to, and a single slip in the order would count refinement results as
+    /// `.unsupported`, making the release gate reviewer **read implemented vocabulary as
+    /// unimplemented**. A contract that depends on not passing the same argument on two adjacent
+    /// lines cannot be audited, so the place that takes `text` is closed down to this one.
     private static func classifyEdit(
         op: VimAction.Operator, range: VimAction.TextRange, family: ElementFamily,
         profile: ResolvedProfile, text: FocusedText?
     ) -> Mapping {
         if let strokes = EditKeyMapper.keyStrokes(
             for: op, range: range, family: family, profile: profile, text: text) {
-            // 페이싱 사유·청크 폭 경계는 `editGroupPaced` 참고. `.selection`(`Cmd-X`/`Cmd-C`
-            // 1타)은 참이어도 게시 쪽 "2타 미만은 일반 경로" 규칙에 걸려 현행 그대로다.
+            // For the pacing reason and the chunk-width boundary see `editGroupPaced`.
+            // `.selection` (`Cmd-X`/`Cmd-C`, 1 stroke) may be true but falls under the posting
+            // side's "fewer than 2 strokes take the normal path" rule, so it stays as is.
             return .groups([strokes], paced: Self.editGroupPaced(strokeCount: strokes.count))
         }
-        // ① 텍스트 프로브 — **`builtIn`보다 앞**이다. 읽기 없이 답이 있었다면 `nil`을 만든 것은
-        //    미지원도 프로파일도 아니라 정확화다.
+        // ① Text probe — **ahead of `builtIn`**. If there was an answer without the read, what
+        //    made the `nil` was neither unsupported nor the profile but the refinement.
         if text != nil,
             EditKeyMapper.keyStrokes(for: op, range: range, family: family, profile: profile)
                 != nil {
             return .skipped
         }
-        // ② builtIn 프로브 — **`text`를 받지 않는다.** 여기에 `text`가 새면 정확화 결과가
-        //    프로파일 disable로 둔갑한다.
+        // ② builtIn probe — **does not take `text`.** If `text` leaked in here, refinement
+        //    results would masquerade as profile disables.
         return EditKeyMapper.keyStrokes(for: op, range: range, family: family, profile: .empty)
             != nil ? .disabledByProfile : .unsupported
     }
 
-    /// Visual 액션의 **확정 부수효과** — 상태 적용·세션 경로 고정·세션 wise note가 한 몸이다.
+    /// The **confirming side effects** of a Visual action — applying the state, pinning the session
+    /// path and noting the session wise are one body.
     ///
-    /// **호출 시점이 계약이다**: 위임(`.groups`)은 매핑 확정이 곧 게시 확정이라 그 자리에서,
-    /// AX(`.ax`)는 쓰기 `.success`를 확인한 뒤에 부른다. 두 경로가 같은 함수를 지나야 한쪽만
-    /// note를 빠뜨리거나 경로를 잘못 고정하는 일이 없다 (`EditKeyMapper.operatorStrokes`·
-    /// `CommandKeyMapper`의 위임분 진입점과 같은 선례).
+    /// **The call timing is the contract**: for delegation (`.groups`), a confirmed mapping is a
+    /// confirmed post, so it is called right there; for AX (`.ax`), after the write is confirmed as
+    /// `.success`. Both paths must go through the same function so that neither can alone forget
+    /// the note or pin the wrong path (the same precedent as `EditKeyMapper.operatorStrokes` and
+    /// the delegated-part entry points of `CommandKeyMapper`).
     ///
-    /// Visual 아닌 액션(`.move` 등)은 `.unchanged`를 싣고 오며 아래 어느 분기도 타지 않는다.
+    /// Non-Visual actions (`.move` and the like) arrive carrying `.unchanged` and take none of the
+    /// branches below.
     private func confirmVisual(
         _ action: VimAction, update: VisualAnchorUpdate, path: VisualAnchorTracker.Path
     ) {
         visualAnchor.apply(update)
         switch action {
         case .beginSelection(let linewise):
-            // **경로는 진입에서만 정해진다** — 세션 도중 전환 금지가 pin의 존재 이유이고,
-            // 폐기가 경로를 되돌리지 않는 것이 그 계약의 나머지 절반이다(`sessionPath` doc).
+            // **The path is decided only at entry** — forbidding a switch mid-session is why the pin
+            // exists, and a discard not reverting the path is the other half of that contract
+            // (`sessionPath` doc).
             visualAnchor.pin(path)
             pasteWise.noteSelectionWise(linewise ? .linewise : .charwise)
         case .switchSelectionWise(let linewise):
-            // 확정된 전환의 wise만 세션 wise로 note한다 — 스킵된 전환은 화면 선택이 그대로라
-            // 기억도 그대로여야 내용과 일치한다.
+            // Only the wise of a confirmed switch is noted as the session wise — a skipped switch
+            // leaves the on-screen selection as it was, so the memory must also stay as it was to
+            // match the content.
             pasteWise.noteSelectionWise(linewise ? .linewise : .charwise)
         default:
             break
         }
         #if DEBUG
-        // 상태 전이 관측 — 도그푸딩에서 각 액션이 어느 경로(수립·재앵커·폐기·무상태)를
-        // 탔는지 화면과 대조하는 유일한 수단이다.
+        // Observing state transitions — the only means in dogfooding to check against the screen
+        // which path each action took (establish, re-anchor, discard, stateless).
         switch update {
         case .set(let state):
             Logger.eventTap.debug(
-                "Visual 앵커 갱신 [\(String(describing: path), privacy: .public), \(String(describing: state.side), privacy: .public), pinned \(state.pinnedEnd, privacy: .public)]: \(String(describing: action), privacy: .public)"
+                "Visual anchor updated [\(String(describing: path), privacy: .public), \(String(describing: state.side), privacy: .public), pinned \(state.pinnedEnd, privacy: .public)]: \(String(describing: action), privacy: .public)"
             )
         case .discard:
             Logger.eventTap.debug(
-                "Visual 앵커 폐기 (게시 경로): \(String(describing: action), privacy: .public)")
+                "Visual anchor discarded (post path): \(String(describing: action), privacy: .public)")
         case .unchanged:
             break
         }
         #endif
     }
 
-    /// **AX로 고정된 Visual 세션의 매핑** — `nil`이면 이 세션은 keyboard이므로 호출자가 현행
-    /// 재앵커 경로로 낙하한다.
+    /// **Mapping of a Visual session pinned to AX** — `nil` means this session is keyboard, so the
+    /// caller falls through to the current re-anchor path.
     ///
-    /// 진입만이 경로를 정한다: 증명되면 세션 전체가 AX이고, 못 하면 세션 전체가 keyboard다.
-    /// 세션 중간에는 **위임으로 낙하하지 않는다** — AX가 써 넣은 범위 위에서는 앱이 어느 끝을
-    /// 포커스로 보는지 미정의라 무상태 `Shift-→`가 앵커 반대쪽으로 자랄 수 있고, 뒤따르는 `d`가
-    /// 엉뚱한 텍스트를 지운다(강등이 아니라 파괴 방향 동전 던지기)
-    /// (`20260810_ax-visual-session-path-pinned-no-stateless-fallback.md`). 그래서 중간의 모든 실패는 스킵이다.
+    /// Only entry decides the path: if proven, the whole session is AX; if not, the whole session
+    /// is keyboard. Mid-session it **never falls through to delegation** — on top of a range
+    /// written by AX it is undefined which end the app treats as the focus, so a stateless
+    /// `Shift-→` can grow away from the anchor, and a following `d` deletes the wrong text (not a
+    /// demotion but a coin toss in the destructive direction)
+    /// (`20260810_ax-visual-session-path-pinned-no-stateless-fallback.md`). So every failure
+    /// mid-session is a skip.
     ///
-    /// `.clearSelection`이 여기 오지 않는 것도 결정이다 — collapse는 게시 `←` 유지다(동기 AX
-    /// 쓰기가 `Cmd-C` 게시를 상시 이겨 빈 복사가 됨이 실측
-    /// `20260809_ax-writes-position-delegates-commands.md`).
+    /// `.clearSelection` not coming here is also a decision — the collapse stays the posted `←`
+    /// (it was measured that a synchronous AX write always beats the posted `Cmd-C`, giving an
+    /// empty copy; `20260809_ax-writes-position-delegates-commands.md`).
     private func axVisualMapping(
         for action: VimAction, family: ElementFamily, profile: ResolvedProfile,
         strategy: ProfileStrategy, text: FocusedTextSnapshot, axText: AXWindowSnapshot
@@ -1346,13 +1512,15 @@ nonisolated struct KeyboardAdapter: Sendable {
                 let processID = text.processID
             else { return nil }
             guard let focused = axText.value() else { return .axUnavailable }
-            // 진입에는 Vim 무효가 없다 — `.unproven`만 오고, 그것이 곧 keyboard 세션 고정이다.
+            // Entry has no Vim-invalid case — only `.unproven` comes, and that means pinning a
+            // keyboard session.
             guard
                 case .range(let range, let anchor, let column) =
                     FocusedTextOffsets.visualEntrySelection(linewise: linewise, in: focused)
             else { return nil }
-            // 진입 선택은 언제나 전진형이다(범위 시작 == 앵커). `V`의 원래 캐럿은 **정확값**이라
-            // keyboard ⑦의 열 근사 없이 `V`→`v`가 선다.
+            // An entry selection is always forward (range start == anchor). The original caret of
+            // `V` is **an exact value**, so `V`→`v` holds without the column approximation of
+            // keyboard ⑦.
             let state = VisualAnchorState(
                 anchor: anchor, wise: linewise ? .linewise : .charwise, side: .left,
                 pinnedEnd: anchor, processID: processID,
@@ -1362,15 +1530,16 @@ nonisolated struct KeyboardAdapter: Sendable {
 
         case .extendSelection(let motion):
             guard visualAnchor.sessionPath == .accessibility else { return nil }
-            // 프로파일이 이름한 모션은 **정직한 스킵**이다 — 재정의 시퀀스도 무상태 시퀀스라
-            // 위임 금지의 뿌리가 그대로 적용되고, 사용자 지시("이 앱에서 이 키를 쓰지 마라")를
-            // 위반하지도 않는다 (`20260810_ax-visual-session-path-pinned-no-stateless-fallback.md`).
-            // disable은 기존 분류 그대로 집계한다.
+            // A motion named by the profile is an **honest skip** — an override sequence is also a
+            // stateless sequence, so the root of the delegation ban applies as is, and it does not
+            // violate the user's instruction ("do not use this key in this app") either
+            // (`20260810_ax-visual-session-path-pinned-no-stateless-fallback.md`). A disable is
+            // counted under the existing classification.
             if profile.motionOverrides[motion] != nil {
                 guard MotionKeyMapper.selectionStrokes(for: motion, profile: profile) != nil else {
                     return .disabledByProfile
                 }
-                return skippedAXVisual(action, "프로파일이 재정의한 모션")
+                return skippedAXVisual(action, "motion overridden by the profile")
             }
             return axVisualSession(
                 action, family: family, profile: profile, strategy: strategy, text: text,
@@ -1394,40 +1563,43 @@ nonisolated struct KeyboardAdapter: Sendable {
             } state: { state, range, anchor, column in
                 var next = state.moved(to: range, anchor: anchor, column: column)
                 next.wise = linewise ? .linewise : .charwise
-                // `v`→`V`는 charwise 앵커를 보관한다 — 그것이 `V`→`v` 복원의 유일한 원천이고,
-                // AX는 그 값을 추정이 아니라 그대로 들고 있다(keyboard ⑥이 회수한 것과 갈린다).
+                // `v`→`V` keeps the charwise anchor — it is the only source for restoring
+                // `V`→`v`, and AX holds that value as is rather than as an estimate (unlike what
+                // keyboard ⑥ recovers).
                 next.originalCaret = linewise ? state.anchor : nil
                 return next
             }
 
         default:
-            // `.clearSelection` — 위 doc.
+            // `.clearSelection` — see the doc above.
             return nil
         }
     }
 
-    /// AX 고정 세션의 공통 배선: 게이트 → 창 읽기 → 자가 검증 → 산출 → 상태.
-    /// 실패는 전부 스킵이며(위임 금지), 요소·읽기 실패만 `.axUnavailable`(execute 잔여 접기)다.
+    /// Common wiring of an AX-pinned session: gate → window read → self-verification → computation
+    /// → state. Every failure is a skip (no delegation); only an element or read failure is
+    /// `.axUnavailable` (folding the rest of the execute).
     private func axVisualSession(
         _ action: VimAction, family: ElementFamily, profile: ResolvedProfile,
         strategy: ProfileStrategy, text: FocusedTextSnapshot, axText: AXWindowSnapshot,
         selection: (VisualAnchorState, FocusedText) -> FocusedTextOffsets.Selection,
         state next: (VisualAnchorState, NSRange, Int, Int?) -> VisualAnchorState
     ) -> Mapping {
-        // 세션은 AX인데 전략·계열이 더 이상 AX가 아니다(포커스가 비텍스트로 옮겨간 자리 등) —
-        // 쓸 수도 위임할 수도 없으므로 스킵이다.
+        // The session is AX but the strategy or family is no longer AX (focus moved to a
+        // non-text element, say) — it can neither write nor delegate, so it is a skip.
         guard Self.usesAXWrite(action, family: family, strategy: strategy, profile: profile) else {
-            return skippedAXVisual(action, "전략·계열이 더 이상 AX가 아니다")
+            return skippedAXVisual(action, "strategy or family is no longer AX")
         }
         guard let focused = axText.value() else { return .axUnavailable }
-        // 자가 검증은 AX에서도 유지한다 — 세션 중 위임 액션(`p`·`u`)이 선택을 파괴할 수 있고,
-        // 매 액션 어차피 읽으므로 비용이 0이다. 실패는 상태 폐기 + 스킵이며, **경로 pin은
-        // 살아 있어** 이후 액션도 스킵이다(무상태 폴백 금지 — `sessionPath` doc).
+        // Self-verification stays on under AX too — delegated actions mid-session (`p`, `u`) can
+        // destroy the selection, and every action reads anyway, so it costs nothing. A failure
+        // discards the state + skips, and **the path pin stays alive**, so later actions are
+        // skipped too (no stateless fallback — `sessionPath` doc).
         guard let state = visualAnchor.validated(against: focused, processID: text.processID)
         else {
             #if DEBUG
             Logger.eventTap.debug(
-                "AX Visual 스킵 — 자가 검증 불일치(상태 폐기, 세션은 AX 유지): 읽은 선택 [\(focused.selection.location, privacy: .public), \(focused.selection.upperBound, privacy: .public))"
+                "AX Visual skipped — self-verification mismatch (state discarded, session stays AX): selection read [\(focused.selection.location, privacy: .public), \(focused.selection.upperBound, privacy: .public))"
             )
             #endif
             return .skipped
@@ -1436,79 +1608,86 @@ nonisolated struct KeyboardAdapter: Sendable {
         case .range(let range, let anchor, let column):
             return .ax(range, visual: .set(next(state, range, anchor, column)))
         case .invalid:
-            return skippedAXVisual(action, "범위 무변화가 정확 동작이다")
+            return skippedAXVisual(action, "no range change is the correct behavior")
         case .unproven:
-            // Normal 경로와 갈리는 유일한 지점이다 — 거기서는 위임 낙하지만 AX 세션에서는
-            // 무상태 시퀀스가 곧 파괴 위험이라 스킵이다.
-            return skippedAXVisual(action, "창이 답하지 못했다 (세션이 AX라 위임 금지)")
+            // The only point that diverges from the Normal path — there it falls through to
+            // delegation, but in an AX session a stateless sequence is itself a destructive risk,
+            // so it is a skip.
+            return skippedAXVisual(action, "the window could not answer (session is AX, so no delegation)")
         }
     }
 
-    /// AX Visual 스킵 1건 — 사유를 아는 자리에서 자체 로그를 남긴다(`.skipped` 계약).
-    /// 도그푸딩에서 이 빈도가 "세션이 죽은 채 남는가"의 판정 데이터다.
+    /// One AX Visual skip — the own log is written at the place that knows the reason (the
+    /// `.skipped` contract). In dogfooding, this frequency is the data for deciding "does a session
+    /// linger dead?".
     private func skippedAXVisual(_ action: VimAction, _ reason: String) -> Mapping {
         #if DEBUG
         Logger.eventTap.debug(
-            "AX Visual 스킵 — \(reason, privacy: .public): \(String(describing: action), privacy: .public)"
+            "AX Visual skipped — \(reason, privacy: .public): \(String(describing: action), privacy: .public)"
         )
         #endif
         return .skipped
     }
 
-    /// Visual 액션 1건의 정확화 입력 — 세션 술어의 본체다.
+    /// The refinement input of one Visual action — the body of the session predicate.
     ///
-    /// 읽기 실패·pid 없음·상태 부재는 전부 `.none`으로 접힌다: 매퍼가 무상태 시퀀스를 내고
-    /// 실행은 한다 (Slack·VS Code 상시 경로). **검증 실패만 상태를 폐기하며**(`validated`가
-    /// 즉시 지운다) 읽기 실패는 폐기 트리거가 아니다 — Notion 타임아웃 1회로 세션을 잃으면
-    /// 남은 세션 전체가 폴백으로 강등된다. 그 사이 폴백이 화면을 바꿔도 다음 성공 읽기의
-    /// 자가 검증이 잡는다 (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
+    /// A read failure, a missing pid and a missing state all fold into `.none`: the mapper emits
+    /// the stateless sequence and the action still executes (the always-on path for Slack and
+    /// VS Code). **Only a verification failure discards the state** (`validated` clears it at once);
+    /// a read failure is not a discard trigger — losing the session on one Notion timeout would
+    /// demote the whole rest of the session to the fallback. If the fallback changes the screen in
+    /// the meantime, the self-verification of the next successful read catches it
+    /// (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
     private func anchorContext(
         for action: VimAction, text: FocusedTextSnapshot
     ) -> VisualAnchorContext {
         switch action {
         case .beginSelection:
-            // 수립 재료 — 진입 시퀀스가 게시되면 원래 캐럿은 파괴되므로 이 읽기가 유일한
-            // 시점이다. `mapping`은 게시보다 앞이라 "게시 직전"이 구조로 성립한다.
+            // Material for establishing — once the entry sequence is posted the original caret is
+            // destroyed, so this read is the only moment. `mapping` comes before posting, so
+            // "right before posting" holds by structure.
             guard let processID = text.processID, let read = text.value() else { return .none }
             return .establishing(read, processID)
         case .extendSelection, .switchSelectionWise:
-            // 상태가 없으면 검증할 것도 없다 — AX 왕복 자체를 생략한다 (lazy 규칙 그대로).
+            // No state, nothing to verify — skip the AX round trip altogether (the lazy rule as is).
             guard visualAnchor.hasState else { return .none }
             guard let read = text.value() else {
-                // 읽기 실패는 폐기가 아니다 — 다만 이어서 게시될 무상태 시퀀스가 포커스를
-                // 옮기므로, linewise의 포커스 줄 거리만은 미상으로 좁힌다. 알던 값을 두면
-                // 다음 검증(앵커 쪽만 본다)이 낡은 거리를 못 잡는다.
+                // A read failure is not a discard — but the stateless sequence about to be posted
+                // moves the focus, so only the linewise focus-line distance is narrowed to unknown.
+                // Keeping the known value would let the next verification (which looks only at the
+                // anchor side) miss the stale distance.
                 visualAnchor.unknowFocusLineDistance()
                 #if DEBUG
-                Logger.eventTap.debug("Visual 읽기 실패 — 무상태 폴백 (상태 유지)")
+                Logger.eventTap.debug("Visual read failed — stateless fallback (state kept)")
                 #endif
                 return .none
             }
             guard let state = visualAnchor.validated(against: read, processID: text.processID)
             else {
                 #if DEBUG
-                // 어긋난 읽기의 실값을 남긴다 — 낡은 읽기 레이스와 앱 시맨틱 차이를
-                // 도그푸딩에서 가르는 근거가 이 줄이다.
+                // Log the actual values of the mismatching read — this line is the evidence that
+                // tells a stale-read race from an app semantics difference in dogfooding.
                 Logger.eventTap.debug(
-                    "Visual 앵커 폐기 — 검증 불일치: 읽은 선택 [\(read.selection.location, privacy: .public), \(read.selection.upperBound, privacy: .public))"
+                    "Visual anchor discarded — verification mismatch: selection read [\(read.selection.location, privacy: .public), \(read.selection.upperBound, privacy: .public))"
                 )
                 #endif
                 return .none
             }
             return .session(state, read)
         default:
-            // `clearSelection` — 폐기는 증거가 필요 없다 (읽지 않는다).
+            // `clearSelection` — a discard needs no evidence (no read).
             return .none
         }
     }
 
-    /// Visual 전용 분류 — 매퍼의 `nil`을 **세 스킵**으로 가른다. 앵커 상태가 정확화의 입력이
-    /// 되면서 `nil`이 "미지원"과 "정확화가 증명한 무게시" 두 뜻을 갖게 됐고, 그래서
-    /// `classifyEdit`과 같은 3-프로브다.
+    /// Visual-only classification — splits a mapper `nil` into **three skips**. Once the anchor state
+    /// became an input to refinement, `nil` took on two meanings, "unsupported" and "no-post proven
+    /// by the refinement", hence the same three probes as `classifyEdit`.
     ///
-    /// 프로브 순서가 계약이고 그 계약을 이 함수의 존재가 강제한다 — `anchor`를 받는 자리를
-    /// 여기 한 곳으로 닫아, 정확화 결과가 `.unsupported`나 `.disabledByProfile`로 집계돼
-    /// 게이트 심사자가 구현된 어휘를 미구현으로 읽을 자리를 없앤다.
+    /// The probe order is the contract, and this function's existence enforces it — closing the
+    /// place that takes `anchor` down to this one leaves no spot where refinement results get
+    /// counted as `.unsupported` or `.disabledByProfile` and a gate reviewer reads implemented
+    /// vocabulary as unimplemented.
     private static func classifyVisual(
         action: VimAction, family: ElementFamily, profile: ResolvedProfile,
         anchor: VisualAnchorContext
@@ -1517,14 +1696,14 @@ nonisolated struct KeyboardAdapter: Sendable {
             for: action, family: family, profile: profile, anchor: anchor) {
             return (.groups([mapped.strokes], paced: mapped.paced), mapped.anchor)
         }
-        // ① 상태 프로브 — **builtIn보다 앞**이다. 상태 없이 답이 있었다면 `nil`을 만든 것은
-        //    미지원도 프로파일도 아니라 정확화다.
+        // ① State probe — **ahead of builtIn**. If there was an answer without the state, what
+        //    made the `nil` was neither unsupported nor the profile but the refinement.
         if anchor.isRefining,
             VisualKeyMapper.keyStrokes(for: action, family: family, profile: profile) != nil {
             return (.skipped, .unchanged)
         }
-        // ② builtIn 프로브 — **`anchor`를 받지 않는다.** 여기에 상태가 새면 정확화 결과가
-        //    프로파일 disable로 둔갑한다.
+        // ② builtIn probe — **does not take `anchor`.** If the state leaked in here, refinement
+        //    results would masquerade as profile disables.
         return (
             VisualKeyMapper.keyStrokes(for: action, family: family, profile: .empty) != nil
                 ? .disabledByProfile : .unsupported,
@@ -1532,44 +1711,53 @@ nonisolated struct KeyboardAdapter: Sendable {
         )
     }
 
-    /// 이 액션을 AX 쓰기(캐럿·범위)로 실행하는가 — **위임 표의 단일 판정 지점**이다.
+    /// Whether this action executes as an AX write (caret, range) — **the single decision point
+    /// of the delegation table**.
     ///
-    /// 표가 코드에서 한 곳에 있어야 어휘가 늘어도 골격 규칙("명령 매퍼 계열 = 위임, 모션·편집·
-    /// Visual 매퍼 계열 = AX")이 규칙으로 유지된다.
+    /// Only with the table in one place in code does the skeleton rule ("command mapper family =
+    /// delegation; motion, edit and Visual mapper families = AX") stay a rule as the vocabulary
+    /// grows.
     ///
-    /// 넷 중 하나라도 걸리면 현행 keyboard 경로 그대로다:
-    /// ① 전략이 accessibility가 아니다 — **기본값 keyboard**라 미지정 앱은 동작 diff 0이다.
-    /// ② 계열이 `.nonText`/`.unresolved` — **전 액션 keyboard 강등**이다. AX 대입은 텍스트 요소
-    ///    전제라 Finder 리스트에서 무동작이 되고, 그러면 "모션·스크롤은 게시"라는 걸러내기
-    ///    결정이 조용히 죽는다. `.unresolved`는 "모르는 동안은 보수적으로"의 연장이며 AX 쓰기는
-    ///    더 위험한 방향이라 같은 규칙이 더 강하게 적용된다.
-    /// ③ `j`/`k`는 위임 유지 — 오프셋 대입이 **희망 열(desired column)** 을 잃는다. 짧은 줄을
-    ///    지나면 열이 영구히 깎여 현행보다 나쁜 회귀다.
-    /// ④ 프로파일에 **그 액션이 이름한 모션** 항목이 있으면(strokes 재정의든 disable이든)
-    ///    위임한다. 재정의는 "이 앱에서 이 모션을 달성하는 방법"이라는 사용자 지시라 AX가
-    ///    덮어쓰지 않고, disable은 기존 경로가 `.disabledByProfile`로 정직하게 집계한다. 스크롤
-    ///    사다리("프로파일 명시값 > AX 정확값 > 상수")와 같은 우선순위다.
+    /// If any one of the four applies, the current keyboard path stays as is:
+    /// ① The strategy is not accessibility — **keyboard is the default**, so apps with nothing
+    ///    specified see zero behavior diff.
+    /// ② The family is `.nonText`/`.unresolved` — **every action is demoted to keyboard**. AX
+    ///    assignment presumes a text element, so it would be a no-op in a Finder list, quietly
+    ///    killing the filtering decision "motions and scrolling are posted". `.unresolved` extends
+    ///    "be conservative while unknown", and an AX write is the riskier direction, so the same
+    ///    rule applies even more strongly.
+    /// ③ `j`/`k` stay delegated — offset assignment loses the **desired column**. Passing a short
+    ///    line would clip the column permanently, a regression worse than today.
+    /// ④ If the profile has an entry for **a motion the action names** (a strokes override or a
+    ///    disable), it is delegated. An override is the user's instruction "this is how to achieve
+    ///    this motion in this app", so AX does not overwrite it, and a disable is counted honestly
+    ///    as `.disabledByProfile` by the existing path. The same precedence as the scroll ladder
+    ///    ("explicit profile value > exact AX value > constant").
     ///
-    /// 편집에서 ④의 대상이 **범위가 이름한 모션까지**인 것이 계약이다 (`dw`의 `w`, `cw`의
-    /// 리타깃 `e`, `dk`의 `k`). `dd`·`diw`가 내부적으로 쓰는 조합(`lineStart`·`wordBackward`
-    /// 등)은 사용자가 그 액션에 대해 지시한 모션이 아니고, 여기서 보려면 `EditKeyMapper`의
-    /// 시퀀스 조립표가 어댑터로 복사돼 두 곳이 갈라진다.
+    /// For edits, the contract is that ④ covers **only the motions the range names** (the `w` of
+    /// `dw`, the retargeted `e` of `cw`, the `k` of `dk`). The combinations `dd` and `diw` use
+    /// internally (`lineStart`, `wordBackward`, etc.) are not motions the user instructed for that
+    /// action, and checking them here would copy the sequence assembly table of `EditKeyMapper`
+    /// into the adapter and split it into two places.
     ///
-    /// **Visual에는 ④를 적용하지 않는다.** 재정의 시퀀스도 무상태 시퀀스라 AX로 고정된 세션에서
-    /// 위임하면 무상태 폴백 금지의 뿌리를 정면으로 어긴다 — 답은 위임이 아니라 정직한 스킵이고,
-    /// 그 판정은 세션 경로를 아는 `axVisualMapping`이 한다
-    /// (`20260810_ax-visual-session-path-pinned-no-stateless-fallback.md`). 여기서는 전략·계열만 본다.
-    /// `.clearSelection`이 빠진 것도 결정이다 — collapse는 게시 `←` 유지다.
+    /// **④ does not apply to Visual.** An override sequence is also a stateless sequence, so
+    /// delegating it in an AX-pinned session would directly violate the root of the
+    /// no-stateless-fallback rule — the answer is an honest skip, not delegation, and that decision
+    /// is made by `axVisualMapping`, which knows the session path
+    /// (`20260810_ax-visual-session-path-pinned-no-stateless-fallback.md`). Only strategy and
+    /// family are checked here. `.clearSelection` being left out is also a decision — the collapse
+    /// stays the posted `←`.
     ///
-    /// `ElementFamily`에 exhaustive switch를 거는 것은 `survivesFilterGate`와 같은 규칙이다.
-    /// `VimAction`에 걸지 않는 것은 매퍼와 같은 계약이다.
+    /// Putting an exhaustive switch on `ElementFamily` is the same rule as `survivesFilterGate`.
+    /// Not putting one on `VimAction` is the same contract as the mappers.
     private static func usesAXWrite(
         _ action: VimAction, family: ElementFamily, strategy: ProfileStrategy,
         profile: ResolvedProfile
     ) -> Bool {
-        // **접힌 실효 전략**을 본다 — `profile.strategy`가 아니다. `.auto`는 콜백에서 이미
-        // 판정과 함께 접혔고(`effectiveStrategy(_:verdict:)`), 프로파일에 남은 원본은 관측용
-        // 라벨이다. 어느 쪽이든 `.accessibility`가 아니면 keyboard라 실패 방향이 안전하다.
+        // Look at **the folded effective strategy** — not `profile.strategy`. `.auto` was already
+        // folded with the verdict in the callback (`effectiveStrategy(_:verdict:)`), and the
+        // original left in the profile is a label for observation. Either way, anything other
+        // than `.accessibility` is keyboard, so the failure direction is safe.
         guard strategy == .accessibility else { return false }
         switch family {
         case .textArea, .textField: break
@@ -1584,49 +1772,52 @@ nonisolated struct KeyboardAdapter: Sendable {
                 profile.motionOverrides[$0] == nil
             }
         case .beginSelection, .extendSelection, .switchSelectionWise:
-            // ④는 위 doc대로 Visual 분기가 스킵으로 처리한다.
+            // ④ is handled as a skip by the Visual branch, per the doc above.
             return true
         case .openLine, .paste:
-            // ④의 대상이 없다 — `o`의 줄 끝·`p`의 한 칸 오른쪽은 사용자가 그 액션에 대해
-            // 지시한 모션이 아니라 **접두의 내부 분해**다(`dd`가 쓰는 `lineStart`와 같은 편).
-            // 사용자가 지시할 수 있는 것은 `new_line`·`paste` 스트로크이고, 그 둘은 위임분에
-            // 그대로 남아 매퍼를 지난다. `actions:` disable은 `mapping` 최상단이 이미 앞선다.
+            // ④ has nothing to cover — the line end of `o` and the one cell right of `p` are not
+            // motions the user instructed for those actions but **the internal decomposition of the
+            // prefix** (on the same side as the `lineStart` that `dd` uses). What the user can
+            // instruct is the `new_line` and `paste` strokes, and both stay in the delegated part
+            // and go through the mapper. An `actions:` disable is already checked first, at the
+            // top of `mapping`.
             return true
         default:
             return false
         }
     }
 
-    /// 이 편집 범위가 **사용자 어휘로 이름하는** 모션 — ④ 가드의 판정 재료다.
-    /// 빈 집합 = 이름한 모션이 없다(프로파일 모션 재정의와 무관하게 AX로 간다).
-    /// `TextRange`에 exhaustive switch를 걸지 않는 것은 매퍼와 같은 계약이다.
+    /// The motions this edit range **names in the user's vocabulary** — the material for the ④
+    /// guard. Empty set = no named motion (goes to AX regardless of profile motion overrides).
+    /// Not putting an exhaustive switch on `TextRange` is the same contract as the mappers.
     private static func namedMotions(
         of range: VimAction.TextRange, for op: VimAction.Operator
     ) -> [Motion] {
         switch range {
         case .motion(let motion, _):
-            // `cw`는 `ce`로 리타깃되므로 실제로 겨냥하는 모션이 둘이다 — 판정도 둘을 본다
-            // (`EditKeyMapper.retargeted`와 같은 조건).
+            // `cw` is retargeted to `ce`, so it actually aims at two motions — the check looks
+            // at both (the same condition as `EditKeyMapper.retargeted`).
             guard op == .change, motion == .wordForward else { return [motion] }
             return [motion, .wordEndForward]
         case .linewiseMotion(let motion, _):
             return [motion]
         default:
-            // `.line`(`dd`)·`iw`·`.selection` — 이름한 모션이 없다.
+            // `.line` (`dd`), `iw`, `.selection` — no named motion.
             return []
         }
     }
 
-    /// 이 계열에서 이 액션을 게시하는가 — 걸러내기 게이트 본체다.
+    /// Whether this action is posted for this family — the body of the filter gate.
     ///
-    /// `.unresolved`가 `.nonText`와 같은 편에 서는 것이 요점이다. 앱 전환 직후 첫 읽기가
-    /// 착지하기 전(콜드 ~20ms)에는 요소를 **모르는** 상태이고, 그때 폴백으로 판정하면 실측된
-    /// 방향으로 틀린다 — TextEdit→Finder 전환 직후의 `u`가 그 창을 타고 `Cmd-Z`로 Finder에
-    /// 도달했다. 모르는 동안은 위험 어휘를 보류하고, 모션·스크롤만 흘려보낸다
+    /// The point is that `.unresolved` stands on the same side as `.nonText`. Right after an app
+    /// switch, before the first read lands (cold ~20ms), the element is **unknown**, and deciding
+    /// by the fallback at that moment goes wrong in the measured direction — a `u` right after
+    /// switching from TextEdit to Finder rode that window and reached Finder as `Cmd-Z`. While
+    /// unknown, risky vocabulary is held back and only motions and scrolling flow through
     /// (`20260801_element-family-resolution.md`).
     ///
-    /// `ElementFamily`에는 exhaustive switch를 건다 — 계열이 늘면 "어느 편인가"를 반드시
-    /// 결정해야 하고, 조용한 기본값은 곧 무언의 통과다.
+    /// An exhaustive switch is put on `ElementFamily` — when a family is added, "which side is it
+    /// on" must be decided, and a silent default would be a tacit pass-through.
     private static func survivesFilterGate(_ action: VimAction, family: ElementFamily) -> Bool {
         switch family {
         case .textArea, .textField:
@@ -1636,18 +1827,20 @@ nonisolated struct KeyboardAdapter: Sendable {
         }
     }
 
-    /// 비텍스트 요소에서도 게시되는 액션인가.
+    /// Whether the action is posted even on a non-text element.
     ///
-    /// 위험 등급을 가르는 축은 "비텍스트인가"가 아니라 **"앱이 이미 아는 명령인가"** 다.
-    /// 화살표는 텍스트가 아닌 곳에서도 무해하게 흘러가고(리스트 선택 이동, 페이지 스크롤)
-    /// 전부 막으면 M2부터 살아 있던 그 동작이 죽는다 — 엔진이 이미 키를 삼킨 뒤라 스킵은
-    /// 네이티브 동작으로의 복귀가 아니라 **완전 무동작**이기 때문이다.
+    /// The axis that separates risk levels is not "is it non-text" but **"is it a command the app
+    /// already knows"**. Arrows flow harmlessly even outside text (moving a list selection,
+    /// scrolling a page), and blocking them all would kill behavior that has been alive since M2 —
+    /// the engine has already swallowed the key, so a skip is not a return to native behavior but
+    /// **a complete no-op**.
     ///
-    /// `.scroll`이 여기 속하는 것은 `CommandKeyMapper` 소속이지만 그 매퍼에서 **유일하게
-    /// 네이티브 명령에 위임하지 않는** 액션이기 때문이다 — 실체가 화살표 반복이라 위험 축에서는
-    /// 모션 편이다 (`20260730_scroll-arrow-repetition.md`).
+    /// `.scroll` belongs here because, although it belongs to `CommandKeyMapper`, it is **the only**
+    /// action of that mapper **that does not delegate to a native command** — in substance it is
+    /// arrow repetition, so on the risk axis it sides with motions
+    /// (`20260730_scroll-arrow-repetition.md`).
     ///
-    /// `VimAction`에 exhaustive switch를 걸지 않는 것은 매퍼와 같은 계약이다.
+    /// Not putting an exhaustive switch on `VimAction` is the same contract as the mappers.
     private static func survivesNonTextGate(_ action: VimAction) -> Bool {
         switch action {
         case .move, .scroll:
@@ -1657,11 +1850,11 @@ nonisolated struct KeyboardAdapter: Sendable {
         }
     }
 
-    /// 이 액션이 합성하는 ANSI 문자 명령 키의 문자 — 비-QWERTY 게이트의 판정 재료다.
-    /// 빈 집합 = 문자 명령 키를 합성하지 않는다(레이아웃 무관 통과). `.edit`은 오퍼레이터
-    /// 스트로크(yank = `Cmd-C`, delete·change = `Cmd-X`), `.paste`는 `Cmd-V`,
-    /// `.undo`/`.redo`는 `Cmd-Z`(redo는 같은 z에 Shift)다. `VimAction`에 exhaustive
-    /// switch를 걸지 않는 것은 매퍼와 같은 계약이다.
+    /// The characters of the ANSI character command keys this action synthesizes — the material
+    /// for the non-QWERTY gate. Empty set = synthesizes no character command key (passes regardless
+    /// of layout). `.edit` is the operator stroke (yank = `Cmd-C`, delete and change = `Cmd-X`),
+    /// `.paste` is `Cmd-V`, and `.undo`/`.redo` is `Cmd-Z` (redo adds Shift to the same z). Not
+    /// putting an exhaustive switch on `VimAction` is the same contract as the mappers.
     private static func requiredCommandCharacters(_ action: VimAction) -> Set<Character> {
         switch action {
         case .edit(let op, _):
@@ -1675,13 +1868,15 @@ nonisolated struct KeyboardAdapter: Sendable {
         }
     }
 
-    /// 이 편집이 클립보드에 남기는 내용의 wise. `nil` = 미지의 범위라 기록하지 않는다
-    /// (휴리스틱 폴백 — 보수 방향). `.selection`은 여기 오지 않는다 — 내용 wise를 범위가
-    /// 아니라 세션이 정하므로 `recordSelectionEdit()`이 따로 맡는다.
+    /// The wise of what this edit leaves on the clipboard. `nil` = an unknown range, so nothing is
+    /// recorded (heuristic fallback — the conservative direction). `.selection` never comes here —
+    /// its content wise is decided by the session, not the range, so `recordSelectionEdit()`
+    /// handles it separately.
     ///
-    /// 줄 범위에서 `change`만 charwise인 것은 내용 진실이다 — `cc`는 마지막 확장을 줄 끝으로
-    /// 바꿔 개행을 남기지 않으므로 내용이 실제로 charwise이고, 그렇게 붙여넣는 것이 맞다.
-    /// `TextRange`에 exhaustive switch를 걸지 않는 것은 매퍼와 같은 계약이다.
+    /// Only `change` being charwise for line ranges is the truth of the content — `cc` turns the
+    /// last extension into line end and leaves no newline, so the content really is charwise and
+    /// pasting it that way is right. Not putting an exhaustive switch on `TextRange` is the same
+    /// contract as the mappers.
     private static func contentWise(
         _ op: VimAction.Operator, _ range: VimAction.TextRange
     ) -> PasteWise? {
@@ -1695,9 +1890,10 @@ nonisolated struct KeyboardAdapter: Sendable {
         }
     }
 
-    /// `actions:` 어휘 대응 — `VimAction` → `ConfigAction`. 대응이 없는 액션(모션·편집·
-    /// Visual 세션)은 `actions:`의 대상이 아니다 (모션 단위 disable이 따로 있다).
-    /// `VimAction`에 exhaustive switch를 걸지 않는 것은 매퍼와 같은 계약이다.
+    /// Mapping to the `actions:` vocabulary — `VimAction` → `ConfigAction`. Actions with no
+    /// counterpart (motions, edits, the Visual session) are not subject to `actions:` (per-motion
+    /// disable exists separately). Not putting an exhaustive switch on `VimAction` is the same
+    /// contract as the mappers.
     private static func configAction(for action: VimAction) -> ConfigAction? {
         switch action {
         case .openLine: return .openLine

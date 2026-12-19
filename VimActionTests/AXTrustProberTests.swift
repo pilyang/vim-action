@@ -9,9 +9,9 @@ import VimActionConfig
 
 @testable import VimAction
 
-/// 격리된 `NotificationCenter` + no-op seam을 주입해 라이브 `NSWorkspace` 구독과 AX 접촉을
-/// 둘 다 피한다 (`FocusedElementResolverTests`와 같은 규칙). `schedule` 기본값이 **드롭**인
-/// 것이 요점이다 — 트리거 부기만 보는 테스트가 실수로 프로브 본체를 돌리지 않는다.
+/// Injects an isolated `NotificationCenter` + no-op seams to avoid both the live `NSWorkspace` subscription and AX
+/// contact (the same rule as `FocusedElementResolverTests`). The point is that the `schedule` default **drops** —
+/// a test that only looks at trigger bookkeeping never runs the probe body by accident.
 @MainActor
 private func makeProber(
     collect: @escaping @Sendable (pid_t) -> AXTrustProbeSignals = { _ in AXTrustProbeSignals() },
@@ -24,16 +24,16 @@ private func makeProber(
         coldRetryPause: { _ in }, schedule: schedule, browserBundleIDs: browsers)
 }
 
-/// 전 계층 통과 신호 — trusted의 유일한 모양.
+/// The all-layers-pass signal — the only shape of trusted.
 private let trustedSignals = AXTrustProbeSignals(
     focusedElementFound: true, exposesSelectedTextRange: true, hasVisibleExtent: true,
     readsSucceeded: true, selectedTextRangeSettable: true)
 
-/// 요소 실증(계층 2) 탈락 신호 — 기상·재시도가 걸리는 모양.
+/// The element proof (layer 2) failure signal — the shape that triggers wake and retries.
 private let elementFailureSignals = AXTrustProbeSignals()
 
-/// 트리거 판정 — 순수 함수 표 (게이트 `isDisabled`와 같은 부류, 캐시와 무관하게 검증한다).
-@Suite("auto 프로브 트리거 판정")
+/// Trigger decision — a pure-function table (the same kind as the `isDisabled` gate, verified independently of the cache).
+@Suite("auto probe trigger decision")
 struct ProbeDecisionTests {
     struct Row: Sendable, CustomTestStringConvertible {
         var name: String
@@ -50,44 +50,44 @@ struct ProbeDecisionTests {
     }
 
     static let table: [Row] = [
-        // 명시 전략은 프로브 대상이 아니다 — 판정도 안 보고(접기), 프로브도 없다.
-        Row(name: "명시 keyboard", declared: .keyboard, expected: .none),
-        Row(name: "명시 keyboard + 거부 목록", declared: .keyboard, denyListed: true, expected: .none),
-        Row(name: "명시 accessibility", declared: .accessibility, expected: .none),
-        // 명시 accessibility + 거부 목록 — 사용자 지시가 이기고, 관측만 1회 남긴다.
+        // Explicit strategies are not probed — no verdict is consulted (folding) and there is no probe.
+        Row(name: "explicit keyboard", declared: .keyboard, expected: .none),
+        Row(name: "explicit keyboard + deny list", declared: .keyboard, denyListed: true, expected: .none),
+        Row(name: "explicit accessibility", declared: .accessibility, expected: .none),
+        // Explicit accessibility + deny list — the user's instruction wins, and only one observation is logged.
         Row(
-            name: "명시 accessibility + 거부 목록 → override 관측",
+            name: "explicit accessibility + deny list → override observation",
             declared: .accessibility, denyListed: true, expected: .logDenyListOverride),
         Row(
-            name: "override 관측은 1회뿐",
+            name: "the override observation happens only once",
             declared: .accessibility, denyListed: true, overrideLogged: true, expected: .none),
-        // 거부 목록 auto — AX 접촉 없이 즉시 untrusted, 반복 apply 없음.
+        // Deny-listed auto — untrusted immediately without AX contact, no repeated apply.
         Row(
-            name: "거부 목록 auto는 즉시 untrusted",
+            name: "deny-listed auto is untrusted immediately",
             declared: .auto, denyListed: true, expected: .applyDenyListVerdict),
         Row(
-            name: "거부 목록 판정은 반복하지 않는다",
+            name: "the deny list verdict is not repeated",
             declared: .auto, denyListed: true, verdict: .untrusted, expected: .none),
-        // auto의 프로브 수명.
-        Row(name: "pending 첫 디스패치는 프로브", declared: .auto, expected: .probe),
-        Row(name: "in-flight 중 중복 없음", declared: .auto, inFlight: true, expected: .none),
-        Row(name: "trusted는 sticky — 재확인 왕복 없음", declared: .auto, verdict: .trusted, expected: .none),
+        // The probe lifetime of auto.
+        Row(name: "first dispatch while pending probes", declared: .auto, expected: .probe),
+        Row(name: "no duplicate while in flight", declared: .auto, inFlight: true, expected: .none),
+        Row(name: "trusted is sticky — no reconfirmation round trip", declared: .auto, verdict: .trusted, expected: .none),
         Row(
-            name: "untrusted는 재장전 없이 재프로브 없음",
+            name: "untrusted without re-arm does not re-probe",
             declared: .auto, verdict: .untrusted, expected: .none),
         Row(
-            name: "재장전된 untrusted는 재프로브",
+            name: "re-armed untrusted re-probes",
             declared: .auto, verdict: .untrusted, reArmed: true, expected: .probe),
         Row(
-            name: "재장전돼도 상한 도달이면 중단",
+            name: "re-armed but at the cap: stop",
             declared: .auto, verdict: .untrusted, reArmed: true,
             reProbeCount: AXTrustProber.reProbeAttemptCap, expected: .none),
         Row(
-            name: "재장전돼도 in-flight면 중복 없음",
+            name: "re-armed but in flight: no duplicate",
             declared: .auto, verdict: .untrusted, reArmed: true, inFlight: true, expected: .none),
     ]
 
-    @Test("판정 표", arguments: table)
+    @Test("Decision table", arguments: table)
     func decides(row: Row) {
         let decision = AXTrustProber.probeDecision(
             declaredStrategy: row.declared, isDenyListed: row.denyListed, verdict: row.verdict,
@@ -97,10 +97,10 @@ struct ProbeDecisionTests {
     }
 }
 
-/// 프로브 1회의 동기 오케스트레이션 — 수집·기상·유계 재시도의 순서와 횟수.
-@Suite("프로브 오케스트레이션")
+/// The synchronous orchestration of one probe — the order and count of collection, wake and bounded retries.
+@Suite("Probe orchestration")
 struct RunProbeTests {
-    @Test("첫 수집 성공이면 재시도도 기상도 없다")
+    @Test("If the first collection succeeds there is neither retry nor wake")
     func succeedsFirstTry() {
         var collects = 0
         var wakes = 0
@@ -117,7 +117,7 @@ struct RunProbeTests {
         #expect(classifyAXTrustProbe(run.signals).verdict == .trusted)
     }
 
-    @Test("요소 실증 실패는 기상 1회 + 연장된 유계 재시도")
+    @Test("An element proof failure gets one wake + extended bounded retries")
     func elementFailureWakesOnceAndRetries() {
         var collects = 0
         var wakes = 0
@@ -128,13 +128,13 @@ struct RunProbeTests {
                 return elementFailureSignals
             },
             wake: { _ in wakes += 1 }, retryPause: { _ in })
-        #expect(collects == 1 + AXTrustProber.postWakeRetryCount, "기상을 쓴 실행은 연장 예산")
-        #expect(wakes == 1, "기상은 재시도가 몇 번이든 1회다")
-        #expect(run.wokeTree, "기상 사실이 결과에 실려 pid당 1회 부기가 된다")
+        #expect(collects == 1 + AXTrustProber.postWakeRetryCount, "A run that used the wake gets the extended budget")
+        #expect(wakes == 1, "Wake happens once no matter how many retries")
+        #expect(run.wokeTree, "The fact of waking is carried in the result and becomes once-per-pid bookkeeping")
         #expect(classifyAXTrustProbe(run.signals).failedLayer == .element)
     }
 
-    @Test("재시도 중 성공하면 거기서 멈춘다 — 기상이 트리를 깨운 경로")
+    @Test("Success during retries stops there — the path where the wake woke the tree")
     func retrySucceedsAfterWake() {
         nonisolated(unsafe) var script = [elementFailureSignals, trustedSignals]
         var wakes = 0
@@ -142,12 +142,12 @@ struct RunProbeTests {
             processID: 1, alreadyWokeTree: false,
             collect: { _ in script.removeFirst() },
             wake: { _ in wakes += 1 }, retryPause: { _ in })
-        #expect(script.isEmpty, "수집 2회 — 성공한 재시도에서 멈춘다")
+        #expect(script.isEmpty, "Two collections — stops at the successful retry")
         #expect(wakes == 1)
         #expect(classifyAXTrustProbe(run.signals).verdict == .trusted)
     }
 
-    @Test("읽기 콜드 실패(요소는 실증됨)도 기상이 걸린다 — 반콜드 형태")
+    @Test("A cold read failure (element proven) also gets a wake — the half-cold shape")
     func readFailureAlsoWakes() {
         var collects = 0
         var wakes = 0
@@ -161,22 +161,22 @@ struct RunProbeTests {
                 return coldReads
             },
             wake: { _ in wakes += 1 }, retryPause: { _ in })
-        #expect(collects == 1 + AXTrustProber.postWakeRetryCount, "기상을 쓴 실행은 연장 예산")
-        #expect(wakes == 1, "기상 트리거는 콜드 형태 실패 전반 — Chromium auto-disable의 반콜드")
+        #expect(collects == 1 + AXTrustProber.postWakeRetryCount, "A run that used the wake gets the extended budget")
+        #expect(wakes == 1, "The wake triggers on cold-shaped failures in general — the half-cold of Chromium auto-disable")
         #expect(run.wokeTree)
     }
 
-    @Test("재시도 대기는 지수 백오프 — 인덱스가 순서대로 오른다")
+    @Test("Retry waits back off exponentially — the index rises in order")
     func retryPausesBackOff() {
         nonisolated(unsafe) var pauses: [Int] = []
         _ = AXTrustProber.runProbe(
             processID: 1, alreadyWokeTree: false,
             collect: { _ in elementFailureSignals },
             wake: { _ in }, retryPause: { pauses.append($0) })
-        #expect(pauses == Array(0..<AXTrustProber.postWakeRetryCount), "n번째 대기 = 기저 << n")
+        #expect(pauses == Array(0..<AXTrustProber.postWakeRetryCount), "the nth wait = base << n")
     }
 
-    @Test("settable=false 단독은 확정 답변 — 재시도 없음")
+    @Test("settable=false alone is a definite answer — no retry")
     func settableFalseDoesNotRetry() {
         var collects = 0
         let readOnly = AXTrustProbeSignals(
@@ -193,11 +193,11 @@ struct RunProbeTests {
         #expect(classifyAXTrustProbe(run.signals).failedLayer == .readWrite)
     }
 
-    @Test("숨은 입력(기하 탈락) 단독도 확정 답변 — 재시도·기상 없음")
+    @Test("A hidden input (geometry fail) alone is also a definite answer — no retry or wake")
     func hiddenInputDoesNotRetryOrWake() {
         var collects = 0
         var wakes = 0
-        // Docs 실측 모양: 요소·노출·읽기·settable 전부 통과, 짧은 변만 1pt.
+        // The shape measured in Docs: element, exposure, read and settable all pass, only the short side is 1pt.
         let hiddenInput = AXTrustProbeSignals(
             focusedElementFound: true, exposesSelectedTextRange: true, hasVisibleExtent: false,
             readsSucceeded: true, selectedTextRangeSettable: true)
@@ -213,7 +213,7 @@ struct RunProbeTests {
         #expect(classifyAXTrustProbe(run.signals).failedLayer == .geometry)
     }
 
-    @Test("이미 깨운 앱은 다시 깨우지 않는다 — pid당 1회의 나머지 절반, 예산도 연장 없음")
+    @Test("An app already woken is not woken again — the other half of once per pid, and no budget extension")
     func alreadyWokenAppIsNotWokenAgain() {
         var collects = 0
         var wakes = 0
@@ -225,35 +225,35 @@ struct RunProbeTests {
             },
             wake: { _ in wakes += 1 }, retryPause: { _ in })
         #expect(wakes == 0)
-        #expect(run.wokeTree == false, "이번 실행이 깨운 것이 아니다")
-        #expect(collects == 1 + AXTrustProber.coldRetryCount, "연장은 기상을 쓴 실행에만")
+        #expect(run.wokeTree == false, "This run is not the one that woke it")
+        #expect(collects == 1 + AXTrustProber.coldRetryCount, "The extension is only for runs that used the wake")
     }
 }
 
-/// 판정 캐시 — 조회·트리거 부기·단조성·수명. 큐·알림 배선은 실기기 몫이고 여기서는
-/// 갱신 진입점(`update`·`completeProbe`·`noteActivation`)을 직접 부른다
-/// (`FocusedElementResolver.update`와 같은 분리).
+/// The verdict cache — lookup, trigger bookkeeping, monotonicity, lifetime. Queue and notification wiring are for the real machine; here
+/// the update entry points (`update`, `completeProbe`, `noteActivation`) are called directly
+/// (the same separation as `FocusedElementResolver.update`).
 @MainActor
-@Suite("auto 판정 캐시")
+@Suite("auto verdict cache")
 struct AXTrustProberCacheTests {
-    @Test("미지 pid·nil pid는 pending")
+    @Test("Unknown pid and nil pid are pending")
     func absentIsPending() {
         let prober = makeProber()
         #expect(prober.verdict(for: nil) == .pending)
         #expect(prober.verdict(for: 42) == .pending)
     }
 
-    @Test("pending 첫 디스패치가 프로브를 1회만 큐에 얹는다")
+    @Test("The first dispatch while pending enqueues the probe only once")
     func firstDispatchEnqueuesOnce() {
         nonisolated(unsafe) var enqueued = 0
         let prober = makeProber(schedule: { _ in enqueued += 1 })
         prober.noteReplaceDispatch(processID: 7, bundleID: "com.example", declaredStrategy: .auto)
         prober.noteReplaceDispatch(processID: 7, bundleID: "com.example", declaredStrategy: .auto)
-        #expect(enqueued == 1, "in-flight 중 연타 디스패치는 중복 enqueue가 없다")
-        #expect(prober.verdict(for: 7) == .pending, "판정은 완료가 실어 온다")
+        #expect(enqueued == 1, "Rapid dispatches while in flight do not enqueue duplicates")
+        #expect(prober.verdict(for: 7) == .pending, "The verdict is carried by completion")
     }
 
-    @Test("pid·bundle id를 모르면 아무것도 하지 않는다")
+    @Test("Without a pid or bundle id it does nothing")
     func missingIdentityDoesNothing() {
         nonisolated(unsafe) var enqueued = 0
         let prober = makeProber(schedule: { _ in enqueued += 1 })
@@ -262,7 +262,7 @@ struct AXTrustProberCacheTests {
         #expect(enqueued == 0)
     }
 
-    @Test("명시 전략 앱은 프로브가 없다")
+    @Test("Apps with an explicit strategy have no probe")
     func explicitStrategiesAreNotProbed() {
         nonisolated(unsafe) var enqueued = 0
         let prober = makeProber(schedule: { _ in enqueued += 1 })
@@ -274,21 +274,21 @@ struct AXTrustProberCacheTests {
         #expect(prober.verdict(for: 7) == .pending)
     }
 
-    @Test("거부 목록 auto는 AX 접촉 없이 즉시 untrusted — 재장전 대상도 아니다")
+    @Test("Deny-listed auto is untrusted immediately without AX contact — and not a re-arm target either")
     func denyListedAppIsImmediatelyUntrusted() {
         nonisolated(unsafe) var enqueued = 0
         let prober = makeProber(schedule: { _ in enqueued += 1 })
         prober.noteReplaceDispatch(processID: 7, bundleID: "notion.id", declaredStrategy: .auto)
-        #expect(enqueued == 0, "프로브 없음 — 목록 판정은 AX 무접촉이다")
+        #expect(enqueued == 0, "No probe — the list verdict has no AX contact")
         #expect(prober.verdict(for: 7) == .untrusted)
 
-        // 활성화 재장전은 목록 탈락에 안 걸린다 — 목록은 정적이라 재시도가 무의미하다.
+        // Activation re-arm does not apply to a list fail — the list is static, so retrying is pointless.
         prober.noteActivation(processID: 7)
         prober.noteReplaceDispatch(processID: 7, bundleID: "notion.id", declaredStrategy: .auto)
         #expect(enqueued == 0)
     }
 
-    @Test("명시 accessibility는 거부 목록보다 이긴다 — 프로브도 판정도 없다")
+    @Test("Explicit accessibility wins over the deny list — neither probe nor verdict")
     func explicitAccessibilityBeatsDenyList() {
         nonisolated(unsafe) var enqueued = 0
         let prober = makeProber(schedule: { _ in enqueued += 1 })
@@ -297,54 +297,54 @@ struct AXTrustProberCacheTests {
         prober.noteReplaceDispatch(
             processID: 7, bundleID: "notion.id", declaredStrategy: .accessibility)
         #expect(enqueued == 0)
-        #expect(prober.verdict(for: 7) == .pending, "판정 캐시는 무접촉 — override는 관측만 남긴다")
+        #expect(prober.verdict(for: 7) == .pending, "The verdict cache is untouched — override only leaves an observation")
     }
 
-    @Test("브라우저 클래스 auto는 거부 목록과 같은 종단 — AX 무접촉·재장전 없음")
+    @Test("Browser-class auto is the same terminal as the deny list — no AX contact, no re-arm")
     func browserAppIsImmediatelyUntrustedAndTerminal() {
         nonisolated(unsafe) var enqueued = 0
         let prober = makeProber(schedule: { _ in enqueued += 1 }, browsers: ["com.example.browser"])
         prober.noteReplaceDispatch(
             processID: 7, bundleID: "com.example.browser", declaredStrategy: .auto)
-        #expect(enqueued == 0, "프로브 없음 — 계층 1은 AX 무접촉이다")
+        #expect(enqueued == 0, "No probe — layer 1 has no AX contact")
         #expect(prober.verdict(for: 7) == .untrusted)
 
         prober.noteActivation(processID: 7)
         prober.noteReplaceDispatch(
             processID: 7, bundleID: "com.example.browser", declaredStrategy: .auto)
-        #expect(enqueued == 0, "재장전 대상이 아니다 — 브라우저는 클래스라 재시도가 무의미하다")
+        #expect(enqueued == 0, "Not a re-arm target — a browser is a class, so retrying is pointless")
 
-        // 늦게 착지한 프로브 결과도 종단을 못 덮는다(거부 목록과 같은 가드).
+        // A late-landing probe result cannot overwrite the terminal either (the same guard as the deny list).
         prober.update(verdict: .trusted, failedLayer: nil, for: 7, bundleID: "com.example.browser")
         #expect(prober.verdict(for: 7) == .untrusted)
     }
 
-    @Test("명시 accessibility는 브라우저 클래스도 이긴다 — 프로브도 판정도 없다")
+    @Test("Explicit accessibility wins over the browser class too — neither probe nor verdict")
     func explicitAccessibilityBeatsBrowserClass() {
         nonisolated(unsafe) var enqueued = 0
         let prober = makeProber(schedule: { _ in enqueued += 1 }, browsers: ["com.example.browser"])
         prober.noteReplaceDispatch(
             processID: 7, bundleID: "com.example.browser", declaredStrategy: .accessibility)
         #expect(enqueued == 0)
-        #expect(prober.verdict(for: 7) == .pending, "override는 관측만 남긴다 — 사용자 지시 우선")
+        #expect(prober.verdict(for: 7) == .pending, "Override only leaves an observation — the user's instruction comes first")
     }
 
-    @Test("브라우저 집합은 주입값이 전부 — 기본은 빈 집합(inert)이라 머신 상태가 새지 않는다")
+    @Test("The browser set is exactly what is injected — the default is empty (inert), so machine state does not leak in")
     func browserSetIsInjectedNotLive() {
         nonisolated(unsafe) var enqueued = 0
         let prober = makeProber(schedule: { _ in enqueued += 1 })
-        // Safari는 모든 macOS에 있는 실제 브라우저지만, 주입하지 않았으니 보통 앱처럼 프로브된다.
+        // Safari is a real browser on every macOS, but it was not injected, so it is probed like an ordinary app.
         prober.noteReplaceDispatch(processID: 7, bundleID: "com.apple.Safari", declaredStrategy: .auto)
         #expect(enqueued == 1)
     }
 
-    @Test("LaunchServices 조회는 Safari를 브라우저로 안다 — 프로덕션 집합의 최소 실증")
+    @Test("The LaunchServices lookup knows Safari is a browser — the minimal proof of the production set")
     func launchServicesFindsSafari() {
-        // 라이브 조회지만 읽기 전용·TCC 무관이다. Safari는 macOS 시스템 앱이라 항상 등록돼 있다.
+        // A live lookup, but read-only and unrelated to TCC. Safari is a macOS system app, so it is always registered.
         #expect(AXTrustProber.browsersViaLaunchServices().contains("com.apple.Safari"))
     }
 
-    @Test("완료가 판정을 싣고 in-flight를 푼다 — trusted는 sticky")
+    @Test("Completion carries the verdict and clears in-flight — trusted is sticky")
     func completionLandsVerdictAndTrustedSticks() {
         nonisolated(unsafe) var enqueued = 0
         let prober = makeProber(schedule: { _ in enqueued += 1 })
@@ -357,10 +357,10 @@ struct AXTrustProberCacheTests {
         prober.noteReplaceDispatch(processID: 7, bundleID: "com.example", declaredStrategy: .auto)
         prober.noteActivation(processID: 7)
         prober.noteReplaceDispatch(processID: 7, bundleID: "com.example", declaredStrategy: .auto)
-        #expect(enqueued == 1, "trusted는 재확인 왕복이 없다 — 반증은 세션 3의 런타임 강등뿐")
+        #expect(enqueued == 1, "trusted has no reconfirmation round trip — the only refutation is session 3's runtime demotion")
     }
 
-    @Test("untrusted는 활성화 재장전 후에만 재프로브하고, 상한이 총량을 자른다")
+    @Test("untrusted re-probes only after an activation re-arm, and the cap bounds the total")
     func untrustedReProbesOnlyAfterActivationUpToCap() {
         nonisolated(unsafe) var enqueued = 0
         let prober = makeProber(schedule: { _ in enqueued += 1 })
@@ -373,11 +373,11 @@ struct AXTrustProberCacheTests {
         fail()
         #expect(enqueued == 1)
 
-        // 재장전 없는 디스패치는 재프로브하지 않는다.
+        // A dispatch without a re-arm does not re-probe.
         prober.noteReplaceDispatch(processID: 7, bundleID: "com.example", declaredStrategy: .auto)
         #expect(enqueued == 1)
 
-        // 활성화 재장전 → 다음 디스패치가 재프로브. 상한까지만.
+        // Activation re-arm → the next dispatch re-probes. Only up to the cap.
         for attempt in 1...AXTrustProber.reProbeAttemptCap {
             prober.noteActivation(processID: 7)
             prober.noteReplaceDispatch(
@@ -387,10 +387,10 @@ struct AXTrustProberCacheTests {
         }
         prober.noteActivation(processID: 7)
         prober.noteReplaceDispatch(processID: 7, bundleID: "com.example", declaredStrategy: .auto)
-        #expect(enqueued == 1 + AXTrustProber.reProbeAttemptCap, "상한 도달 — 더는 재프로브 없음")
+        #expect(enqueued == 1 + AXTrustProber.reProbeAttemptCap, "Cap reached — no more re-probes")
     }
 
-    @Test("재장전은 소비된다 — 활성화 1회가 재프로브 1회다")
+    @Test("A re-arm is consumed — one activation is one re-probe")
     func reArmIsConsumed() {
         nonisolated(unsafe) var enqueued = 0
         let prober = makeProber(schedule: { _ in enqueued += 1 })
@@ -404,13 +404,13 @@ struct AXTrustProberCacheTests {
             processID: 7, bundleID: "com.example", wokeTree: false, verdict: .untrusted,
             failedLayer: .element, generation: prober.probeGeneration)
         prober.noteReplaceDispatch(processID: 7, bundleID: "com.example", declaredStrategy: .auto)
-        #expect(enqueued == 2, "같은 활성화로 두 번 재프로브하지 않는다")
+        #expect(enqueued == 2, "The same activation does not re-probe twice")
     }
 
-    /// 단조성 — 프로브 결과는 trusted를 끌어내리지 못한다 (플립플롭 금지 문언 그대로).
-    /// 강등 간선은 런타임 증거 전용의 별도 진입점 `noteAutoAXUnavailable`이다 — 바로 아래
-    /// 테스트가 그 대조다("프로브는 못 내리고 런타임 증거는 내린다").
-    @Test("프로브 결과는 trusted를 끌어내리지 못한다")
+    /// Monotonicity — probe results cannot pull trusted down (exactly as the no-flip-flop wording says).
+    /// The demotion edge is a separate entry point for runtime evidence only, `noteAutoAXUnavailable` — the test right below
+    /// is the contrast ("a probe cannot lower it, runtime evidence does").
+    @Test("Probe results cannot pull trusted down")
     func probeResultNeverDemotesTrusted() {
         let prober = makeProber()
         prober.update(verdict: .trusted, failedLayer: nil, for: 7, bundleID: "com.example")
@@ -418,38 +418,38 @@ struct AXTrustProberCacheTests {
         #expect(prober.verdict(for: 7) == .trusted)
     }
 
-    /// 위 단조성의 대조 — 런타임 증거(auto발 `.axUnavailable` 창 안 임계)는 trusted를
-    /// 내린다. 강등이 곧 다음 키의 keyboard 접기다 (`effectiveStrategy`).
-    @Test("런타임 증거는 trusted를 끌어내린다 — 창 안 임계 도달")
+    /// The contrast to the monotonicity above — runtime evidence (the in-window threshold of auto-originated `.axUnavailable`) does
+    /// lower trusted. Demotion is what folds the next key to keyboard (`effectiveStrategy`).
+    @Test("Runtime evidence pulls trusted down — the in-window threshold is reached")
     func runtimeEvidenceDemotesTrusted() {
         let prober = makeProber()
         prober.update(verdict: .trusted, failedLayer: nil, for: 7, bundleID: "com.example")
         for tick in 0..<AXTrustProber.demotionThreshold {
-            #expect(prober.verdict(for: 7) == .trusted, "임계 전에는 판정이 서 있다")
+            #expect(prober.verdict(for: 7) == .trusted, "Before the threshold the verdict stands")
             prober.noteAutoAXUnavailable(
                 processID: 7, bundleID: "com.example", at: TimeInterval(tick))
         }
         #expect(prober.verdict(for: 7) == .untrusted)
         #expect(
             effectiveStrategy(.auto, verdict: prober.verdict(for: 7)) == .keyboard,
-            "강등 뒤 접기는 keyboard다")
+            "After demotion the fold is keyboard")
     }
 
-    @Test("창 밖으로 흩어진 신호는 강등하지 못한다 — 슬라이딩 창 만료")
+    @Test("Signals scattered outside the window cannot demote — sliding window expiry")
     func demotionSignalsExpireOutsideWindow() {
         let prober = makeProber()
         prober.update(verdict: .trusted, failedLayer: nil, for: 7, bundleID: "com.example")
-        // 2건 뒤 창 길이만큼 지나 3번째 — 앞 2건이 만료돼 임계에 닿지 않는다.
+        // A third one a full window length after two — the first two expire and the threshold is not reached.
         prober.noteAutoAXUnavailable(processID: 7, bundleID: "com.example", at: 0)
         prober.noteAutoAXUnavailable(processID: 7, bundleID: "com.example", at: 1)
         prober.noteAutoAXUnavailable(
             processID: 7, bundleID: "com.example", at: AXTrustProber.demotionWindow + 1)
-        #expect(prober.verdict(for: 7) == .trusted, "지속 실패가 아니라 산발 실패다 — 강등 없음")
+        #expect(prober.verdict(for: 7) == .trusted, "Sporadic failures, not sustained ones — no demotion")
     }
 
-    /// 엔트리 부재 = 종료 회수·클리어의 증거 — 신호가 엔트리를 만들면 안 된다
-    /// (`completeProbe`의 부재 드롭과 같은 방어).
-    @Test("엔트리 없는 강등 신호는 버려진다 — 엔트리를 만들지 않는다")
+    /// An absent entry = evidence of termination reclaim or clear — a signal must not create an entry
+    /// (the same defense as the absent-entry drop in `completeProbe`).
+    @Test("A demotion signal with no entry is dropped — it does not create an entry")
     func demotionSignalWithoutEntryIsDropped() {
         nonisolated(unsafe) var enqueued = 0
         let prober = makeProber(schedule: { _ in enqueued += 1 })
@@ -457,15 +457,15 @@ struct AXTrustProberCacheTests {
         #expect(prober.verdict(for: 7) == .pending)
 
         prober.noteReplaceDispatch(processID: 7, bundleID: "com.example", declaredStrategy: .auto)
-        #expect(enqueued == 1, "다음 디스패치는 백지의 첫 프로브다 — 신호가 부기를 남기지 않았다")
+        #expect(enqueued == 1, "The next dispatch is a clean first probe — the signal left no bookkeeping")
     }
 
-    /// pending·untrusted로 도는 중의 신호는 낡은 홉이다 — 판정도 탈락 계층도 건드리지 않는다.
-    @Test("trusted가 아닌 엔트리의 강등 신호는 무시된다")
+    /// A signal while running as pending or untrusted is a stale hop — it touches neither the verdict nor the failing layer.
+    @Test("A demotion signal for an entry that is not trusted is ignored")
     func demotionSignalOnNonTrustedIsIgnored() {
         nonisolated(unsafe) var enqueued = 0
         let prober = makeProber(schedule: { _ in enqueued += 1 })
-        // 프로브 탈락 untrusted(.element) — 강등 신호가 와도 재장전 자격이 살아 있어야 한다.
+        // Probe-failed untrusted (.element) — even if a demotion signal arrives, it must stay eligible for re-arm.
         prober.update(verdict: .untrusted, failedLayer: .element, for: 7, bundleID: "com.example")
         for tick in 0..<AXTrustProber.demotionThreshold {
             prober.noteAutoAXUnavailable(
@@ -474,12 +474,12 @@ struct AXTrustProberCacheTests {
         #expect(prober.verdict(for: 7) == .untrusted)
         prober.noteActivation(processID: 7)
         prober.noteReplaceDispatch(processID: 7, bundleID: "com.example", declaredStrategy: .auto)
-        #expect(enqueued == 1, "신호가 탈락 계층을 .runtime으로 바꿨다면 재장전이 막혔을 것이다")
+        #expect(enqueued == 1, "Had the signal changed the failing layer to .runtime, the re-arm would have been blocked")
     }
 
-    /// "재승격은 앱 재실행 = 재프로브뿐" — 강등은 활성화 재장전 대상이 아니다
-    /// (거부 목록과 같은 pid 수명 종단).
-    @Test("강등된 앱은 활성화로 재장전되지 않는다")
+    /// "Re-promotion only by relaunching the app = re-probe" — demotion is not an activation re-arm target
+    /// (a pid-lifetime terminal, like the deny list).
+    @Test("A demoted app is not re-armed by activation")
     func demotedAppIsNotReArmedByActivation() {
         nonisolated(unsafe) var enqueued = 0
         let prober = makeProber(schedule: { _ in enqueued += 1 })
@@ -492,12 +492,12 @@ struct AXTrustProberCacheTests {
 
         prober.noteActivation(processID: 7)
         prober.noteReplaceDispatch(processID: 7, bundleID: "com.example", declaredStrategy: .auto)
-        #expect(enqueued == 0, "강등은 pid 수명 sticky — 재프로브 경로가 없다")
+        #expect(enqueued == 0, "Demotion is sticky for the pid lifetime — there is no re-probe path")
     }
 
-    /// 강등의 종단성 — 강등보다 먼저 enqueue돼 있던(어긋난 짝의) 프로브가 나중에 착지해도
-    /// 상향 간선으로 강등을 덮지 못한다 (거부 목록 종단과 같은 축).
-    @Test("강등 판정은 종단 — 늦게 착지한 프로브 결과가 덮지 못한다")
+    /// The terminality of demotion — even if a probe that was enqueued before the demotion (a mismatched pair) lands later,
+    /// it cannot overwrite the demotion with an upward edge (the same axis as the deny list terminal).
+    @Test("The demotion verdict is terminal — a late-landing probe result cannot overwrite it")
     func runtimeDemotionIsTerminal() {
         let prober = makeProber()
         prober.update(verdict: .trusted, failedLayer: nil, for: 7, bundleID: "com.example")
@@ -506,11 +506,11 @@ struct AXTrustProberCacheTests {
                 processID: 7, bundleID: "com.example", at: TimeInterval(tick))
         }
         prober.update(verdict: .trusted, failedLayer: nil, for: 7, bundleID: "com.example")
-        #expect(prober.verdict(for: 7) == .untrusted, "재승격은 앱 재실행(백지 엔트리)뿐이다")
+        #expect(prober.verdict(for: 7) == .untrusted, "Re-promotion only comes from relaunching the app (a clean entry)")
     }
 
-    /// 강등 카운터도 엔트리 수명이다 — 종료 회수 뒤 같은 pid의 새 앱은 카운터까지 백지다.
-    @Test("종료 회수는 강등 카운터도 백지로 만든다")
+    /// The demotion counter shares the entry's lifetime too — after termination reclaim, a new app with the same pid starts with a clean counter.
+    @Test("Termination reclaim also clears the demotion counter")
     func terminationResetsDemotionCounter() {
         let prober = makeProber()
         prober.update(verdict: .trusted, failedLayer: nil, for: 7, bundleID: "com.example")
@@ -518,13 +518,13 @@ struct AXTrustProberCacheTests {
         prober.noteAutoAXUnavailable(processID: 7, bundleID: "com.example", at: 1)
         prober.noteTermination(processID: 7)
 
-        // 같은 pid를 물려받은 새 앱 — trusted 재수립 뒤 신호 1건으로는 강등되지 않아야 한다.
+        // A new app that inherited the same pid — after trusted is re-established, a single signal must not demote it.
         prober.update(verdict: .trusted, failedLayer: nil, for: 7, bundleID: "com.other")
         prober.noteAutoAXUnavailable(processID: 7, bundleID: "com.other", at: 2)
-        #expect(prober.verdict(for: 7) == .trusted, "이전 프로세스의 신호 2건이 승계되면 안 된다")
+        #expect(prober.verdict(for: 7) == .trusted, "The previous process's two signals must not carry over")
     }
 
-    @Test("untrusted → trusted는 허용 — 기상·재프로브가 성공한 경로")
+    @Test("untrusted → trusted is allowed — the path where wake or re-probe succeeded")
     func untrustedCanBecomeTrusted() {
         let prober = makeProber()
         prober.update(verdict: .untrusted, failedLayer: .element, for: 7, bundleID: "com.example")
@@ -532,7 +532,7 @@ struct AXTrustProberCacheTests {
         #expect(prober.verdict(for: 7) == .trusted)
     }
 
-    @Test("update에 pending은 없다 — 프로브는 판정을 비우지 못한다")
+    @Test("update has no pending — a probe cannot empty the verdict")
     func updateIgnoresPending() {
         let prober = makeProber()
         prober.update(verdict: .untrusted, failedLayer: .element, for: 7, bundleID: "com.example")
@@ -540,7 +540,7 @@ struct AXTrustProberCacheTests {
         #expect(prober.verdict(for: 7) == .untrusted)
     }
 
-    @Test("설정 리로드 클리어 — pending 복귀, 재프로브 부기도 초기화")
+    @Test("Config reload clear — back to pending, re-probe bookkeeping reset too")
     func clearResetsVerdictsAndBookkeeping() {
         nonisolated(unsafe) var enqueued = 0
         let prober = makeProber(schedule: { _ in enqueued += 1 })
@@ -552,12 +552,12 @@ struct AXTrustProberCacheTests {
         #expect(prober.verdict(for: 7) == .pending)
 
         prober.noteReplaceDispatch(processID: 7, bundleID: "com.example", declaredStrategy: .auto)
-        #expect(enqueued == 2, "클리어 뒤 첫 디스패치는 새 프로브다")
+        #expect(enqueued == 2, "The first dispatch after the clear is a new probe")
     }
 
-    /// "수명 = 앱 실행 1회"의 나머지 절반 — 회수가 없으면 실제 수명이 "pid 값"이 되어,
-    /// pid 되감기가 낡은 판정(특히 회복 간선 없는 trusted)을 무관한 새 앱에 승계시킨다.
-    @Test("앱 종료가 엔트리를 회수한다 — 같은 pid의 다음 프로세스는 백지다")
+    /// The other half of "lifetime = one run of the app" — without reclaim, the real lifetime would become "the pid value",
+    /// and pid reuse would hand a stale verdict (especially trusted, which has no recovery edge) to an unrelated new app.
+    @Test("App termination reclaims the entry — the next process with the same pid starts clean")
     func terminationReclaimsEntry() {
         nonisolated(unsafe) var enqueued = 0
         let prober = makeProber(schedule: { _ in enqueued += 1 })
@@ -566,10 +566,10 @@ struct AXTrustProberCacheTests {
         #expect(prober.verdict(for: 7) == .pending)
 
         prober.noteReplaceDispatch(processID: 7, bundleID: "com.example", declaredStrategy: .auto)
-        #expect(enqueued == 1, "재사용된 pid의 첫 디스패치는 새 프로브다")
+        #expect(enqueued == 1, "The first dispatch of a reused pid is a new probe")
     }
 
-    @Test("종료 뒤 착지한 완료는 버려진다 — 죽은 pid의 판정을 되살리지 않는다")
+    @Test("A completion landing after termination is dropped — the verdict of a dead pid is not revived")
     func completionAfterTerminationIsDropped() {
         let prober = makeProber(schedule: { _ in })
         prober.noteReplaceDispatch(processID: 7, bundleID: "com.example", declaredStrategy: .auto)
@@ -577,12 +577,12 @@ struct AXTrustProberCacheTests {
         prober.completeProbe(
             processID: 7, bundleID: "com.example", wokeTree: false, verdict: .trusted,
             failedLayer: nil, generation: prober.probeGeneration)
-        #expect(prober.verdict(for: 7) == .pending, "엔트리 부재 = 회수의 증거 — 결과를 버린다")
+        #expect(prober.verdict(for: 7) == .pending, "An absent entry = evidence of reclaim — the result is dropped")
     }
 
-    /// "즉시 untrusted·재시도 없음"의 종단성 — 판정보다 먼저 enqueue돼 있던(앱 전환 순간
-    /// 어긋난 짝의) 프로브가 나중에 착지해도 상향 간선으로 목록 판정을 덮지 못한다.
-    @Test("거부 목록 판정은 종단 — 늦게 착지한 프로브 결과가 덮지 못한다")
+    /// The terminality of "immediately untrusted, no retry" — even if a probe enqueued before the verdict (a pair mismatched
+    /// at the moment of an app switch) lands later, it cannot overwrite the list verdict with an upward edge.
+    @Test("The deny list verdict is terminal — a late-landing probe result cannot overwrite it")
     func denyListVerdictIsTerminal() {
         let prober = makeProber()
         prober.update(verdict: .untrusted, failedLayer: .denyList, for: 7, bundleID: "notion.id")
@@ -590,7 +590,7 @@ struct AXTrustProberCacheTests {
         #expect(prober.verdict(for: 7) == .untrusted)
     }
 
-    @Test("클리어 이전 세대의 완료는 버려진다")
+    @Test("A completion from the generation before the clear is dropped")
     func staleCompletionIsDropped() {
         nonisolated(unsafe) var enqueued = 0
         let prober = makeProber(schedule: { _ in enqueued += 1 })
@@ -600,11 +600,11 @@ struct AXTrustProberCacheTests {
         prober.completeProbe(
             processID: 7, bundleID: "com.example", wokeTree: false, verdict: .trusted,
             failedLayer: nil, generation: stale)
-        #expect(prober.verdict(for: 7) == .pending, "낡은 판정이 새 캐시를 오염시키지 않는다")
+        #expect(prober.verdict(for: 7) == .pending, "A stale verdict does not contaminate the new cache")
     }
 
-    /// 기상 1회 부기가 재프로브에 승계된다 — 첫 프로브가 깨운 앱을 재프로브가 또 깨우지 않는다.
-    @Test("기상은 pid당 1회 — 재프로브에 승계")
+    /// The once-per-wake bookkeeping carries over to re-probes — a re-probe does not wake again an app the first probe woke.
+    @Test("Wake happens once per pid — carried over to re-probes")
     func wakeHappensOncePerProcessAcrossProbes() {
         nonisolated(unsafe) var pending: [@Sendable () -> Void] = []
         nonisolated(unsafe) var wakes = 0
@@ -614,26 +614,26 @@ struct AXTrustProberCacheTests {
             schedule: { pending.append($0) })
 
         prober.noteReplaceDispatch(processID: 7, bundleID: "com.example", declaredStrategy: .auto)
-        pending.removeFirst()()  // 첫 프로브 본체 — 요소 실패라 기상 1회
+        pending.removeFirst()()  // the first probe body — an element failure, so one wake
         #expect(wakes == 1)
-        // 완료 hop은 main.async라 테스트 안에서는 오지 않는다 — 진입점을 직접 불러 승계를 싣는다.
+        // The completion hop is main.async, so it never arrives inside the test — call the entry point directly to carry the inheritance.
         prober.completeProbe(
             processID: 7, bundleID: "com.example", wokeTree: true, verdict: .untrusted,
             failedLayer: .element, generation: prober.probeGeneration)
 
         prober.noteActivation(processID: 7)
         prober.noteReplaceDispatch(processID: 7, bundleID: "com.example", declaredStrategy: .auto)
-        pending.removeFirst()()  // 재프로브 본체
-        #expect(wakes == 1, "이미 깨운 앱은 재프로브에서 다시 깨우지 않는다")
+        pending.removeFirst()()  // the re-probe body
+        #expect(wakes == 1, "An app already woken is not woken again by a re-probe")
     }
 
-    /// 큐 배관 관통 1건 — 트리거 → 프로브 본체 → main hop 완료가 실제로 판정을 싣는다.
-    /// (큐 대신 인라인 실행 + main 큐 배수 — 배관 글루의 세대 캡처까지 이 경로가 덮는다.)
-    @Test("배관 관통 — 완료가 main hop으로 착지한다")
+    /// One pass through the queue plumbing — trigger → probe body → main hop completion actually carries the verdict.
+    /// (Inline execution instead of the queue + draining the main queue — this path also covers the generation capture in the plumbing glue.)
+    @Test("Through the plumbing — completion lands via the main hop")
     func probeCompletionLandsThroughPlumbing() async {
         let prober = makeProber(collect: { _ in trustedSignals }, schedule: { $0() })
         prober.noteReplaceDispatch(processID: 7, bundleID: "com.example", declaredStrategy: .auto)
-        // 완료는 main.async 뒤에 있다 — main 큐를 한 번 비워 착지를 기다린다.
+        // Completion sits behind main.async — drain the main queue once to wait for it to land.
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             DispatchQueue.main.async { continuation.resume() }
         }

@@ -3,14 +3,14 @@
 //  VimAction
 //
 
-/// 새 프로파일 파일의 초기 내용 — 메뉴의 'Create Profile'이 없는 파일을 만들 때 쓴다.
+/// Initial content of a new profile file — used when the menu's 'Create Profile' creates a missing file.
 ///
-/// **전부 주석이라 만들자마자는 아무 동작도 바꾸지 않는다**: 주석뿐인 파일을
-/// `AppProfileParser`가 빈 프로파일로 읽는다(에러도 경고도 아니다). 활성 키가 하나라도
-/// 들어가면 "프로파일 열기" 클릭만으로 그 앱의 동작이 바뀌므로 이것이 계약이다.
+/// **It is all comments, so creating it changes no behavior**: `AppProfileParser` reads a
+/// comment-only file as an empty profile (neither an error nor a warning). If even one active key
+/// were in it, a single "open profile" click would change that app's behavior, so this is a contract.
 ///
-/// 번들 `notion.id.yaml`과 같은 "실물 예시 문서" 역할이되, 지금 이 앱의 올바른 파일명으로
-/// 시작점을 만들어 준다는 점이 다르다. 문구는 번들 설정 파일과 같이 영어로 쓴다.
+/// It plays the same "real example document" role as the bundled `notion.id.yaml`, but differs in
+/// giving a starting point under this app's correct file name. The text is in English, like the bundled config files.
 nonisolated func profileScaffoldYAML(bundleID: String) -> String {
     """
     # VimAction profile for \(bundleID)

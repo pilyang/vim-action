@@ -1,9 +1,9 @@
 import Yams
 
-/// `config.yaml` 한 파일을 읽는다.
+/// Reads the single `config.yaml` file.
 ///
-/// Codable을 쓰지 않는 이유: 항목 하나가 잘못됐을 때 **그 항목만** 버리고 나머지를 살려야 하는데,
-/// Codable은 파일 단위 실패만 표현한다.
+/// Why Codable is not used: when one entry is wrong, **only that entry** must be dropped and the rest kept,
+/// but Codable can only express failure of the whole file.
 enum GlobalConfigParser {
     static func parse(_ yaml: String, file: String) -> ParseOutcome<GlobalConfig> {
         let collector = WarningCollector(file: file)
@@ -17,12 +17,12 @@ enum GlobalConfigParser {
 
         var apps: [String: Bool] = [:]
         forEachEntry(of: root, at: "", collector) { key, value, path in
-            guard key == "apps" else { return false }  // strategy·per_element 등 M5 필드가 여기로 접힌다
+            guard key == "apps" else { return false }  // M5 fields such as strategy and per_element fold into this
             forEachEntry(of: value, at: path, collector) { bundleID, value, path in
                 if let enabled = boolValue(of: value, at: path, collector) {
                     apps[bundleID] = enabled
                 }
-                return true  // bundle-id는 자유 키라 미지 키가 없다
+                return true  // bundle-id is a free-form key, so there are no unknown keys
             }
             return true
         }

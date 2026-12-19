@@ -1,34 +1,34 @@
-# 스크롤은 ↓/↑ 반복 — 페이지 키는 다음 모션에 원위치(실측)
+# Scrolling is ↓/↑ repetition — page keys snap back on the next motion (measured)
 
-- **결정일**: 2026-07-30
+- **Decided**: 2026-07-30
 
-## 결정
+## Decision
 
-- `Ctrl-d`/`Ctrl-u`/`Ctrl-f`/`Ctrl-b` 를 `↓`/`↑` 화살표의 N회 반복으로 매핑한다. 명령 매퍼에서 유일하게 네이티브 명령에 위임하지 않는 어휘다
+- `Ctrl-d`/`Ctrl-u`/`Ctrl-f`/`Ctrl-b` map to N repetitions of the `↓`/`↑` arrows. It is the only vocabulary in the command mapper that is not delegated to a native command
 
-## 근거
+## Reasons
 
-- Vim 의 `Ctrl-d`/`Ctrl-u` 는 뷰 스크롤이 아니라 커서 이동이다. 캐럿이 따라오지 않으면 Vim 레이어에서는 기능이 성립하지 않는다
-- 도그푸딩 실측(TextEdit, 500줄 문서, 한 화면 118줄, `AXVisibleCharacterRange` 로 관측):
+- Vim's `Ctrl-d`/`Ctrl-u` are cursor movements, not view scrolls. If the caret does not follow, the feature does not hold in the Vim layer
+- Measured while dogfooding (TextEdit, a 500-line document, 118 lines per screen, observed with `AXVisibleCharacterRange`):
 
-| 후보 | 캐럿 | 보이는 범위 | 판정 |
+| Candidate | Caret | Visible range | Verdict |
 |---|---|---|---|
-| `PageDown` ×1 | line 1 그대로 | 1~119 → 117~236 | 뷰만 정확히 1뷰포트 이동 |
-| 이어서 `↓` ×1 | line 2 | 1~119 로 복귀 | 스크롤이 통째로 무효화됨 |
-| `Opt-PageDown` ×1 | line 1 | 1~119 | 뷰도 캐럿도 무동작 |
-| `Shift-PageDown` ×1 | 선택 42자 = 1줄 | 1~119 | 뷰포트 크기 선택이 아님 |
-| `↓` ×130 | line 131 | 72~191 | 캐럿·뷰 둘 다 정상 |
+| `PageDown` ×1 | stays at line 1 | 1~119 → 117~236 | Only the view moves, exactly 1 viewport |
+| then `↓` ×1 | line 2 | back to 1~119 | The scroll is wiped out entirely |
+| `Opt-PageDown` ×1 | line 1 | 1~119 | Neither view nor caret moves |
+| `Shift-PageDown` ×1 | selection of 42 characters = 1 line | 1~119 | Not a viewport-sized selection |
+| `↓` ×130 | line 131 | 72~191 | Both caret and view correct |
 
-- 페이지 키가 만든 스크롤은 다음 캐럿 이동 한 번에 원위치한다(AppKit 이 캐럿을 화면 안으로 되돌린다). Vim 레이어는 모든 키가 모션이라 그 스크롤에 도달할 수 없다
-- 즉 macOS 에는 캐럿을 한 뷰포트만큼 옮기는 키보드 프리미티브가 없다
-- 반복은 버스트(스크롤 1회에 화살표 수십 타)를 만들지만 화살표라 비파괴적이고(최악이 "캐럿이 달린다"), 오토리핏 폭주는 실행 중단 래치가 막는다
+- A scroll made by a page key snaps back on the next single caret movement (AppKit brings the caret back into view). In the Vim layer every key is a motion, so that scroll can never be reached
+- That is, macOS has no keyboard primitive that moves the caret by one viewport
+- Repetition creates a burst (dozens of arrow strokes per scroll), but arrows are non-destructive (the worst case is "the caret runs"), and an autorepeat runaway is stopped by the execution abort latch
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| 페이지 키(뷰만 이동, 캐럿 미동반 수용) | 다음 모션 한 번에 원위치 — 죽은 기능(실측) |
-| `Opt-PageUp`/`Opt-PageDown` (`pageUp:`/`pageDown:`) | 뷰도 캐럿도 움직이지 않음(실측) |
-| `Shift-PageDown` 후 `→` 로 접기 | 선택이 1줄만 확장됨(실측) |
-| 스크롤 휠 이벤트 | 포커스가 아니라 포인터 아래 창으로 배달되고, 뷰만 옮겨 캐럿 요구를 못 채움 |
-| 미지원(`nil`)으로 두고 AX 어댑터까지 보류 | 어휘에 죽은 키가 남는다. 근사라도 캐럿이 움직이는 편이 낫다 |
+| Page keys (move only the view, accept the caret not following) | Snaps back on the next single motion — a dead feature (measured) |
+| `Opt-PageUp`/`Opt-PageDown` (`pageUp:`/`pageDown:`) | Neither view nor caret moves (measured) |
+| `Shift-PageDown` then collapse with `→` | The selection extends by only 1 line (measured) |
+| Scroll wheel events | Delivered to the window under the pointer, not the focus, and moves only the view, so it does not meet the caret requirement |
+| Leave it unsupported (`nil`) and defer to the AX adapter | A dead key remains in the vocabulary. A caret that moves, even approximately, is better |

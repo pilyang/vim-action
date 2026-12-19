@@ -8,15 +8,16 @@ import Testing
 
 @testable import VimAction
 
-/// `SMAppService`를 통째로 대신한다 — 실물을 부르면 **이 개발 머신의 로그인 항목이 실제로
-/// 바뀐다**(TEST_HOST가 앱 프로세스라 등록 대상이 진짜 VimAction이다). status는 테스트가
-/// 직접 놓고, register/unregister는 호출 기록 + 그에 따른 상태 전이를 흉내 낸다.
+/// Replaces `SMAppService` entirely — calling the real one **actually changes this development
+/// machine's login items** (TEST_HOST is the app process, so the registration target is the real
+/// VimAction). The test sets status directly; register/unregister record the call and mimic the
+/// resulting state transition.
 @MainActor
 private final class FakeAppService {
     var status: SMAppService.Status
     var registerCount = 0
     var unregisterCount = 0
-    /// 던질 에러 — nil이면 성공하고 status가 따라 움직인다.
+    /// Error to throw — nil means success, and status follows.
     var failure: Error?
 
     init(status: SMAppService.Status) {
@@ -43,8 +44,8 @@ private struct RegistrationFailure: Error {}
 
 @MainActor
 struct LaunchAtLoginControllerTests {
-    /// 기본은 off이고, 그것은 저장된 기본값이 아니라 "등록 안 됨"이라는 시스템 사실이다.
-    @Test("등록 전에는 off")
+    /// Off by default, and that is the system fact "not registered", not a stored default.
+    @Test("Off before registration")
     func defaultsToDisabled() {
         let service = FakeAppService(status: .notRegistered)
         let controller = service.makeController()
@@ -55,10 +56,10 @@ struct LaunchAtLoginControllerTests {
         #expect(service.registerCount == 0)
     }
 
-    /// `.enabled`만 on이다 — `.requiresApproval`(사용자가 시스템 설정에서 껐다)·`.notFound`는
-    /// 어느 쪽이든 로그인 시 실제로 뜨지 않으므로 on으로 보이면 거짓말이 된다.
+    /// Only `.enabled` is on — with `.requiresApproval` (the user turned it off in System Settings) or
+    /// `.notFound` it does not actually launch at login, so showing on would be a lie.
     @Test(
-        "on은 .enabled 하나뿐",
+        "Only .enabled is on",
         arguments: [
             (SMAppService.Status.enabled, true),
             (.notRegistered, false),
@@ -74,7 +75,7 @@ struct LaunchAtLoginControllerTests {
         #expect(controller.isEnabled == expected)
     }
 
-    @Test("켜면 register, 끄면 unregister를 한 번씩 부른다")
+    @Test("Turning on calls register once, turning off calls unregister once")
     func togglingCallsRegistrationAPIs() {
         let service = FakeAppService(status: .notRegistered)
         let controller = service.makeController()
@@ -90,9 +91,10 @@ struct LaunchAtLoginControllerTests {
         #expect(service.registerCount == 1)
     }
 
-    /// **이 케이스가 미러를 두지 않는 이유다** — 사용자가 시스템 설정 > 로그인 항목에서
-    /// 직접 끄면 앱은 아무 통지도 못 받는다. 저장된 값을 믿었다면 토글은 계속 on을 보여준다.
-    @Test("시스템 설정에서 꺼진 변경을 창 열 때 따라잡는다")
+    /// **This case is why there is no mirror** — when the user turns it off directly in System
+    /// Settings > Login Items, the app gets no notification. Trusting a stored value would keep the
+    /// toggle showing on.
+    @Test("A change turned off in System Settings is picked up when the window opens")
     func externalDisableIsPickedUpOnRefresh() {
         let service = FakeAppService(status: .notRegistered)
         let controller = service.makeController()
@@ -100,16 +102,16 @@ struct LaunchAtLoginControllerTests {
         controller.setEnabled(true)
         #expect(controller.isEnabled)
 
-        // 사용자가 시스템 설정에서 끔 — 앱을 거치지 않은 변경이다.
+        // The user turns it off in System Settings — a change that does not go through the app.
         service.status = .notRegistered
         controller.refresh()
 
         #expect(!controller.isEnabled)
     }
 
-    /// 실패하면 요청값이 아니라 재조회한 status가 이긴다 — 토글이 원위치로 돌아가고,
-    /// 클릭이 조용한 무동작이 되지 않도록 사유가 남는다.
-    @Test("등록 실패는 토글을 되돌리고 사유를 남긴다")
+    /// On failure the re-queried status wins over the requested value — the toggle snaps back, and a
+    /// reason is left so the click does not become a silent no-op.
+    @Test("A registration failure reverts the toggle and leaves a reason")
     func registrationFailureRevertsToggleAndReportsReason() {
         let service = FakeAppService(status: .notRegistered)
         service.failure = RegistrationFailure()
@@ -122,8 +124,8 @@ struct LaunchAtLoginControllerTests {
         #expect(controller.failureMessage != nil)
     }
 
-    /// 창을 다시 여는 것은 새로 보는 것이다 — 지난 실패 문구가 남아 있으면 안 된다.
-    @Test("refresh는 지난 실패 문구를 지운다")
+    /// Reopening the window is a fresh look — the previous failure text must not linger.
+    @Test("refresh clears the previous failure text")
     func refreshClearsStaleFailureMessage() {
         let service = FakeAppService(status: .notRegistered)
         service.failure = RegistrationFailure()

@@ -1,40 +1,40 @@
-# 인디케이터 앵커는 캐럿→요소→창 사다리, 갱신은 이벤트로만
+# The indicator anchor is a caret → element → window ladder, updated only on events
 
-- **결정일**: 2026-09-06
+- **Decided**: 2026-09-06
 
-## 결정
+## Decision
 
-- 앵커는 정밀도 사다리(캐럿 → 포커스 요소 → 포커스 창 → 없음)로 고른다. flash 는 캐럿부터, 상시 표시는 요소부터 시작하고 상시 표시는 캐럿을 따라가지 않는다
-- 갱신은 이벤트로만 한다 — 모드 전환·포커스 요소 변경·앱 활성화·창 이동/리사이즈·디스플레이 재구성. 키마다 재배치하거나 폴링하지 않는다
-- AX 읽기는 메인·콜백 밖의 인디케이터 전용 큐에서 pid 만 건너가 한다. 돌아오는 것은 rect 뿐이다
-- 캐럿은 `AXBoundsForRange (loc,1)` → `(loc-1,1)` → 텍스트 마커 순으로 읽는다. 길이 0 범위는 쓰지 않는다
-- 어떤 앱에도 `AXEnhancedUserInterface` 를 세우지 않는다. Chromium 브라우저는 캐럿 없음을 수용하고 요소 단으로 내려간다
+- The anchor is chosen by a precision ladder (caret → focused element → focused window → none). The flash starts from the caret and the persistent display from the element, and the persistent display does not follow the caret
+- Updates happen only on events — mode switches, focused element changes, app activation, window move/resize, display reconfiguration. There is no repositioning per key and no polling
+- AX reads happen on an indicator-only queue, off the main thread and the callback, with only the pid passed across. Only a rect comes back
+- The caret is read in the order `AXBoundsForRange (loc,1)` → `(loc-1,1)` → text markers. Zero-length ranges are not used
+- `AXEnhancedUserInterface` is not set on any app. Chromium browsers accept having no caret and drop to the element level
 
-## 근거
+## Reasons
 
-- 실측 (2026-09-06, 실기기·디스플레이 2대). 읽기 1회 2~40ms, 앱과의 첫 접촉 30~45ms
+- Measured (2026-09-06, real device, 2 displays). One read takes 2~40ms, first contact with an app 30~45ms
 
-| 앱 (텍스트 엔진) | 요소 rect | `AXBoundsForRange` | 텍스트 마커 | 비고 |
+| App (text engine) | Element rect | `AXBoundsForRange` | Text marker | Notes |
 |---|---|---|---|---|
-| TextEdit·Notes 본문, Safari 주소창 (AppKit) | Y | Y | – | 길이 0 범위는 한 줄 위 rect 를 돌려준다 |
-| Safari 페이지 input·textarea·contenteditable (WebKit) | Y | Y | Y | 길이 0 도 정확 |
-| Chrome·Arc (Chromium 기본 AX 모드) | Y | N | N | 인라인 텍스트 박스가 완전 모드에서만 실려 범위 rect 가 빈 값 |
-| Slack 컴포저 (Electron, `AXManualAccessibility` 켬) | Y | N | Y | contenteditable 루트라 범위 rect 불가. 내용 끝 선택에서 마커가 요소 rect 로 퇴화 |
-| Notion 블록 (Electron) | Y | N | Y | |
-| Ghostty | Y (표면 전체) | N | N | |
+| TextEdit and Notes body, Safari address bar (AppKit) | Y | Y | – | A zero-length range returns the rect one line up |
+| Safari page input, textarea and contenteditable (WebKit) | Y | Y | Y | Exact even at length 0 |
+| Chrome and Arc (Chromium default AX mode) | Y | N | N | Inline text boxes are loaded only in full mode, so range rects are empty |
+| Slack composer (Electron, `AXManualAccessibility` on) | Y | N | Y | A contenteditable root, so no range rect. With a selection at the end of the content, the marker degrades to the element rect |
+| Notion blocks (Electron) | Y | N | Y | |
+| Ghostty | Y (the whole surface) | N | N | |
 
-- 비활성화 `NSPanel` 프로토타입(200ms 주기)으로 앱 7종을 순환해 사다리를 돌렸다. 주 디스플레이 왼쪽 보조 디스플레이(AX x 음수)에서도 주 화면 높이 하나로 뒤집는 전역 flip 으로 픽셀 정렬이 맞았고, 최전면 앱을 한 번도 빼앗지 않았다
-- 캐럿 앵커가 UX 는 최선이지만 앱 계열에 따라 없다. 요소 rect 는 사실상 보편이고 창 rect 는 항상 있다. 그래서 앱마다 고르지 않고 사다리 하나로 정의한다
-- 상시 캐럿 추적은 키마다 AX 를 다시 읽어야 해 [탭 메인 런루프 결정](20260725_tap-main-runloop-and-callback-light.md)의 재검토 조건("메인 상시 부하")에 걸린다. 마우스 휠 스크롤은 관측할 수 없어 배지가 어긋난다. 1초 뒤 사라지는 flash 에는 이 드리프트가 없다
-- Chromium 은 `AXEnhancedUserInterface=true` 를 세우면 캐럿이 나온다(반환값은 NotImplemented 지만 효과는 있다). 그래도 VoiceOver 용 플래그라 브라우저의 모든 탭이 완전 AX 모드가 되고, 웹앱이 스크린리더 감지로 동작을 바꿀 수 있다. 배지 하나에 비례하지 않는다. Electron 의 `AXManualAccessibility` 는 auto 프로브가 이미 세우는 앱 단위 opt-in 이라 새 접촉이 아니다
+- A non-activating `NSPanel` prototype (200ms period) cycled through 7 apps to run the ladder. Even on a secondary display to the left of the main display (negative AX x), a global flip using the main screen's height alone aligned the pixels, and it never once took the frontmost app away
+- The caret anchor is the best UX, but depending on the app family it does not exist. Element rects are practically universal and the window rect always exists. So it is defined as one ladder instead of choosing per app
+- Persistent caret tracking would need AX re-read on every key, which hits the review condition ("constant load on main") of the [tap main run loop decision](20260725_tap-main-runloop-and-callback-light.md). Mouse wheel scrolling cannot be observed, so the badge would drift. A flash that disappears after 1 second has no such drift
+- Chromium exposes the caret when `AXEnhancedUserInterface=true` is set (the return value is NotImplemented, but it takes effect). Still, it is a VoiceOver flag, so every tab of the browser goes into full AX mode, and web apps may change behaviour when they detect a screen reader. It is not proportionate for one badge. Electron's `AXManualAccessibility` is a per-app opt-in that the auto probe already sets, so it is not new contact
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| 상시 표시가 캐럿을 계속 추적 | 위 재검토 조건과 스크롤 드리프트. `kAXSelectedTextChanged` 기반 추적도 스크롤을 못 잡고 앱마다 발화가 다르다 |
-| 요소만 앵커 | 큰 텍스트 영역에서 전환 피드백이 시선에서 멀다 |
-| 창만 앵커 | 어느 입력칸인지 말하지 못한다 |
-| 디스플레이별 좌표 변환 | 전역 flip 으로 충분함이 실측됐다 |
-| 리졸버 `readQueue` 나 게시 큐에서 읽기 (처음 적은 안) | 둘 다 키 디스패치 경로를 먹인다. 콜드 앱에서 이 읽기는 AX 11회×50ms 까지 걸려 포커스 계열 캐시를 굶긴다 |
-| 앱별 opt-in 설정으로 노출 | 보류 — 수요가 실증되지 않았다. 생기면 additive 로 추가한다 |
+| The persistent display keeps tracking the caret | The review condition above and scroll drift. Tracking based on `kAXSelectedTextChanged` also misses scrolling and fires differently per app |
+| Element-only anchor | In large text areas the switch feedback is far from where the eye is |
+| Window-only anchor | Cannot say which input field |
+| Per-display coordinate conversion | A global flip was measured to be enough |
+| Reading on the resolver `readQueue` or the post queue (the first plan written) | Both load the key dispatch path. In a cold app this read can take up to 11 AX calls × 50ms and starves the focus family cache |
+| Exposing it as a per-app opt-in setting | On hold — demand has not been shown. Add it additively if it appears |

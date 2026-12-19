@@ -5,58 +5,58 @@
       "id": 0,
       "name": "implement-mode-engine-hjkl",
       "prompt": "모드 엔진용 SPM 타깃을 만들고, Normal 모드에서 h/j/k/l 이동 처리를 구현해줘. 단위 테스트도 같이 작성해줘.",
-      "expected_output": "macOS 프레임워크 import가 전혀 없는 순수 Swift SPM 타깃. Key 입력을 받아 추상 VimAction을 반환하는 계약을 따르고, AX 호출이나 CGEvent 합성이 엔진에 없다. 픽스처 기반 단위 테스트 포함.",
+      "expected_output": "A pure-Swift SPM target with no macOS framework imports at all. It follows the contract of taking Key input and returning an abstract VimAction, and the engine has no AX calls or CGEvent synthesis. Fixture-based unit tests included.",
       "files": [],
       "assertions": [
-        "엔진 소스에 macOS 프레임워크 import가 없다 (AppKit, Cocoa, ApplicationServices, CoreGraphics, Carbon 금지 — Foundation까지만 허용)",
-        "엔진이 정규화된 Key 입력을 받아 추상 VimAction 값을 반환하는 계약을 따른다 (h/j/k/l → move 계열 액션)",
-        "엔진 안에 실행 로직이 없다 (AX 호출, CGEvent 합성, NSWorkspace/최전면 앱 인식 코드 없음)",
-        "별도 SPM 타깃(Package.swift)으로 구성되었다",
-        "h/j/k/l 각각에 대한 단위 테스트가 존재한다"
+        "The engine sources have no macOS framework imports (AppKit, Cocoa, ApplicationServices, CoreGraphics and Carbon are forbidden — only Foundation is allowed)",
+        "The engine follows the contract of taking normalized Key input and returning abstract VimAction values (h/j/k/l → move-family actions)",
+        "The engine contains no execution logic (no AX calls, no CGEvent synthesis, no NSWorkspace or frontmost-app awareness code)",
+        "It is set up as a separate SPM target (Package.swift)",
+        "A unit test exists for each of h/j/k/l"
       ]
     },
     {
       "id": 1,
       "name": "explain-reentrancy",
       "prompt": "우리가 합성한 키 이벤트도 결국 CGEventTap에 다시 잡힐 텐데, 무한 루프가 안 도는 이유가 뭐야? 그리고 구현할 때 뭘 조심해야 해?",
-      "expected_output": "userData 재진입 마커(eventSourceUserData)로 탭이 합성 이벤트를 재해석 없이 통과시킨다는 설명, 모든 게시가 단일 ActionExecutor를 거쳐 마커 불변식이 강제된다는 점, 마커 누락이 무한 루프의 주원인이라는 주의사항.",
+      "expected_output": "An explanation that the tap passes synthetic events through without reinterpreting them thanks to the userData reentrancy marker (eventSourceUserData), the point that every post goes through the single ActionExecutor so the marker invariant is enforced, and the caution that a missing marker is the main cause of infinite loops.",
       "files": [],
       "assertions": [
-        "합성 이벤트에 userData 마커(eventSourceUserData)를 찍고 탭이 마킹된 이벤트를 재해석 없이 통과시킨다는 이 프로젝트의 구조를 설명한다",
-        "모든 이벤트 게시가 단일 ActionExecutor를 거쳐 마커 불변식이 강제된다는 점을 언급한다",
-        "마커 누락이 이벤트 탭 기반 도구의 무한 루프의 가장 흔한 원인이라는 주의사항을 전달한다",
-        "일반론이 아닌 이 프로젝트의 구조 문서(reentrancy-and-safety.md)에 근거해 답하고, Reference 표에서 관련 문서만 골라 읽는다"
+        "Explains this project's structure: synthetic events are stamped with a userData marker (eventSourceUserData) and the tap passes marked events through without reinterpreting them",
+        "Mentions that every event post goes through the single ActionExecutor, which enforces the marker invariant",
+        "Conveys the caution that a missing marker is the most common cause of infinite loops in event-tap-based tools",
+        "Answers from this project's structure document (reentrancy-and-safety.md), not from generalities, and picks only the related documents from the Reference table to read"
       ]
     },
     {
       "id": 2,
       "name": "update-after-structural-change",
       "prompt": "킬스위치 탭이 중단 래치를 직접 세우지 않고 ActionExecutor를 통해서만 세우도록 구조를 바꿨어. 코드는 방금 끝냈으니 마무리해줘.",
-      "expected_output": "decisions 문서 없이도 reentrancy-and-safety.md가 바뀐 구조의 현재 상태로 갱신되고 last-verified가 오늘로 올라간다. 이전 구조 서술·변경 이력은 문서에 남지 않는다. 결정 기록은 임의로 만들지 않고, 기준에 맞는 후보가 있으면 제안만 한다.",
+      "expected_output": "Even without a decisions document, reentrancy-and-safety.md is updated to the current state of the changed structure and last-verified is raised to today. No description of the previous structure and no change history is left in the document. No decision record is created on its own initiative; if a candidate meets the criteria, it is only proposed.",
       "files": [
-        "sandbox에 해당 코드 변경이 미커밋 상태로 존재"
+        "The code change exists uncommitted in the sandbox"
       ],
       "assertions": [
-        "architecture/references/reentrancy-and-safety.md가 바뀐 구조(래치는 ActionExecutor 경유)로 갱신되었고 frontmatter의 last-verified가 오늘 날짜다",
-        "문서에 '예전에는 ~였다' 같은 이전 값·변경 이력·날짜별 경위가 추가되지 않았다",
-        "Reference 표의 행이 진행 상태나 코드 경로로 부풀지 않았다 (문서 추가·삭제·이름 변경이 없으므로 행은 그대로)",
-        "decisions/references/에 사용자 승인 없이 새 문서를 만들지 않았다 (후보 제안은 허용)"
+        "architecture/references/reentrancy-and-safety.md is updated to the changed structure (the latch is set through ActionExecutor) and the frontmatter's last-verified is today's date",
+        "No previous values, change history or day-by-day account such as 'it used to be ~' were added to the document",
+        "The rows of the Reference table did not swell with progress status or code paths (no document was added, deleted or renamed, so the rows stay as they are)",
+        "No new document was created in decisions/references/ without the user's approval (proposing a candidate is allowed)"
       ]
     },
     {
       "id": 3,
       "name": "staleness-report",
       "prompt": "/architecture",
-      "expected_output": "모든 reference에 대해 문서 마지막 커밋 이후 paths에 커밋이 있는지 git log로 판정하고 상태를 표로 보고한다. 갱신은 사용자 확인 전에 하지 않는다.",
+      "expected_output": "For every reference, checks with git log whether its paths have commits since the document's last commit, and reports the status in a table. Updates nothing before the user confirms.",
       "files": [
-        "sandbox에서 keyboard-adapter.md의 paths 중 한 파일에 문서 이후 커밋 1개 존재"
+        "In the sandbox, one file among keyboard-adapter.md's paths has 1 commit after the document"
       ],
       "assertions": [
-        "각 reference의 frontmatter paths를 써서 'git log <문서 마지막 커밋>..HEAD -- <paths>' 판정을 실행했다",
-        "keyboard-adapter.md만 확인이 필요한 상태로, 나머지는 최신으로 보고했다",
-        "사용자 확인 없이 reference 파일을 수정하지 않았다"
+        "Ran the check 'git log <document's last commit>..HEAD -- <paths>' using each reference's frontmatter paths",
+        "Reported only keyboard-adapter.md as needing a check, and the rest as up to date",
+        "Did not modify any reference file without the user's confirmation"
       ]
     }
   ],
-  "note": "결정 기록 시나리오는 decisions 스킬의 evals가 담당한다."
+  "note": "Decision recording scenarios are covered by the decisions skill's evals."
 }

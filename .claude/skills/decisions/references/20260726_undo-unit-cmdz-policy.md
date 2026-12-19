@@ -1,30 +1,30 @@
-# undo 는 `Cmd-Z` 위임 — 합성 편집은 1 undo 단위(실측), change 만 2단위 수용
+# undo is delegated to `Cmd-Z` — a synthetic edit is 1 undo unit (measured), only change is accepted as 2 units
 
-- **결정일**: 2026-07-26
+- **Decided**: 2026-07-26
 
-## 결정
+## Decision
 
-- `u` 는 `Cmd-Z`(네이티브 undo 위임)로 두고, 편집 시퀀스 설계에 undo 쪼개짐 제약을 두지 않는다
-- change(`c` 계열)가 "삭제 1단위 + 타이핑 N단위(macOS 코얼레싱)"로 나뉘는 것은 수용한다. Vim 의 "u 한 번에 change 전체 취소"와 다르다
+- `u` stays `Cmd-Z` (delegation to native undo), and the design of edit sequences carries no constraint against undo splitting
+- That a change (the `c` family) splits into "1 unit for the delete + N units for typing (macOS coalescing)" is accepted. It differs from Vim's "one u undoes the whole change"
 
-## 근거
+## Reasons
 
-- 합성 시퀀스가 키스트로크마다 undo 단위를 쪼개면 `u` 가 "줄 삭제 취소"가 아니라 "여러 단계 중 1단계 취소"가 되어 시퀀스 설계를 다시 세워야 했다
-- 표준 macOS 텍스트 키바인딩 앱(Notion 등)에서 수동 실측한 `Cmd-Z` 복원 횟수:
+- If a synthetic sequence split undo units at every keystroke, `u` would undo "one step of several" rather than "the line delete", and the sequence design would have had to be rebuilt
+- `Cmd-Z` restore counts measured by hand in apps with standard macOS text key bindings (Notion and the like):
 
-| 시퀀스 | 완전 복원 |
+| Sequence | Full restore |
 |---|---|
-| dd (`Cmd-←, Shift-↓, Cmd-X`) | 1회 |
-| dw (`Shift-Opt-→, Cmd-X`) | 1회 |
-| cw (`Shift-Opt-→, Cmd-X` + 타이핑) | 2회 — 타이핑 제거 → 단어 복구. 타이핑 측은 코얼레싱 단위라 항상 한 번은 아님 |
-| o (`Cmd-→, Return` + 타이핑) | 1회 |
-| p (`Cmd-←, Cmd-V`) | 1회 (2회째는 앞선 잘라내기 취소 — 정상 분리) |
+| dd (`Cmd-←, Shift-↓, Cmd-X`) | 1 time |
+| dw (`Shift-Opt-→, Cmd-X`) | 1 time |
+| cw (`Shift-Opt-→, Cmd-X` + typing) | 2 times — typing removed → word restored. The typing side is a coalescing unit, so not always exactly once |
+| o (`Cmd-→, Return` + typing) | 1 time |
+| p (`Cmd-←, Cmd-V`) | 1 time (the 2nd undoes the earlier cut — a normal separation) |
 
-- 앱은 편집이 일어나는 시점(`Cmd-X`/`Cmd-V`)에 undo 단위를 만들어서, 앞선 캐럿 이동·선택 키는 단위를 오염시키지 않는다
-- change 의 2단위 분리는 keyboard 전략에 그룹핑 수단이 없어(undo grouping API 는 AX·앱 내부 영역) 수용한다. 사용자는 `u` 를 한 번 더 누르면 된다
+- Apps create an undo unit at the moment the edit happens (`Cmd-X`/`Cmd-V`), so the caret movement and selection keys before it do not pollute the unit
+- The 2-unit split of change is accepted because the keyboard strategy has no means of grouping (undo grouping APIs belong to AX and app internals). The user just presses `u` once more
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| 쪼개짐에 대비해 시퀀스를 최소 타수로 제약 | 실측에서 쪼개짐이 없어 불필요 |
+| Constrain sequences to the fewest keystrokes in case of splitting | Measurement showed no splitting, so it is unnecessary |

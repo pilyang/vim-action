@@ -1,40 +1,40 @@
-# 킬 탭은 전용 스레드의 HID 능동 탭이고, 워치독 대신 활성화를 검증한다
+# The kill tap is an active HID tap on a dedicated thread, and verifies enabling instead of a watchdog
 
-- **결정일**: 2026-07-26
+- **Decided**: 2026-07-26
 
-## 결정
+## Decision
 
-- 킬 탭 소스는 전용 `Thread` + 자체 `CFRunLoop` 에 붙인다. 메인 런루프 유지([20260725_tap-main-runloop-and-callback-light.md](20260725_tap-main-runloop-and-callback-light.md))는 엔진이 붙은 메인 탭 한정이다
-- `kCGHIDEventTap` 에 `.headInsertEventTap` 능동 탭으로 만들고, 생성이 실패하면 `.cgSessionEventTap` 에 1회만 폴백한다
-- 세션 폴백에서는 나중에 head-insert 된 탭이 먼저 받는다. `EventTapController.onTapInstalled` 훅이 메인 탭 (재)설치마다 그 뒤에 킬 탭 설치를 잇는다
-- 토글 off→on 은 포트를 유지한 채 `tapEnable` 만 해 재삽입이 없다. 남는 약점은 수용한다: 킬 탭이 이미 세션에 서 있을 때 메인 탭이 실패 후 새로 설치되면 킬 탭 설치가 멱등 no-op 이라 순서가 뒤집힌다
-- 전용 워치독은 없다. 두 활성화 지점(스레드의 최초 `tapEnable(true)`, `reenableAfterDisable`)에서 `tapIsEnabled` 로 검증한다
-- 검증이 실패하면 킬 스레드에서 직접 fault 를 남기고 `main.async` 로 `Installation.failed` 로 강등한다. 재시도 타이머는 없다
-- 활성화가 실패해도 스레드는 `CFRunLoopRun()` 을 계속 돈다. 수명 계약은 "포트 invalidate → 스레드 종료" 하나다
-- Settings "Kill Switch" 행은 설치 지점(HID / 세션 폴백 / 실패 / 미설치)을 보이는 읽기 전용 상태 표시다
+- The kill tap source is attached to a dedicated `Thread` + its own `CFRunLoop`. Keeping the main run loop ([20260725_tap-main-runloop-and-callback-light.md](20260725_tap-main-runloop-and-callback-light.md)) is limited to the main tap the engine is attached to
+- It is created as an active tap at `kCGHIDEventTap` with `.headInsertEventTap`; if creation fails, it falls back to `.cgSessionEventTap` once only
+- In the session fallback, the tap head-inserted later receives first. The `EventTapController.onTapInstalled` hook follows every (re)install of the main tap with a kill tap install
+- Toggle off→on only calls `tapEnable` with the port kept, so there is no reinsertion. The remaining weakness is accepted: when the kill tap already stands in the session and the main tap is installed anew after a failure, the kill tap install is an idempotent no-op and the order flips
+- There is no dedicated watchdog. The two enabling points (the thread's first `tapEnable(true)`, `reenableAfterDisable`) verify with `tapIsEnabled`
+- If verification fails, the kill thread logs a fault directly and demotes to `Installation.failed` via `main.async`. There is no retry timer
+- Even when enabling fails, the thread keeps running `CFRunLoopRun()`. The lifetime contract is the single "port invalidate → thread exits"
+- The Settings "Kill Switch" row is a read-only status showing the install point (HID / session fallback / failed / not installed)
 
-## 근거
+## Reasons
 
-- 존재 이유가 "메인이 망가져도 끌 수 있다" 다. 메인 런루프에 붙이면 메인 스톨 중에 콜백이 배달되지 않는다
-- 메인 탭 유지의 근거 넷이 여기서는 성립하지 않는다: 고칠 것은 타임아웃이 아니라 배달 정지다, 희귀 사건 대비가 안전장치의 정의다, 꺼지면 탈출 경로가 사라져 양성 degrade 가 아니다, 콜백이 `(keycode, flags)` 비교뿐이라 전환 비용이 0 이다
-- 실기기 로그에서 감지·발동은 킬 스레드, off 처리는 메인으로 스레드 ID 가 갈렸다
-- 실측(macOS 26, ad-hoc 서명): Accessibility 만으로 능동 HID 탭 생성에 성공했다. `CGEvent.h` 의 "HID 탭은 root 만" 문구는 낡았다. 폴백은 다른 서명·OS 조합을 위한 분기 하나짜리 보험이다
-- 재설치를 연동해 순서 약점을 닫으면 "킬 탭은 메인 탭과 생명주기를 공유하지 않는다" 불변식이 깨진다
-- 실측: `tapDisabledBy*` 통지는 평생 1회다. 콜백을 3초 스톨시켜 유발한 뒤 10초간 입력해도 1건이었다. 재활성화 실패를 놓치면 복구 기회가 없다
-- 워치독이 필요 없는 이유: 경량 콜백이라 스톨로 통지가 유실되는 실패 모드가 없고, 재활성화에 게이트(킬 래치·토글 off)가 없어 "보류됐다 잊히는" 상태가 없다
-- `.notInstalled` 로 강등하면 `startIfPermitted` 설치 가드가 다시 열려 권한 재부여 경로가 두 번째 탭을 만들고 첫 탭을 고아로 남긴다
-- 안전장치가 조용히 부재하는 것이 최악의 실패 모드라 `log stream` 없이도 보여야 한다
-- 재시도 타이머 기각의 전제는 "거부는 포트·코드 신원 문제라 영구적이다" 이다. issue #59(OPEN, `tapDisabledByUserInput` 뒤 재활성화 실패 — 다음 실행에서는 성공)가 이 전제의 반례 후보다
+- Its reason to exist is "it can be turned off even when main is broken". Attached to the main run loop, the callback is not delivered during a main stall
+- The four grounds for keeping the main tap do not hold here: what needs fixing is stopped delivery, not the timeout; preparing for rare events is the definition of a safety mechanism; when it is off the escape path disappears, so it does not degrade benignly; the callback is only a `(keycode, flags)` comparison, so the cost of moving is 0
+- In device logs, detection and firing ran on the kill thread and off handling on main, with different thread IDs
+- Measured (macOS 26, ad-hoc signing): creating an active HID tap succeeded with Accessibility alone. The "HID taps are root only" wording in `CGEvent.h` is outdated. The fallback is one-branch insurance for other signing and OS combinations
+- Closing the order weakness by linking reinstalls breaks the invariant "the kill tap does not share a lifecycle with the main tap"
+- Measured: the `tapDisabledBy*` notification comes once in a lifetime. Triggered by stalling the callback for 3 s, then typing for 10 s, it was still 1. Missing a failed re-enable leaves no chance to recover
+- Why no watchdog is needed: the callback is light, so there is no failure mode of a notification lost to a stall; and re-enabling has no gate (kill latch, toggle off), so there is no "deferred and forgotten" state
+- Demoting to `.notInstalled` reopens the `startIfPermitted` install guard, so the permission re-grant path creates a second tap and orphans the first
+- A safety mechanism silently absent is the worst failure mode, so it must be visible without `log stream`
+- The rejection of a retry timer rests on the premise "a refusal is a port or code-identity problem, so it is permanent". issue #59 (OPEN, re-enable fails after `tapDisabledByUserInput` — succeeds on the next launch) is a candidate counterexample to this premise
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| 메인 런루프에 부착 | 메인 스톨 중 발동이 구조적으로 불가능하다 |
-| 폴백 없음 | HID 생성이 거부되면 안전장치가 조용히 통째로 사라진다 |
-| HID 능동 → HID listenOnly → 세션 3단 사다리 | listenOnly 는 삼킬 수 없어 콤보가 새고 상태가 하나 는다. 선제 복잡도다 |
-| 폴백 시 메인·킬 탭 재설치 연동 | 생명주기 비공유 불변식을 깬다 |
-| 킬 탭 전용 워치독 폴링 | 없는 실패 모드에 대한 과잉 방어다 |
-| `CFRunLoopTimer` 유계 재시도 | 반복 타이머가 런루프를 붙잡아 수명 계약을 깬다(실험: 타이머 없으면 스레드 종료, 있으면 3초 뒤에도 생존). 자기 재예약으로 우회해도 위 전제상 기대값이 없다 |
-| 활성화 실패 시 스레드 즉시 종료 | 단일 수명 계약에서 벗어난다 |
-| `installation` 확정을 스레드 활성화 뒤로 | `startIfPermitted` 가 비동기가 되어 bootstrap 의 설치 순서 계약이 흐려진다 |
+| Attach to the main run loop | Firing during a main stall is structurally impossible |
+| No fallback | If HID creation is refused, the safety mechanism silently disappears entirely |
+| A three-step ladder: HID active → HID listenOnly → session | listenOnly cannot swallow, so the combo leaks and one more state appears. Pre-emptive complexity |
+| On fallback, link main and kill tap reinstalls | Breaks the invariant of not sharing a lifecycle |
+| Dedicated watchdog polling for the kill tap | Overdefence against a failure mode that does not exist |
+| Bounded retry with `CFRunLoopTimer` | A repeating timer holds the run loop and breaks the lifetime contract (experiment: without the timer the thread exits, with it the thread is still alive after 3 s). Working around it with self-rescheduling has no expected value given the premise above |
+| Exit the thread immediately when enabling fails | Departs from the single lifetime contract |
+| Settle `installation` after the thread enables | `startIfPermitted` becomes asynchronous and blurs bootstrap's install-order contract |

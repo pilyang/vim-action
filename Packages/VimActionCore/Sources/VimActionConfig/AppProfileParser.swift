@@ -1,15 +1,15 @@
 import VimEngine
 import Yams
 
-/// `profiles/<bundle-id>.yaml` 한 파일을 읽는다.
+/// Reads a single `profiles/<bundle-id>.yaml` file.
 enum AppProfileParser {
-    /// 유효한 scroll 값의 범위. 스크롤은 줄 수 × 카운트로 곱해지는 증폭 축이라 상한이 있다.
-    /// 상한 200은 세로 모니터에 작은 폰트를 쓴 뷰포트도 덮고, 최악 조합 200 × 33(스크롤
-    /// 카운트 상한) = 6,600타도 청크 게시와 중단 래치가 감당한다. 양수 검증만으로는
-    /// `2000` 같은 오타 폭주가 남는다.
+    /// The range of valid scroll values. Scroll is an amplifying axis multiplied as line count × count, so it is capped.
+    /// The cap of 200 covers even a viewport on a portrait monitor with a small font, and the worst combination of 200 × 33 (the
+    /// scroll count cap) = 6,600 strokes is still handled by chunked posting and the abort latch. Checking for positive values alone
+    /// would still let a typo like `2000` run away.
     static let scrollLineRange = 1...200
 
-    /// disable을 뜻하는 매핑 값. 소문자만 유효하다(대소문자 관용 없음).
+    /// The mapping value meaning disable. Only lowercase is valid (no case tolerance).
     private static let disabledKeyword = "disabled"
 
     static func parse(_ yaml: String, file: String) -> ParseOutcome<AppProfile> {
@@ -35,9 +35,9 @@ enum AppProfileParser {
             case "name":
                 name = stringValue(of: value, at: path, collector)
             case "strategy":
-                // 어휘 밖 값은 **항목 단위 warn+무시**다 — 형제 필드와 파일이 생존한다.
-                // 아직 없는 값(`per_element` 시대의 무엇이든)을 미리 써 둔 파일이 배포 순간
-                // 통째로 깨지지 않게 하는 것이 요점이다.
+                // A value outside the vocabulary is **warn + ignore per entry** — sibling fields and the file survive.
+                // The point is that a file written ahead of time with a value that does not exist yet (anything from the
+                // `per_element` era) does not break wholesale the moment it ships.
                 if let raw = stringValue(of: value, at: path, collector) {
                     if let parsed = ProfileStrategy(rawValue: raw) {
                         strategy = parsed
@@ -46,7 +46,7 @@ enum AppProfileParser {
                     }
                 }
             case "keyboard_family":
-                // `strategy`와 같은 규칙이다 — 어휘 밖 값은 항목 warn+무시.
+                // Same rule as `strategy` — a value outside the vocabulary is warn + ignore for that entry.
                 if let raw = stringValue(of: value, at: path, collector) {
                     if let parsed = KeyboardFamily(rawValue: raw) {
                         keyboardFamily = parsed
@@ -70,7 +70,7 @@ enum AppProfileParser {
                 }
             case "motions":
                 forEachEntry(of: value, at: path, collector) { name, value, path in
-                    // append 전용 이름은 여기 없다 — base 모션 재정의를 상속하므로 미지 이름이다.
+                    // Append-only names are not here — they inherit the base motion override, so they are unknown names.
                     guard let motion = MotionVocabulary.byName[name] else { return false }
                     if let override = override(of: value, at: path, collector) {
                         motions[motion] = override
@@ -83,8 +83,8 @@ enum AppProfileParser {
                     guard let override = override(of: value, at: path, collector) else {
                         return true
                     }
-                    // 자기 키가 없는 액션(`scroll`)의 시퀀스는 교체할 대상이 없다 — 미지
-                    // 값과 같은 warn+무시로 접는다. disable은 모든 액션에서 유효하다.
+                    // A sequence for an action with no key of its own (`scroll`) has nothing to replace — fold it into the
+                    // same warn + ignore as an unknown value. Disable is valid for every action.
                     if case .strokes = override, !action.hasOwnKey {
                         collector.warn(path, .invalidValue(describe(value)))
                         return true
@@ -93,7 +93,7 @@ enum AppProfileParser {
                     return true
                 }
             default:
-                return false  // per_element 등 남은 M5 필드가 여기로 접힌다 (PR-E)
+                return false  // remaining M5 fields such as per_element fold into this (PR-E)
             }
             return true
         }
@@ -110,8 +110,8 @@ enum AppProfileParser {
         return .parsed(profile, collector.warnings)
     }
 
-    /// `motions:`·`actions:` 값 — 시퀀스이거나 `disabled`다. 스칼라를 먼저 갈라야 하는 이유:
-    /// Yams의 `Node.string`은 어떤 스칼라에도 non-nil이라 "문자열인가"로는 구분되지 않는다.
+    /// A `motions:` or `actions:` value — either a sequence or `disabled`. Why the scalar has to be split off first:
+    /// Yams's `Node.string` is non-nil for any scalar, so "is it a string" cannot tell them apart.
     private static func override(
         of node: Node, at path: String, _ collector: WarningCollector
     ) -> ConfigOverride? {
@@ -121,7 +121,7 @@ enum AppProfileParser {
         return keyStrokes(of: node, at: path, collector).map(ConfigOverride.strokes)
     }
 
-    /// 값이 `disabled` 키워드인가. 아니면 경고 후 false.
+    /// Whether the value is the `disabled` keyword. Otherwise warns and returns false.
     private static func isDisabled(
         _ node: Node, at path: String, _ collector: WarningCollector
     ) -> Bool {

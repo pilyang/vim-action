@@ -1,26 +1,26 @@
-# Normal mode exit 키 허용목록 — "선택한 조합에서만 Insert 전환"
+# Normal mode exit key allowlist — "switch to Insert only for the chosen combinations"
 
-## 목표
+## Goal
 
-`Exit Normal mode on ⌘/⌥ shortcuts` 설정을 전체 on/off 이분법에서, **기본은 전환 안 함 + 사용자가 등록한 키 조합에서만 Normal → Insert 자동 전환**하는 형태로 고도화한다. 등록은 텍스트 입력이 아니라 **원하는 키 조합을 직접 눌러서** 추가하는 UI로 한다.
+Develop the `Exit Normal mode on ⌘/⌥ shortcuts` setting from a global on/off into this form: **by default no switch, and the automatic Normal → Insert switch happens only for key combinations the user has registered**. Registering is done in a UI where the user **presses the wanted key combination directly**, not by typing text.
 
-## 완료된 것
+## Done
 
-- 없음 (미착수 — 예정 기록용 플랜)
+- None (not started — a plan recorded for later)
 
-## 남은 것
+## Remaining
 
-- [ ] 현재 토글(`SettingsView.swift`의 `isNormalModeEscapeEnabled`)과 엔진 쪽 escape 판정 지점 파악
-- [ ] 설정 모델 설계: 기존 on/off와 새 허용목록의 관계(기존 사용자 설정 이관 포함) 결정
-- [ ] 설정 UI: "Normal mode exit 키 추가하기" → 키 조합 직접 입력(캡처) → 등록 / 목록에서 삭제
-- [ ] 엔진·실행 경로 반영 및 테스트
+- [ ] Find the current toggle (`isNormalModeEscapeEnabled` in `SettingsView.swift`) and where the engine checks escape
+- [ ] Settings model design: decide how the existing on/off relates to the new allowlist (including migrating existing user settings)
+- [ ] Settings UI: "Add a Normal mode exit key" → enter the key combination directly (capture) → register / delete from the list
+- [ ] Apply to the engine and execution path, with tests
 
-## 진행 중 컨텍스트
+## Context in progress
 
-미착수. 아직 아무 설계도 확정되지 않았고, 구현 방식은 착수 시점에 정한다.
+Not started. No design is settled yet; how to implement it is decided when the work starts.
 
-기록 시점 사실관계만: 현재는 `SettingsView.swift:118`의 단일 토글 하나뿐이고, 켜면 ⌘/⌥ 단축키 뒤 Insert로 복귀, 끄면 Normal 유지 + 단축키는 앱으로 통과한다.
+Facts at the time of recording only: today there is just the single toggle at `SettingsView.swift:118`. On, it returns to Insert after a ⌘/⌥ shortcut; off, it stays in Normal and the shortcut passes through to the app.
 
-## 관련 링크
+## Related links
 
-- 없음
+- None

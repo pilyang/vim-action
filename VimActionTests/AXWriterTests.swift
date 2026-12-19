@@ -9,17 +9,17 @@ import Testing
 
 @testable import VimAction
 
-/// 쓰기 seam이 받은 인자 한 벌. `AXUIElement`·`CFTypeRef`가 비-`Sendable`이라 값 타입으로
-/// 모아 두고 `nonisolated(unsafe)`로 관측한다 (테스트는 단일 스레드 동기 호출이다).
+/// One set of arguments received by the write seam. `AXUIElement` and `CFTypeRef` are not `Sendable`,
+/// so they are gathered as a value type and observed through `nonisolated(unsafe)` (the tests are single-threaded synchronous calls).
 private struct WriteCall {
     let element: AXUIElement
     let attribute: String
     let value: CFTypeRef
 }
 
-/// 실기기 AX 없이 쓰기 seam을 관측하는 가짜 — `ViewportReaderTests`의 `recordingReader`와
-/// 같은 형태다. **여기서는 seam 대체가 안전장치이기도 하다**: 진짜 구현이 붙으면 테스트가
-/// 개발자의 실제 문서에 선택 범위를 써 넣는다.
+/// A fake that observes the write seam without real AX — the same shape as `recordingReader` in
+/// `ViewportReaderTests`. **Here, replacing the seam is also a safeguard**: with the real implementation
+/// attached, the tests would write a selection range into the developer's actual document.
 private func recordingWriter(
     returning error: AXError = .success,
     onWrite: @escaping @Sendable (WriteCall) -> Void
@@ -30,15 +30,15 @@ private func recordingWriter(
     }
 }
 
-/// 테스트용 요소. `AXUIElementCreateApplication`은 **메시징이 아니라 순수 로컬 생성**이라
-/// TCC 없이 만들어지고, 뒤따르는 메시징은 seam이 가로채므로 실 AX 트리에 닿지 않는다
-/// (존재하지 않는 pid를 쓰는 `ExecutionWiringTests`의 관례와 같은 편).
+/// Test element. `AXUIElementCreateApplication` is **a purely local construction, not messaging**, so
+/// it is created without TCC, and the messaging that follows is intercepted by the seam, so it never
+/// reaches the real AX tree (in the same spirit as the `ExecutionWiringTests` convention of a nonexistent pid).
 private func testElement(pid: pid_t = 99_999) -> AXUIElement {
     AXUIElementCreateApplication(pid)
 }
 
-/// `AXValue`에서 `CFRange`를 되꺼낸다 — 편의 메서드가 만든 값의 **타입과 내용**을 함께 본다.
-/// 타입 확인이 빠지면 다른 `AXValue`(`.cgPoint` 등)를 만들어도 단언이 통과한다.
+/// Extracts the `CFRange` back out of an `AXValue` — checks both the **type and content** of the value the convenience method built.
+/// Without the type check, the assertion would pass even if a different `AXValue` (`.cgPoint` etc.) were built.
 private func cfRange(from value: CFTypeRef) -> CFRange? {
     guard CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
     let axValue = value as! AXValue
@@ -48,11 +48,11 @@ private func cfRange(from value: CFTypeRef) -> CFRange? {
     return range
 }
 
-/// AX 속성 쓰기 통로의 계약 — **인자를 가공 없이 전달하고 `AXError`를 가공 없이 돌려준다**.
-/// 분류·삼킴이 통로 안에서 일어나지 않는다는 것이 여기서 고정되고, 그것이 어댑터 쪽
-/// 분류 순수 함수의 전제가 된다.
+/// The contract of the AX attribute write channel — **it passes arguments through untouched and returns the `AXError` untouched**.
+/// This pins down that classification and swallowing do not happen inside the channel, which is the premise
+/// of the pure classification function on the adapter side.
 struct AXWriterTests {
-    @Test("만들기만 해서는 쓰지 않는다")
+    @Test("Constructing alone does not write")
     func constructionDoesNotWrite() {
         nonisolated(unsafe) var writes = 0
         let writer = recordingWriter { _ in writes += 1 }
@@ -62,9 +62,9 @@ struct AXWriterTests {
         #expect(writes == 0)
     }
 
-    /// 수신 요소가 **같은 핸들**인 것이 계약의 핵심이다 — 읽기와 쓰기가 같은 요소를 써야
-    /// 그 사이 포커스가 옮겨간 경우 엉뚱한 요소에 범위를 써 넣는 창이 닫힌다.
-    @Test("요소·속성 이름·값을 가공 없이 그대로 넘긴다")
+    /// The receiving element being **the same handle** is the core of the contract — reads and writes must
+    /// use the same element so that the window for writing a range into the wrong element, if focus moved in between, is closed.
+    @Test("Passes the element, attribute name and value through untouched")
     func writePassesArgumentsThrough() {
         nonisolated(unsafe) var calls: [WriteCall] = []
         let writer = recordingWriter { calls.append($0) }
@@ -79,7 +79,7 @@ struct AXWriterTests {
         #expect(calls.first.map { CFEqual($0.value, value) } == true)
     }
 
-    @Test("편의 메서드는 AXSelectedTextRange에 cfRange 타입 AXValue를 쓴다")
+    @Test("The convenience method writes an AXValue of type cfRange to AXSelectedTextRange")
     func selectedTextRangeConvenienceWritesCFRange() {
         nonisolated(unsafe) var calls: [WriteCall] = []
         let writer = recordingWriter { calls.append($0) }
@@ -95,9 +95,9 @@ struct AXWriterTests {
         #expect(range?.length == 5)
     }
 
-    /// 길이 0은 선택이 아니라 **캐럿**이다 — AX 어댑터의 모션이 전부 이 형태라 빈 범위가
-    /// 통로에서 걸러지지 않는 것이 계약이다.
-    @Test("길이 0 범위(캐럿)도 그대로 나간다")
+    /// A length of 0 is not a selection but a **caret** — every motion of the AX adapter takes this form, so the
+    /// contract is that an empty range is not filtered out in the channel.
+    @Test("A zero-length range (caret) goes out as is")
     func caretRangeIsWrittenAsIs() {
         nonisolated(unsafe) var calls: [WriteCall] = []
         let writer = recordingWriter { calls.append($0) }
@@ -110,10 +110,10 @@ struct AXWriterTests {
         #expect(range?.length == 0)
     }
 
-    /// **분류는 이 타입의 책임이 아니다.** 어느 코드도 통로에서 접히거나 삼켜지지 않음을
-    /// 스윕으로 고정한다 — 화이트리스트 분류(미지원 스킵 / 경합 스킵 / 실보고 / 관측 전용)가
-    /// 갈라야 할 코드들이 어댑터까지 온전히 도착한다는 뜻이다.
-    @Test("주입한 AXError가 가공 없이 그대로 반환된다")
+    /// **Classification is not this type's responsibility.** A sweep pins down that no code is folded or swallowed
+    /// in the channel — meaning the codes the whitelist classification (unsupported skip / contention skip / real report / observation only)
+    /// must sort all arrive intact at the adapter.
+    @Test("An injected AXError is returned untouched")
     func injectedErrorIsReturnedVerbatim() {
         let codes: [AXError] = [
             .success, .failure, .illegalArgument, .invalidUIElement, .cannotComplete,
@@ -126,14 +126,14 @@ struct AXWriterTests {
             #expect(
                 writer.writeSelectedTextRange(testElement(), NSRange(location: 0, length: 1))
                     == code,
-                "편의 메서드도 코드를 접지 않는다")
+                "The convenience method does not fold the code either")
         }
     }
 
-    /// 쓰기는 게시 직렬 큐 위에서만 일어난다 — 읽기 seam 2종과 같은 계약이고, 같은 이유로
-    /// 홉이 없어야 한다(홉이 생기면 "읽기·계산·쓰기가 같은 큐에서 동기"라는 전제가 깨져
-    /// keyboard 경로의 낡은 읽기 문제가 AX 경로에도 생긴다).
-    @Test("쓰기는 부른 큐 위에서 동기로 실행된다 — 홉 없음")
+    /// Writes happen only on the posting serial queue — the same contract as the two read seams, and for the same reason
+    /// there must be no hop (a hop would break the premise that "read, compute and write run synchronously on the same queue",
+    /// and the stale-read problem of the keyboard path would appear on the AX path too).
+    @Test("Writes run synchronously on the calling queue — no hop")
     func writeRunsSynchronouslyOnTheCallingQueue() {
         let key = DispatchSpecificKey<String>()
         let queue = DispatchQueue(label: "dev.pilyang.VimActionTests.axWritePosting")
@@ -154,7 +154,7 @@ struct AXWriterTests {
         }
         #expect(finished.wait(timeout: .now() + 5) == .success)
 
-        #expect(observedQueue == "posting", "쓰기가 부른 큐를 벗어났다")
-        #expect(observedMainThread == false, "AX는 메인 스레드에 들어오지 않는다")
+        #expect(observedQueue == "posting", "The write left the calling queue")
+        #expect(observedMainThread == false, "AX never enters the main thread")
     }
 }

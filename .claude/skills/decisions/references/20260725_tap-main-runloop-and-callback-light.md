@@ -1,32 +1,32 @@
-# 탭은 메인 런루프에 두고 콜백 경량 불변식으로 생존을 지킨다
+# The tap stays on the main run loop, and a light-callback invariant keeps it alive
 
-- **결정일**: 2026-07-25
+- **Decided**: 2026-07-25
 
-## 결정
+## Decision
 
-- 메인 `CGEventTap` 의 run-loop 소스는 메인 런루프에 둔다. 전용 CFRunLoop 스레드로 옮기지 않는다
-- 콜백의 동기 구간은 `KeyTranslator` 번역 + 순수 엔진 step + 캐시된 컨텍스트 읽기로 제한한다. 블로킹할 수 있는 호출(AX 등)은 콜백에 들이지 않는다
-- 포커스 계열·앱 게이트·auto 판정은 알림 경로가 캐시를 갱신하고 콜백은 캐시만 읽는다. 실행(AX 쓰기·합성 이벤트 게시)은 콜백이 삼킴/통과를 반환한 뒤 콜백 밖 직렬 큐에서 한다
-- 이 결정은 메인 탭 한정이다. 킬스위치 탭은 메인 스톨 중에도 배달돼야 해서 전용 스레드에 있다
-- 전용 스레드 전환은 셋이 **모두** 성립할 때만 다시 검토한다: ① 디스패처 배포 후 스톨발 `tapDisabledBy*` 비활성화가 실측으로 유의미 ② 콜백 경량 불변식으로 지울 수 없는 잔여 스톨 ③ TIS 오프메인 번역 경로(레이아웃 프리웜 스냅샷) 실증
-- 별도로, 메인에 상시 부하(실시간 오버레이 UI 등)가 생기면 위 조건과 무관하게 재검토한다
+- The run-loop source of the main `CGEventTap` stays on the main run loop. It does not move to a dedicated CFRunLoop thread
+- The synchronous part of the callback is limited to `KeyTranslator` translation + a pure engine step + reads of cached context. Calls that can block (AX and the like) are kept out of the callback
+- The focus family, the app gate and the auto verdict are cached by notification paths, and the callback only reads the cache. Execution (AX writes, posting synthetic events) happens on a serial queue outside the callback, after the callback has returned swallow/pass-through
+- This decision is limited to the main tap. The kill switch tap must be delivered even during a main stall, so it lives on a dedicated thread
+- Moving to a dedicated thread is reconsidered only when **all** three hold: ① after the dispatcher ships, stall-induced `tapDisabledBy*` disables are measured to be significant ② residual stalls that the light-callback invariant cannot remove ③ an off-main TIS translation path (a layout pre-warm snapshot) is proven
+- Separately, if a constant load appears on main (a real-time overlay UI and the like), reconsider regardless of the conditions above
 
-## 근거
+## Reasons
 
-- OS 탭 타임아웃(~1초)은 콜백이 어느 스레드에서 돌든 이벤트 단위로 발동한다. 전용 스레드가 고치는 것은 "무관한 메인 스톨이 가벼운 콜백을 굶기는" 경우뿐이고, 콜백 자체가 느리면 어느 스레드에서든 탭이 꺼진다
-- 그래서 탭 생존을 지키는 수단은 스레드 배치가 아니라 블로킹 호출을 콜백에 들이지 않는 것이다. 같은 스레드의 동기 AX 호출은 타이머로 끊을 수 없다
-- LSUIElement 메뉴바 앱이라 메인은 평소 유휴다. 실측(2026-07-21~25, 4일 실사용)에서 스톨발 `tapDisabledBy*` 비활성화 0건
-- 단, 이 0건은 콜백이 가벼워서 나온 값이다. 유지의 근거는 측정이 아니라 "콜백을 계속 가볍게 둘 수 있다"는 설계다
-- 실패 모드가 양성으로 degrade 한다: 타이핑 ≤1초 지연 → OS 가 탭 off → 키 즉시 통과(Vim 기능만 일시 정지). 복구는 워치독이 한다. 키보드 인질 상태는 생기지 않는다
-- 조건 ③ 이 필요한 이유: TIS 는 메인 스레드를 요구한다. 오프메인 번역 경로 없이 탭만 옮기면 메인 커플링이 그대로 돌아온다
-- 전환 비용이 실코드에서 크다: `MainActor.assumeIsolated` 제거에 따른 nonisolated 연쇄(엔진 격리·mode 메인 홉), `KeyTranslator` TIS 프리웜 재구성
-- 숨은 결합도 둘 있다: 토글 didSet → 엔진 재생성의 메인 고정(설정 SSOT 불변식과 충돌), 콜백 최상단 `isInterceptionEnabled` 읽기의 원자 미러. 스레딩 버그는 스톨보다 디버깅이 어렵다
-- 온스크린 인디케이터는 "메인 상시 부하" 조건을 피하도록 이벤트 기반 갱신·AX 메인 밖으로 설계됐다
+- The OS tap timeout (~1 s) fires per event, whatever thread the callback runs on. A dedicated thread fixes only the case of "an unrelated main stall starving a light callback"; if the callback itself is slow, the tap is turned off on any thread
+- So what keeps the tap alive is not thread placement but keeping blocking calls out of the callback. A synchronous AX call on the same thread cannot be cut off by a timer
+- As an LSUIElement menu-bar app, main is normally idle. Measured (2026-07-21~25, 4 days of real use): 0 stall-induced `tapDisabledBy*` disables
+- But that 0 is the result of the callback being light. The ground for keeping it is not the measurement but the design: "the callback can be kept light"
+- The failure mode degrades benignly: typing delayed ≤1 s → the OS turns the tap off → keys pass straight through (only the Vim features pause). The watchdog recovers. The keyboard is never held hostage
+- Why condition ③ is needed: TIS requires the main thread. Moving only the tap without an off-main translation path brings the main coupling right back
+- The cost of moving is large in the real code: the nonisolated cascade from removing `MainActor.assumeIsolated` (engine isolation, main hops for mode), and rebuilding the `KeyTranslator` TIS pre-warm
+- There are also two hidden couplings: the toggle didSet → engine rebuild is pinned to main (conflicts with the config SSOT invariant), and the read of `isInterceptionEnabled` at the very top of the callback would need an atomic mirror. Threading bugs are harder to debug than stalls
+- The on-screen indicator was designed with event-driven updates and AX off main to avoid the "constant load on main" condition
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| 전용 CFRunLoop 스레드로 선제 전환 (디스패처 전) | 타임아웃이 스레드와 무관해 헤드라인 이득이 없고, 시나리오가 희귀하며 전환 비용·신규 리스크가 크다. "할 거라면 디스패처 전이 반경이 작다"는 참이지만 기각 이유는 시점이 아니라 필요성이다 |
-| 전용 스레드로 AX 를 흡수 | 타임아웃이 스레드를 따라온다 |
-| 콜백 안 동기 AX + 3ms 타임아웃 캡을 신뢰 | 캡이 실측 없는 추정값이었고, 이후 실측에서 콜드 앱 6/6 실패해 50ms 로 바뀌었다 ([20260802_ax-reads-off-main-50ms-timeout.md](20260802_ax-reads-off-main-50ms-timeout.md)) |
+| Move pre-emptively to a dedicated CFRunLoop thread (before the dispatcher) | The timeout does not depend on the thread, so there is no headline gain; the scenario is rare, and the cost of moving and the new risk are large. "If it is to be done, the blast radius is smaller before the dispatcher" is true, but the reason for rejection is need, not timing |
+| Absorb AX into a dedicated thread | The timeout follows the thread |
+| Trust synchronous AX in the callback with a 3 ms timeout cap | The cap was an unmeasured estimate; later measurement saw cold apps fail 6/6 and it became 50 ms ([20260802_ax-reads-off-main-50ms-timeout.md](20260802_ax-reads-off-main-50ms-timeout.md)) |

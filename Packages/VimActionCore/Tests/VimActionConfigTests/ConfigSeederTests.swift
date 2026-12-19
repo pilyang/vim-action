@@ -18,7 +18,7 @@ private func seed(_ fileSystem: InMemoryFileSystem) -> [String: ConfigSeeder.Out
     ).seed(config: bundledConfig, profiles: bundledProfiles)
 }
 
-@Test("파일이 없으면 전부 복사한다")
+@Test("copies everything when no files exist")
 func seedsMissingFiles() {
     let fileSystem = InMemoryFileSystem()
 
@@ -29,10 +29,10 @@ func seedsMissingFiles() {
     #expect(fileSystem.files[slackPath] == bundledProfiles.values.first)
 }
 
-/// "이미 있으면 그대로 유지"가 이 계층의 핵심 계약이다 — 사용자가 고친 내용을 절대 덮지 않는다.
-@Test("이미 있는 파일은 내용을 보지 않고 그대로 둔다")
+/// "Keep it as is if it already exists" is this layer's core contract — it never overwrites what the user edited.
+@Test("an existing file is left as is without looking at its contents")
 func keepsExistingFilesUntouched() {
-    let userEdited = "apps: { com.microsoft.VSCode: true }  # 내가 되켰다"
+    let userEdited = "apps: { com.microsoft.VSCode: true }  # turned it back on myself"
     let fileSystem = InMemoryFileSystem(files: [configPath: userEdited])
 
     let outcomes = seed(fileSystem)
@@ -41,7 +41,7 @@ func keepsExistingFilesUntouched() {
     #expect(fileSystem.files[configPath] == userEdited)
 }
 
-@Test("두 번째 시딩은 아무것도 바꾸지 않는다")
+@Test("a second seeding changes nothing")
 func seedingIsIdempotent() {
     let fileSystem = InMemoryFileSystem()
 
@@ -51,7 +51,7 @@ func seedingIsIdempotent() {
     #expect(outcomes == [configPath: .skippedExisting, slackPath: .skippedExisting])
 }
 
-@Test("쓰기 전에 상위 디렉터리를 만든다")
+@Test("creates parent directories before writing")
 func createsParentDirectories() {
     let fileSystem = InMemoryFileSystem()
 
@@ -60,8 +60,8 @@ func createsParentDirectories() {
     #expect(fileSystem.directories == [root, profilesDirectory])
 }
 
-/// 쓰기 실패는 throw가 아니라 값이다 — 시딩 실패가 앱 시작을 막으면 안 된다.
-@Test("쓰기 실패는 그 파일만 failed로 보고한다")
+/// A write failure is a value, not a throw — a seeding failure must not block app launch.
+@Test("a write failure reports only that file as failed")
 func reportsWriteFailurePerFile() {
     let fileSystem = InMemoryFileSystem()
     fileSystem.unwritablePaths = [configPath]
@@ -72,7 +72,7 @@ func reportsWriteFailurePerFile() {
     #expect(fileSystem.files[slackPath] != nil)
 }
 
-@Test("동봉할 내용이 없으면 아무것도 하지 않는다")
+@Test("does nothing when there is no bundled content")
 func seedsNothingWithoutBundledContent() {
     let fileSystem = InMemoryFileSystem()
 

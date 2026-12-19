@@ -1,9 +1,9 @@
-/// 파싱이 끝난 설정 스냅샷.
+/// A parsed config snapshot.
 ///
-/// 병합은 없다 — 사용자 파일이 곧 최종값이고, 번들 기본값은 시딩된 초기 내용일 뿐이다.
+/// There is no merging — the user's file is the final value, and the bundled defaults are only the seeded initial content.
 public struct ConfigSnapshot: Hashable, Sendable {
     public let global: GlobalConfig
-    /// bundle-id → 그 앱의 프로파일.
+    /// bundle-id → that app's profile.
     public let profiles: [String: AppProfile]
 
     public init(global: GlobalConfig = GlobalConfig(), profiles: [String: AppProfile] = [:]) {
@@ -14,21 +14,21 @@ public struct ConfigSnapshot: Hashable, Sendable {
 
 public struct ConfigLoadResult: Hashable, Sendable {
     public let snapshot: ConfigSnapshot
-    /// 항목 단위로 무시된 것들. 로깅은 소비자의 몫이다.
+    /// Entries ignored individually. Logging is the consumer's job.
     public let warnings: [ConfigWarning]
-    /// 통째 파싱에 실패한 파일들 — 스냅샷에서는 없는 것으로 취급됐다.
+    /// Files that failed to parse as a whole — the snapshot treats them as absent.
     public let errors: [ConfigError]
 }
 
-/// 설정 파일을 읽어 스냅샷을 만든다.
+/// Reads the config files and builds a snapshot.
 ///
-/// `Bundle`도 `FileManager`도 모른다 — 파일 접근은 주입된 클로저 seam으로만 한다.
+/// Knows neither `Bundle` nor `FileManager` — file access goes only through the injected closure seam.
 public struct ConfigLoader: Sendable {
-    /// 읽기 seam. 테스트는 인메모리 구현을 주입해 실제 `~/.config`를 건드리지 않는다.
+    /// Read seam. Tests inject an in-memory implementation so the real `~/.config` is never touched.
     public struct FileSystem: Sendable {
-        /// 경로의 텍스트. 없거나 읽을 수 없으면 nil (권한 문제 로깅은 앱 몫).
+        /// The text at the path. nil when missing or unreadable (logging permission problems is the app's job).
         public var readFile: @Sendable (String) -> String?
-        /// 디렉터리 안의 파일 **이름** 목록. 디렉터리가 없으면 빈 배열.
+        /// The file **names** in the directory. An empty array when the directory does not exist.
         public var listDirectory: @Sendable (String) -> [String]
 
         public init(
@@ -50,7 +50,7 @@ public struct ConfigLoader: Sendable {
         self.fileSystem = fileSystem
     }
 
-    /// 한 번 읽고 파싱한다. 핫 리로드는 이걸 다시 부르는 것이다.
+    /// Reads and parses once. Hot reload is calling this again.
     public func load() -> ConfigLoadResult {
         var warnings: [ConfigWarning] = []
         var errors: [ConfigError] = []
@@ -70,7 +70,7 @@ public struct ConfigLoader: Sendable {
             guard let yaml = fileSystem.readFile(path) else { continue }
 
             let outcome = AppProfileParser.parse(yaml, file: path)
-            // 통째 실패한 프로파일은 그 앱만 없는 것이 된다 — 나머지 앱은 영향받지 않는다.
+            // A profile that fails wholesale only makes that app absent — the other apps are unaffected.
             if let profile = outcome.value { profiles[bundleID] = profile }
             warnings += outcome.warnings
             if let error = outcome.error { errors.append(error) }
@@ -83,7 +83,7 @@ public struct ConfigLoader: Sendable {
         )
     }
 
-    /// 프로파일 파일명 → bundle-id. `.yaml`이 아닌 항목은 프로파일이 아니다(조용히 건너뛴다).
+    /// Profile file name → bundle-id. Entries that are not `.yaml` are not profiles (skipped silently).
     private static func bundleID(fromFileName fileName: String) -> String? {
         let suffix = ".yaml"
         guard fileName.hasSuffix(suffix), fileName.count > suffix.count else { return nil }

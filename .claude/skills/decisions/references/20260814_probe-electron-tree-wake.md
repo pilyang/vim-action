@@ -1,32 +1,32 @@
-# 프로브 콜드 실패 시 AXManualAccessibility 를 pid 당 1회 쓰고 백오프 재시도한다
+# On a cold probe failure, write AXManualAccessibility once per pid and retry with backoff
 
-- **결정일**: 2026-08-14
+- **Decided**: 2026-08-14
 
-## 결정
+## Decision
 
-- 콜드 형태 실패(요소 없음·`AXSelectedTextRange` 미노출·읽기 실패)면 그 앱 요소에 `AXManualAccessibility=true` 를 pid 당 1회 쓰고 재시도한다
-- settable=false 단독과 기하 탈락은 확정 답변이라 기상·재시도하지 않는다
-- 기상을 쓴 실행은 재시도 4회, 대기는 200·400·800·1600ms 백오프(누적 ~3s)다. 이미 깨운 앱의 재프로브는 2회다
-- 모두 프로브 전용 큐 위라 실행 경로 지연은 없다. 기상 대상은 프로브 트리거(그 앱의 첫 vim 키)가 닿은 auto 앱뿐이다
+- On a cold-shaped failure (no element, `AXSelectedTextRange` not exposed, read failure), write `AXManualAccessibility=true` to that app's element once per pid and retry
+- settable=false alone and a geometry rejection are definite answers, so they get no wake and no retry
+- A run that used the wake retries 4 times, waiting with a 200, 400, 800 and 1600ms backoff (~3s in total). A re-probe of an app already woken retries 2 times
+- All of this runs on the probe's dedicated queue, so the execution path sees no latency. The only wake targets are auto apps that the probe trigger (that app's first vim key) has reached
 
-## 근거
+## Reasons
 
-- 실측(2026-08-13, 프로브 CLI): "Slack·VS Code 는 포커스 요소를 노출하지 않는다"는 잠든 트리에서 잰 값이었다. 깨어난 Slack 은 `AXTextArea` 를 노출하고 선택 범위 쓰기 왕복 10/10, 쓰기 p50 0.19ms, 수렴 p50 10.57ms·max 12.52ms 였다. 최전면일 때만 포커스 요소를 보고한다
-- 실측(2026-08-14, 릴리스 도그푸딩): opt-in Slack 프로브가 2회 연속 읽기·쓰기 계층에서 탈락했다. 같은 시각 유휴 Slack 을 CLI 로 재면 50ms 예산에서 전 계층 통과(읽기 0.1~2.6ms)였다
-- 원인은 Chromium auto-disable 의 "반콜드"다: AX 클라이언트 접촉이 끊기면 요소·속성 목록은 잡히는데 본문 읽기만 콜드이고, 첫 읽기가 시작시킨 활성화는 완료까지 수 초가 걸린다. 트리거를 요소 실증 실패로 한정하면 이 형태에서 기상이 나가지 않는다
-- 명시 쓰기를 고른 이유: VimAction 상주에 따른 암묵 기상에 맡기면 같은 앱이 세션마다 다른 판정을 받는다("어제는 되던 앱"). 명시 쓰기는 판정을 결정적으로 만들고, auto-disable 자체를 막아 다음 재프로브가 웜 트리를 만난다
-- 비례성: 트리거가 그 앱의 첫 vim 키라 a11y 트리 구성 부담은 사용자가 실제로 VimAction 을 쓰는 앱에만 생긴다. 비-Electron 앱에는 무해한 에러다
-- 백오프 값은 Chromium 트리 빌드 수 초를 덮되 큐 점유를 ~3s 로 바운드한 도그푸딩 조절값이다
-- 기상 뒤에도 Slack 은 untrusted 로 남는다. Slack 의 입력 요소가 문서 끝을 포함하는 `AXStringForRange` 범위를 `noValue` 로 거부해 실행 경로의 창 읽기가 실제로 실패하기 때문이라 정직한 판정이다(2026-08-14 재검증). Heynote 도 같고, 같은 Chromium 인 Google Docs 는 거부하지 않는다 — Chromium 공통 성질이 아니다
-- 트리거와 기상 대상의 수명은 [20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md](20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md), 기상 탈락에서 기하를 뺀 이유는 [20260818_auto-probe-default-deny-signals.md](20260818_auto-probe-default-deny-signals.md)
+- Measured (2026-08-13, probe CLI): "Slack and VS Code do not expose a focused element" had been measured on sleeping trees. A woken Slack exposes `AXTextArea`, with selection range write round trips 10/10, write p50 0.19ms, convergence p50 10.57ms and max 12.52ms. It reports the focused element only while frontmost
+- Measured (2026-08-14, release dogfooding): an opt-in Slack probe was rejected at the read/write layer twice in a row. Measuring an idle Slack through the CLI at the same moment passed every layer within the 50ms budget (reads 0.1~2.6ms)
+- The cause is the "half-cold" state of Chromium auto-disable: once AX client contact stops, the element and the attribute list are still there but reading the body is cold, and the activation that the first read starts takes several seconds to complete. Limiting the trigger to an element proof failure means no wake goes out in this shape
+- Why an explicit write: leaving it to the implicit wake that comes from VimAction being resident gives the same app a different verdict per session ("the app that worked yesterday"). An explicit write makes the verdict deterministic and blocks auto-disable itself, so the next re-probe meets a warm tree
+- Proportionality: the trigger is that app's first vim key, so the cost of building the a11y tree falls only on apps where the user actually uses VimAction. For non-Electron apps it is a harmless error
+- The backoff values are a dogfooding tuning value that covers Chromium's several-second tree build while bounding queue occupancy at ~3s
+- Even after the wake, Slack stays untrusted. Slack's input element rejects an `AXStringForRange` range that includes the end of the document with `noValue`, so the window read on the execution path really fails, and the verdict is honest (re-verified 2026-08-14). Heynote is the same, while Google Docs, also Chromium, does not reject it — it is not a common Chromium property
+- The lifetime of the trigger and of the wake targets is in [20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md](20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md); why geometry was taken out of the wake-eligible rejections is in [20260818_auto-probe-default-deny-signals.md](20260818_auto-probe-default-deny-signals.md)
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| 기상 안 함 | 근거였던 "수혜 앱 0"이 잠든 트리 측정이라 순환이었다. 암묵 기상에 맡기면 비결정적이다 |
-| 기상 트리거를 요소 실증 실패로 한정 | 반콜드에서 기상이 나가지 않는다(도그푸딩 2회 재현) |
-| 앱 활성화마다 전 앱 기상 | vim 키를 안 쓰는 앱까지 a11y 비용을 지운다 |
-| 프로브 시작 전 무조건 기상 | 신호를 보기 전 개입이라 비례성이 깨지고 비-Electron 앱마다 헛쓰기가 나간다 |
-| 기상 없이 재시도 예산만 연장 | 앱이 다시 잠들면 같은 레이스가 반복된다 |
-| 읽기 타임아웃 50ms 상향 | 웜 트리는 0.1~2.6ms 로 응답한다. 원인은 활성화 지연이고, 실행 경로와 공유하는 값이라 부작용 반경이 크다 |
+| No wake | Its ground, "0 apps benefit", was measured on sleeping trees, so it was circular. Leaving it to the implicit wake is nondeterministic |
+| Limit the wake trigger to an element proof failure | No wake goes out when half-cold (reproduced twice in dogfooding) |
+| Wake every app on every app activation | Imposes the a11y cost even on apps that do not use vim keys |
+| Always wake before the probe starts | Intervenes before seeing a signal, which breaks proportionality and sends a useless write to every non-Electron app |
+| Extend only the retry budget, without a wake | When the app falls asleep again, the same race repeats |
+| Raise the 50ms read timeout | A warm tree answers in 0.1~2.6ms. The cause is the activation delay, and the value is shared with the execution path, so the blast radius is large |

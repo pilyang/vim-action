@@ -1,14 +1,14 @@
-/// 엔진이 입력 키 이벤트를 어떻게 처리하라고 탭 계층에 지시하는 결정.
+/// The engine's instruction to the tap layer on how to handle an incoming key event.
 public enum EventDecision: Hashable, Sendable {
-    /// 이벤트를 삼킨다 — 원본 키 입력이 최전면 앱에 전달되지 않는다.
+    /// Swallow the event — the original key input is not delivered to the frontmost app.
     case swallow
-    /// 이벤트를 통과시킨다 — 엔진이 관여하지 않고 원본 그대로 앱에 전달된다.
+    /// Pass the event through — the engine stays out and the original reaches the app unchanged.
     case passthrough
-    /// 원본을 대체한다 — 삼킨 뒤 `actions`가 대신 실행된다.
+    /// Replace the original — swallow it, then run `actions` in its place.
     case replace
 }
 
-/// `handle(_:)` 한 번의 결과: 이 키를 어떻게 처리할지와, 실행할 추상 동작들.
+/// The result of one `handle(_:)` call: how to handle this key, and the abstract actions to run.
 public struct EngineOutput: Hashable, Sendable {
     public var decision: EventDecision
     public var actions: [VimAction]
@@ -18,11 +18,11 @@ public struct EngineOutput: Hashable, Sendable {
         self.actions = actions
     }
 
-    /// 원본 키를 앱에 그대로 흘려보낸다 (엔진 미관여).
+    /// Let the original key flow through to the app unchanged (engine not involved).
     public static let passthrough = EngineOutput(decision: .passthrough)
-    /// 원본 키를 삼킨다 (동작 없음 — 예: 모드 전환 키).
+    /// Swallow the original key (no action — e.g. a mode-switch key).
     public static let swallow = EngineOutput(decision: .swallow)
-    /// 원본 키를 삼키고 `actions`를 대신 실행한다 (예: 모션 키).
+    /// Swallow the original key and run `actions` in its place (e.g. a motion key).
     public static func replace(_ actions: [VimAction]) -> EngineOutput {
         EngineOutput(decision: .replace, actions: actions)
     }

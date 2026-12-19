@@ -1,31 +1,31 @@
-# 릴리스 파이프라인 — tag(v*) push 트리거.
+# Release pipeline — triggered by a tag (v*) push.
 #
-# 흐름: 릴리스 노트 추출(annotated tag 본문) → 빌드(Developer ID 서명, 1단계에서 확정한 오버라이드
-# 그대로) → DMG 패키징(create-dmg) → 공증(notarytool, ASC API 키) + 스테이플
-# → generate_appcast(EdDSA 서명 + 노트 임베드) → GitHub Release 업로드
+# Flow: extract the release notes (annotated tag body) → build (Developer ID signing, with the overrides settled in step 1
+# as they are) → package the DMG (create-dmg) → notarize (notarytool, ASC API key) + staple
+# → generate_appcast (EdDSA signature + embedded notes) → upload to the GitHub Release
 # → Homebrew cask bump (pilyang/homebrew-tap).
 #
-# 공증 자격증명은 Apple ID가 아니라 ASC API 키다(2FA와 무관하고 스코프가 좁다). 로컬 수동 릴리스는
-# 서명·공증·EdDSA 키 3종을 손으로 다뤄야 해서 정규 경로로는 쓰지 않는다.
+# The notarization credential is an ASC API key, not an Apple ID (unaffected by 2FA, narrow scope). A local manual release
+# would mean handling three secrets by hand (signing, notarization, EdDSA key), so it is not used as the regular path.
 #
-# 버전은 tag에서 파생한다: v1.2.3 → MARKETING_VERSION=1.2.3, CURRENT_PROJECT_VERSION=1.2.3
-# (CFBundleVersion이 Sparkle의 비교 대상 sparkle:version이 된다 — semver 증가가 곧 단조 증가).
-# 별도 빌드 번호는 두지 않는다(같은 버전을 재발행하지 않는다). 수용한 엣지: 로컬 빌드
-# (CFBundleVersion=1)는 1 > 0.x라 업데이트가 제안되지 않는다 — 릴리스 DMG를 한 번 수동 설치하면 해소된다.
+# The version is derived from the tag: v1.2.3 → MARKETING_VERSION=1.2.3, CURRENT_PROJECT_VERSION=1.2.3
+# (CFBundleVersion becomes sparkle:version, which Sparkle compares — a semver increase is a monotonic increase).
+# There is no separate build number (the same version is never reissued). Accepted edge: a local build
+# (CFBundleVersion=1) is not offered updates because 1 > 0.x — installing a release DMG by hand once resolves it.
 #
-# 릴리스 노트도 tag에서 파생한다: annotated tag 본문 하나가 원본이고, 앱 업데이트 다이얼로그
-# (appcast <description>)와 GitHub Release 본문이 모두 여기서 나온다 (작성 규칙은 CLAUDE.md).
+# The release notes are derived from the tag too: the annotated tag body is the one source, and the app's update dialog
+# (appcast <description>) and the GitHub Release body both come from it (the writing rules are in CLAUDE.md).
 #
-# 필요한 GH Secrets 5종:
-#   MACOS_CERT_P12          — Developer ID Application 인증서+개인키 p12의 base64
-#   MACOS_CERT_PASSWORD     — 위 p12의 암호
-#   ASC_API_KEY_P8          — App Store Connect API 키(.p8) 내용 (공증용)
-#   SPARKLE_ED_PRIVATE_KEY  — Sparkle EdDSA 개인키 (generate_keys -x 출력)
-#   TAP_PUSH_TOKEN          — pilyang/homebrew-tap 한정 fine-grained PAT (Contents: write)
+# The five GH Secrets needed:
+#   MACOS_CERT_P12          — base64 of the p12 holding the Developer ID Application certificate + private key
+#   MACOS_CERT_PASSWORD     — the password of that p12
+#   ASC_API_KEY_P8          — contents of the App Store Connect API key (.p8) (for notarization)
+#   SPARKLE_ED_PRIVATE_KEY  — the Sparkle EdDSA private key (output of generate_keys -x)
+#   TAP_PUSH_TOKEN          — fine-grained PAT limited to pilyang/homebrew-tap (Contents: write)
 #
-# 주의: appcast는 `releases/latest/download/appcast.xml` 고정 URL로 소비되므로
-# 정식 릴리스만 non-prerelease로 발행해야 한다. GitHub Releases 자산인 이유: DMG를 어차피 거기
-# 올리므로 추가 인프라와 커밋이 0이다 — Pages나 raw URL은 릴리스마다 레포 커밋을 만든다.
+# Caution: the appcast is consumed through the fixed URL `releases/latest/download/appcast.xml`, so
+# only final releases may be published as non-prerelease. Why a GitHub Releases asset: the DMG goes up there
+# anyway, so it takes no extra infrastructure and no commits — Pages or a raw URL would make a repository commit per release.
 name: Release
 
 on:
@@ -37,43 +37,43 @@ permissions:
 
 env:
   DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-  # 앱이 링크하는 Sparkle 버전(Package.resolved)과 맞춘다 — 의존성 버전을 올리면 여기도 함께.
+  # Match the Sparkle version the app links (Package.resolved) — when the dependency is raised, raise this too.
   SPARKLE_VERSION: 2.9.5
-  # 위 버전 배포 tarball(Sparkle-$SPARKLE_VERSION.tar.xz)의 SHA-256 — 버전을 올리면 반드시 함께 갱신.
-  # 서명 자재가 살아 있는 잡에서 실행되는 툴이라 다운로드를 다이제스트로 고정한다
-  # (SPM 의존성의 Package.resolved 핀과 같은 원칙). 태그 핀(@v4, v1.3.0)은 재지정할 수 있어
-  # 콘텐츠 고정이 아니다 — 풀 SHA나 다이제스트만 인정한다. 값은 실측을 독립 소스(Homebrew
-  # cask 등)와 교차 확인해 갱신한다. 위협 모델: EdDSA 개인키를 받는 도구가 바뀌면
-  # SUPublicEDKey를 통과하는 위조 업데이트 서명이 가능해진다.
+  # SHA-256 of the distribution tarball of that version (Sparkle-$SPARKLE_VERSION.tar.xz) — always update it with the version.
+  # This tool runs in a job where the signing material is live, so the download is pinned by digest
+  # (the same principle as the Package.resolved pins of SPM dependencies). Tag pins (@v4, v1.3.0) can be moved, so they
+  # do not pin content — only full SHAs or digests count. Update the value by cross-checking the measured one against an independent
+  # source (the Homebrew cask and the like). Threat model: if the tool that receives the EdDSA private key changes,
+  # forged update signatures that pass SUPublicEDKey become possible.
   SPARKLE_SHA256: 015336b601493e05c237964954bff6191370003d94edefe663724c88840d73cc
 
 jobs:
   release:
     name: Build, notarize, and publish
     runs-on: macos-26
-    timeout-minutes: 120 # 공증 대기 포함 (첫 제출 ~50분 실측)
+    timeout-minutes: 120 # includes waiting for notarization (first submission ~50 min, measured)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Derive version from tag
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
 
-      # 릴리스 노트의 원본은 annotated tag 본문이다 — 제목 줄은 릴리스 제목(--title)이 따로 쓴다.
-      # lightweight 태그에서는 %(contents:body)가 가리키는 커밋의 본문을 조용히 돌려주므로
-      # 객체 타입을 먼저 확인해야 커밋 메시지가 릴리스 노트로 둔갑하지 않는다 (v0.1.0이 실제로 그 상태).
-      # 여러 줄 값이라 $GITHUB_ENV로 넘기지 않고 최종 소비처인 파일로 바로 쓴다:
-      # dist/VimAction-$VERSION.md는 generate_appcast의 노트 규약(아카이브와 같은 basename)이자
-      # gh release create --notes-file의 입력이다. dist는 원래 Package DMG가 만들지만 여기서 먼저 필요하다.
-      # 빌드·공증에 ~50분이 걸리므로 판정은 그 앞에서 끝낸다.
+      # The source of the release notes is the annotated tag body — the title line is written separately by the release title (--title).
+      # On a lightweight tag, %(contents:body) silently returns the body of the commit it points to, so
+      # the object type must be checked first, or the commit message turns into the release notes (v0.1.0 actually ended up that way).
+      # It is a multi-line value, so instead of passing it through $GITHUB_ENV it is written straight to the file that finally consumes it:
+      # dist/VimAction-$VERSION.md is generate_appcast's notes convention (the same basename as the archive) and
+      # the input of gh release create --notes-file. dist is normally created by Package DMG, but it is needed earlier here.
+      # Build and notarization take ~50 minutes, so the check finishes before them.
       - name: Extract release notes from tag
         run: |
-          # cat-file은 없는 ref에서 죽으므로 감싼다 — 실패 사유를 우리 메시지로 내보내기 위해.
+          # cat-file dies on a missing ref, so it is wrapped — to report the failure reason in our own message.
           TAG_TYPE="$(git cat-file -t "$GITHUB_REF_NAME" 2>/dev/null || echo missing)"
           if [ "$TAG_TYPE" != "tag" ]; then
             echo "::error::$GITHUB_REF_NAME is not an annotated tag ($TAG_TYPE) — re-tag with 'git tag -a'"
             exit 1
           fi
-          # 명령 치환이 후행 개행을 지우므로 이것이 곧 trim이다.
+          # Command substitution strips trailing newlines, so this is the trim.
           NOTES="$(git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME")"
           if [ -z "$(printf '%s' "$NOTES" | tr -d '[:space:]')" ]; then
             echo "::error::annotated tag $GITHUB_REF_NAME has an empty body — the body is the release notes"
@@ -84,7 +84,7 @@ jobs:
           echo "--- release notes ---"
           cat "dist/VimAction-$VERSION.md"
 
-      # 임시 키체인에만 인증서를 넣는다 — 러너 login 키체인 오염 방지, 종료 시 삭제.
+      # The certificate goes only into a temporary keychain — keeps the runner's login keychain clean, deleted at the end.
       - name: Import signing certificate
         env:
           CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12 }}
@@ -99,16 +99,16 @@ jobs:
           security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN_PATH" \
             -P "$CERT_PASSWORD" -T /usr/bin/codesign
           rm "$RUNNER_TEMP/cert.p12"
-          # codesign이 UI 프롬프트 없이 키를 쓸 수 있어야 한다 (headless 러너).
+          # codesign must be able to use the key without a UI prompt (headless runner).
           security set-key-partition-list -S apple-tool:,apple: -s \
             -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" >/dev/null
           security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
 
-      # 1단계에서 확정한 서명 오버라이드 그대로 (CLAUDE.md·플랜 참고).
-      # CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO 필수 — 기본값이 get-task-allow를 주입해 공증 거부.
-      # ENABLE_HARDENED_RUNTIME은 pbxproj 앱 타깃의 두 config에 고정돼 있어 여기 오버라이드는
-      # 가독성을 위한 중복이다(속성의 진실은 pbxproj). Debug도 YES인데 디버깅이 되는 것은 기본
-      # INJECT_BASE_ENTITLEMENTS가 get-task-allow를 넣기 때문이고, 릴리스만 그것을 NO로 끈다(두 설정은 짝).
+      # The signing overrides settled in step 1, as they are (see CLAUDE.md and the plan).
+      # CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO is required — the default injects get-task-allow and notarization rejects it.
+      # ENABLE_HARDENED_RUNTIME is fixed in both configs of the app target in the pbxproj, so the override here
+      # is a duplicate for readability (the truth of the setting is the pbxproj). Debug is YES too; debugging still works because the default
+      # INJECT_BASE_ENTITLEMENTS adds get-task-allow, and only the release turns it off with NO (the two settings are a pair).
       - name: Build Release (Developer ID, Hardened Runtime)
         run: >
           xcodebuild build
@@ -126,13 +126,13 @@ jobs:
           MARKETING_VERSION="$VERSION"
           CURRENT_PROJECT_VERSION="$VERSION"
 
-      # SPM의 Sparkle 아티팩트는 중첩 실행물(XPC 2종·Autoupdate·Updater.app)이 adhoc 서명이고
-      # Xcode 임베드가 재서명하지 않아 공증이 거부된다(v0.1.0 첫 제출 Invalid 실측) —
-      # Sparkle 공식 custom signing 순서대로 안쪽부터 재서명하고 마지막에 앱 씰을 다시 만든다.
-      # Downloader.xpc만 --preserve-metadata=entitlements — 샌드박스 엔타이틀먼트를 지닌 유일한 컴포넌트.
-      # `codesign --deep` 통째 재서명은 중첩 코드의 entitlements를 뭉개 Apple이 권장하지 않고,
-      # archive/export 전환은 build 오버라이드 체계를 버려야 해서 쓰지 않는다.
-      # Sparkle을 올려 컴포넌트 구성이 바뀌면 이 경로 목록을 점검한다.
+      # In SPM's Sparkle artifact, the nested executables (two XPCs, Autoupdate, Updater.app) are ad-hoc signed and
+      # Xcode's embed does not re-sign them, so notarization rejects them (v0.1.0 first submission Invalid, measured) —
+      # re-sign from the inside out in Sparkle's official custom signing order, then remake the app seal last.
+      # Only Downloader.xpc gets --preserve-metadata=entitlements — it is the only component with sandbox entitlements.
+      # Re-signing everything with `codesign --deep` mangles the entitlements of nested code and Apple advises against it,
+      # and switching to archive/export would mean dropping the build override scheme, so neither is used.
+      # When Sparkle is raised and its components change, review this list of paths.
       - name: Re-sign Sparkle nested components
         run: |
           APP="build/Build/Products/Release/VimAction.app"
@@ -147,20 +147,20 @@ jobs:
           codesign -f -s "$ID" -o runtime --timestamp "$APP"
           codesign --verify --deep --strict "$APP"
 
-      # 배포물은 DMG 하나로 Sparkle과 cask가 함께 쓴다. Applications 끌어넣기 화면이 다운로드
-      # 폴더에서 실행되는 사고(Translocation, TCC 부여 대상이 흔들림)를 줄인다. zip은 설치 UX가
-      # 없고, 채널별로 포맷을 나누면 자산과 공증 대상만 늘어난다.
+      # The deliverable is one DMG, shared by Sparkle and the cask. Its drag-to-Applications screen reduces accidents where the app runs from the
+      # Downloads folder (Translocation, which unsettles what TCC is granted to). A zip has no install
+      # UX, and a format per channel would only add assets and notarization targets.
       - name: Package DMG
         run: |
-          # create-dmg는 셸 스크립트라 설치가 불필요하다 — brew(핀 없는 가변 최신) 대신
-          # 커밋 SHA로 소스를 고정해 바로 실행한다. 태그: v1.3.0
+          # create-dmg is a shell script, so it needs no install — instead of brew (unpinned, moving latest)
+          # the source is pinned by commit SHA and run directly. Tag: v1.3.0
           CREATE_DMG_SHA=a2b71d0fda6d0df2a86dc7f67082d4d73e84c59f
           git clone --no-checkout https://github.com/create-dmg/create-dmg.git "$RUNNER_TEMP/create-dmg"
           git -C "$RUNNER_TEMP/create-dmg" checkout --quiet "$CREATE_DMG_SHA"
           STAGE="$RUNNER_TEMP/dmg-root"
           mkdir -p "$STAGE" dist
           cp -R "build/Build/Products/Release/VimAction.app" "$STAGE/"
-          # create-dmg는 Finder AppleScript로 레이아웃을 잡아 headless 러너에서 간헐 실패한다 — 재시도.
+          # create-dmg sets the layout with Finder AppleScript and fails intermittently on headless runners — retry.
           for attempt in 1 2 3; do
             if "$RUNNER_TEMP/create-dmg/create-dmg" \
               --volname "VimAction" \
@@ -180,15 +180,15 @@ jobs:
           codesign --force --sign "Developer ID Application" --timestamp \
             "dist/VimAction-$VERSION.dmg"
 
-      # Developer ID 개인키는 DMG 서명까지만 쓰인다 — 이후 스텝은 키체인이 불필요하다
-      # (notarytool=ASC API 키 파일, generate_appcast=EdDSA 키 파일, gh·git=토큰).
-      # 여기서 바로 삭제해 개인키 노출 구간을 줄인다. 마지막 정리 스텝은 실패 대비 백스톱.
+      # The Developer ID private key is used only up to signing the DMG — later steps need no keychain
+      # (notarytool = ASC API key file, generate_appcast = EdDSA key file, gh and git = tokens).
+      # Delete it right here to shorten the window in which the private key is exposed. The final cleanup step is a backstop for failures.
       - name: Delete signing keychain (no longer needed)
         run: |
           security delete-keychain "$RUNNER_TEMP/release.keychain-db"
           security list-keychains -d user -s login.keychain-db
 
-      # DMG를 공증하면 내용물(.app)까지 티켓이 발급된다. 스테이플은 DMG에.
+      # Notarizing the DMG issues a ticket for its contents (.app) too. The staple goes on the DMG.
       - name: Notarize and staple
         env:
           ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
@@ -205,14 +205,14 @@ jobs:
           spctl --assess --type open --context context:primary-signature \
             "dist/VimAction-$VERSION.dmg"
 
-      # 도구는 앱이 링크하는 것과 같은 버전의 Sparkle 배포 tarball에서 가져오고,
-      # 다이제스트 검증을 통과해야만 실행한다.
+      # The tools come from the Sparkle distribution tarball of the same version the app links,
+      # and run only after passing the digest check.
       #
-      # appcast는 매번 새 DMG 하나뿐인 dist에서 생성되므로 아이템이 1개다 — 여러 버전을 건너뛴
-      # 사용자는 업데이트 다이얼로그에서 최신 버전 노트만 본다 (전체 히스토리는 아래 Version History 링크).
-      # 피드 서명은 opt-in(앱 Info.plist에 SURequireSignedFeed 없음)이라 <description>은 서명 대상이 아니다 —
-      # 오타는 appcast.xml을 고쳐 `gh release upload <tag> appcast.xml --clobber`로 정정할 수 있지만,
-      # 그 순간 태그 본문(원본)과 어긋나므로 예외 경로다.
+      # The appcast is generated from a dist that holds only the one new DMG each time, so it has one item — users who skipped
+      # several versions see only the latest version's notes in the update dialog (the full history is behind the Version History link below).
+      # Feed signing is opt-in (no SURequireSignedFeed in the app's Info.plist), so <description> is not signed —
+      # a typo can be corrected by fixing appcast.xml and running `gh release upload <tag> appcast.xml --clobber`, but
+      # at that moment it disagrees with the tag body (the source), so it is an exceptional path.
       - name: Generate appcast
         env:
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
@@ -224,10 +224,10 @@ jobs:
           tar -xJf "$RUNNER_TEMP/sparkle.tar.xz" -C "$RUNNER_TEMP/sparkle"
           KEY_FILE="$RUNNER_TEMP/eddsa_private_key"
           printf '%s' "$SPARKLE_ED_PRIVATE_KEY" > "$KEY_FILE"
-          # --embed-release-notes는 필수다. 빼면 dist/VimAction-$VERSION.md가 <description>에
-          # 인라인되는 대신 sparkle:releaseNotesLink로 나가는데, 그 URL은 --download-url-prefix가 아니라
-          # 앱 Info.plist의 SUFeedURL 기준(releases/latest/download/VimAction-$VERSION.md)으로 만들어지고
-          # 그 자산은 업로드하지 않으므로 404가 된다.
+          # --embed-release-notes is required. Without it, dist/VimAction-$VERSION.md goes out as sparkle:releaseNotesLink instead of
+          # being inlined into <description>, and that URL is built not from --download-url-prefix but from
+          # the SUFeedURL in the app's Info.plist (releases/latest/download/VimAction-$VERSION.md),
+          # an asset that is never uploaded, so it is a 404.
           "$RUNNER_TEMP/sparkle/bin/generate_appcast" \
             --ed-key-file "$KEY_FILE" \
             --download-url-prefix "https://github.com/pilyang/vim-action/releases/download/$GITHUB_REF_NAME/" \
@@ -238,15 +238,15 @@ jobs:
           rm "$KEY_FILE"
           cat dist/appcast.xml
 
-      # non-prerelease로 발행해야 releases/latest가 이 릴리스를 가리킨다.
+      # It must be published as non-prerelease for releases/latest to point at this release.
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # --notes-file 본문이 맨 위에 오고 그 아래로 --generate-notes의 "What's Changed"가 붙는다
-          # (body가 있으면 GitHub이 자동 생성 노트 앞에 prepend). 태그 본문 = 사람이 쓴 요약,
-          # 자동 생성 = PR 전수 목록으로 역할이 갈린다.
-          # --notes-from-tag는 --generate-notes와 배타적이고 제목 줄까지 끌어오므로 쓰지 않는다.
+          # The --notes-file body comes at the top and the "What's Changed" of --generate-notes follows below it
+          # (when there is a body, GitHub prepends it to the generated notes). The roles split: the tag body = the human-written summary,
+          # the generated part = the full list of pull requests.
+          # --notes-from-tag is exclusive with --generate-notes and pulls in the title line too, so it is not used.
           gh release create "$GITHUB_REF_NAME" \
             "dist/VimAction-$VERSION.dmg" \
             "dist/appcast.xml" \
@@ -255,10 +255,10 @@ jobs:
             --notes-file "dist/VimAction-$VERSION.md" \
             --generate-notes
 
-      # tap 레포(pilyang/homebrew-tap)의 cask version·sha256을 교체해 푸시한다.
-      # 기본 GITHUB_TOKEN은 다른 레포에 푸시할 수 없어 tap 한정 fine-grained PAT를 쓴다.
-      # personal tap인 이유: 본진 homebrew-cask의 notability 기준(대략 75 stars 또는 30
-      # forks/watchers)에 못 미친다. 기준에 도달하면 본진에 제출한다(공증 요건은 이미 충족).
+      # Replace the cask version and sha256 in the tap repository (pilyang/homebrew-tap) and push.
+      # The default GITHUB_TOKEN cannot push to another repository, so a fine-grained PAT limited to the tap is used.
+      # Why a personal tap: it falls short of the main homebrew-cask notability bar (roughly 75 stars or 30
+      # forks/watchers). Once it reaches the bar, submit it to the main cask (the notarization requirement is already met).
       - name: Bump Homebrew cask
         env:
           TAP_PUSH_TOKEN: ${{ secrets.TAP_PUSH_TOKEN }}

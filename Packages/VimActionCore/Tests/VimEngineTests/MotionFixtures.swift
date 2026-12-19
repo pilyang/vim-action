@@ -2,7 +2,7 @@ import Testing
 
 @testable import VimEngine
 
-/// Normal 모드에서 이동 키 하나 → `.replace([.move(...)])` 단건 픽스처 헬퍼.
+/// A helper for single fixtures: one movement key in Normal mode → `.replace([.move(...)])`.
 private func motion(_ name: String, _ key: Key, _ motion: Motion) -> KeySequenceFixture {
     KeySequenceFixture(
         name,
@@ -35,8 +35,8 @@ func wordMotions(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// `^`, `$`는 shift 정규화 규칙(문자에 흡수된 shift는 modifiers에 없음)대로
-// Character 자체로 매칭되는지도 겸사 검증한다.
+// Also checks that `^` and `$` match as the Character itself, per the shift normalization rule
+// (shift absorbed into the character is not in modifiers).
 let lineMotionFixtures: [KeySequenceFixture] = [
     motion("0 → lineStart", .char("0"), .lineStart),
     motion("^ → lineFirstNonBlank", .char("^"), .lineFirstNonBlank),
@@ -48,12 +48,12 @@ func lineMotions(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// gg 멀티키와 g-pending 경계 케이스. 규칙: g 뒤에 유효한 연속(g)만 동작하고,
-// 무효 키가 오면 pending과 새 키를 함께 버리는 no-op이다 (Vim의 무효 커맨드 동작).
+// gg multi-key and g-pending edge cases. Rule: only the valid continuation (g) works after g;
+// an invalid key is a no-op discarding pending together with the new key (Vim's invalid command behavior).
 let documentMotionFixtures: [KeySequenceFixture] = [
     motion("G → documentEnd", .char("G"), .documentEnd),
     KeySequenceFixture(
-        "gg → documentStart (첫 g는 pending으로 삼킴)",
+        "gg → documentStart (the first g is swallowed as pending)",
         startMode: .normal,
         steps: [
             step(.char("g"), .swallow),
@@ -62,7 +62,7 @@ let documentMotionFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "g 후 무효 키(h)는 둘 다 no-op — pending 해제 후 h는 정상 동작",
+        "an invalid key (h) after g makes both a no-op — after pending clears, h works normally",
         startMode: .normal,
         steps: [
             step(.char("g"), .swallow),
@@ -72,7 +72,7 @@ let documentMotionFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "g 후 Esc는 pending 취소 — 이후 gg는 정상 동작",
+        "Esc after g cancels pending — the following gg works normally",
         startMode: .normal,
         steps: [
             step(.char("g"), .swallow),
@@ -82,10 +82,10 @@ let documentMotionFixtures: [KeySequenceFixture] = [
         ],
         finalMode: .normal
     ),
-    // gi는 실제 Vim 커맨드(마지막 삽입 위치로 insert 진입)라 지원 전까지는 no-op.
-    // 지원하게 되면 이 픽스처가 documentStart처럼 유효 연속으로 바뀐다.
+    // gi is a real Vim command (enter insert at the last insert position), so it is a no-op until supported.
+    // Once supported, this fixture becomes a valid continuation like documentStart.
     KeySequenceFixture(
-        "g 후 i는 no-op — Insert로 전환되지 않는다",
+        "i after g is a no-op — does not switch to Insert",
         startMode: .normal,
         steps: [
             step(.char("g"), .swallow),
@@ -100,16 +100,16 @@ func documentMotions(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// 매핑 없는 modifier 조합은 시스템 단축키 보존을 위해 통과시킨다.
+// Unmapped modifier combinations pass through to preserve system shortcuts.
 let modifierGuardFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
-        "Ctrl+h는 charLeft로 오인하지 않고 통과",
+        "Ctrl+h passes through without being mistaken for charLeft",
         startMode: .normal,
         steps: [step(.char("h", [.control]), .passthrough)],
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "Cmd+c는 시스템 단축키이므로 통과",
+        "Cmd+c is a system shortcut, so it passes through",
         startMode: .normal,
         steps: [step(.char("c", [.command]), .passthrough)],
         finalMode: .normal
@@ -123,7 +123,7 @@ func modifierGuards(_ fixture: KeySequenceFixture) {
 
 let insertMotionKeyFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
-        "Insert에서 모션 키(j)는 평범한 타이핑으로 통과",
+        "a motion key (j) in Insert passes through as plain typing",
         steps: [step(.char("j"), .passthrough)],
         finalMode: .insert
     )

@@ -1,33 +1,33 @@
-# 인디케이터는 전환 flash + 비-Insert 상시 표시, 순간 표시만은 opt-out
+# The indicator is a switch flash + a persistent display outside Insert, with flash-only as the opt-out
 
-- **결정일**: 2026-09-14
+- **Decided**: 2026-09-14
 
-## 결정
+## Decision
 
-- 표시는 두 겹이다. 모든 모드 전환(Insert 진입 포함)에 ~1초 flash, Normal·Visual·V-LINE 동안 상시 표시. Insert 는 상시 표시가 없다
-- 기본은 상시 표시 on·스타일 배지(요소 모서리)다. 순간 표시만·포커스 창 테두리·화면 테두리는 사용자가 고르는 대체안이다
-- 창 테두리는 포커스 창이 없으면 아무것도 그리지 않는다 (요소·화면으로 폴백하지 않는다)
-- 메뉴바 사다리가 `.mode` 일 때만 표시한다. 탭 고장·마스터 off·앱별 disabled·Secure Input 에서는 숨긴다
-- 라벨 텍스트를 항상 함께 그린다. 색만으로 모드를 구분하지 않는다 (PRD 접근성 NFR)
+- Display has two layers: a ~1 second flash on every mode switch (entering Insert included), and a persistent display during Normal, Visual and V-LINE. Insert has no persistent display
+- The default is persistent display on, badge style (at the element corner). Flash-only, a focused window border and a screen border are alternatives the user picks
+- The window border draws nothing when there is no focused window (no fallback to the element or the screen)
+- It is shown only when the menu bar ladder is at `.mode`. It is hidden on tap failure, master off, per-app disabled and Secure Input
+- The label text is always drawn too. Modes are not told apart by colour alone (PRD accessibility NFR)
 
-## 근거
+## Reasons
 
-- 메뉴바 글리프는 시야 밖이라 모드를 알려주지 못한다. 풀 문제는 두 갈래다: **전환 확인**("방금 Esc 가 먹었나")과 **사후 인지**("딴 데 갔다 와서 지금 Normal 이었나")
-- 전환 확인은 전환 직후 한 번이면 된다 — macOS 입력 소스 전환 인디케이터와 같은 방식이다. Insert 진입도 떠야 `i`·`a`·`Esc` 가 전부 확인된다
-- 사후 인지는 순간 표시로 못 푼다. 모르고 친 `x`·`dd` 가 글을 지운다. 모드가 전역이라 앱을 옮겨도 Normal 이 남으므로 앱 전환 뒤에 특히 잦다
-- 그래서 위험한 모드에 있는 동안만 상시 표시한다 — Vim 커서 모양, Caps Lock 표시와 같은 논리다
-- Insert 는 기본 상태라 표시가 있으면 소음이다. 상시 표시가 "지금 위험한 모드다"를 뜻하려면 기본 상태에는 없어야 한다
-- 상시 표시가 소음인 사용자에게는 통째로 끄는 것과 전환 피드백만 남기는 것 사이의 단계가 필요하다. 순간 표시만은 기본이 아니라 그 opt-out 이다
-- 창 테두리는 "어느 입력칸인지"를 포기하고 시야 어디서든 보이는 큰 신호를 고르는 선택지다. 라벨이 있어 어느 모드인지는 말한다
-- 사다리 위 상태에서 모드 라벨을 띄우면 메뉴바가 없앤 "가로채지 않는데 Normal" 거짓말을 화면 한가운데서 되풀이한다
+- The menu bar glyph is out of sight and cannot tell the mode. There are two problems to solve: **switch confirmation** ("did that Esc just take?") and **after-the-fact awareness** ("I went somewhere else and came back — was I in Normal?")
+- Switch confirmation needs only one showing right after the switch — the same approach as the macOS input source switch indicator. Entering Insert must show too, so that `i`, `a` and `Esc` are all confirmed
+- A momentary display cannot solve after-the-fact awareness. An `x` or `dd` typed unknowingly deletes text. The mode is global, so Normal remains after moving to another app, which makes this especially frequent after an app switch
+- So it shows persistently only while in a dangerous mode — the same logic as Vim's cursor shape and the Caps Lock indicator
+- Insert is the default state, so a display there is noise. For the persistent display to mean "you are in a dangerous mode now", it must be absent in the default state
+- Users who find the persistent display noisy need a step between turning it all off and keeping only the switch feedback. Flash-only is that opt-out, not the default
+- The window border is the option that gives up "which input field" for a big signal visible anywhere in view. With the label, it still says which mode
+- Showing a mode label in a state higher up the ladder would repeat, in the middle of the screen, the "not intercepting, yet Normal" lie that the menu bar removed
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| 순간 표시만을 기본으로 | 사후 인지를 못 푼다 — 이 기능이 막으려는 사고가 그대로 남는다 |
-| Insert 포함 전 모드 상시 표시 | 배경 소음이 되어 정작 Normal 일 때 눈에 안 띈다 |
-| 화면 테두리를 기본으로 | 계속 켜진 색 프레임은 피로가 크고, 색만으로 구분하면 접근성 NFR 을 어긴다 |
-| 창 하이라이트(kindaVim 식)를 기본으로 | 어느 입력칸인지 말하지 못한다 |
-| on/off 를 3단 enum Picker(off / 전환 시만 / 항시)로 | Bool 키를 enum 으로 바꾸는 마이그레이션이 따른다. 토글 + 하위 Picker 로 UX 가 같다 |
-| 창 테두리에서 창이 없으면 요소·화면으로 폴백 | 사용자가 고른 스타일이 아니게 된다. 배지의 "앵커 없음 = 표시 없음" 과 일관된다 |
+| Flash-only as the default | Does not solve after-the-fact awareness — the accident this feature is meant to prevent remains |
+| Persistent display in every mode, Insert included | It becomes background noise and does not stand out exactly when in Normal |
+| Screen border as the default | A frame of colour that is always on is tiring, and telling modes apart by colour alone violates the accessibility NFR |
+| Window highlight (kindaVim style) as the default | Cannot say which input field |
+| On/off as a three-level enum Picker (off / on switch only / always) | It requires migrating a Bool key to an enum. A toggle + a sub-Picker gives the same UX |
+| Fall back to the element or the screen when the window border has no window | It would no longer be the style the user picked. Consistent with the badge's "no anchor = no display" |

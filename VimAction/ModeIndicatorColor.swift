@@ -6,17 +6,18 @@
 import AppKit
 import VimEngine
 
-/// 인디케이터 색의 **순수 계층** — 저장 문자열 ↔ 색 변환과 모드→색 표다. 화면도 UserDefaults도
-/// 모르고(소유·영속·반영은 `ModeIndicatorController`), 그래서 전부 표로 검증된다.
+/// The **pure layer** of indicator colors — stored string ↔ color conversion and the mode → color table.
+/// It knows neither the screen nor UserDefaults (ownership, persistence and application belong to
+/// `ModeIndicatorController`), so all of it is verified with tables.
 ///
-/// 저장 형식이 sRGB `#RRGGBBAA` 문자열인 이유: `defaults`로 읽고 쓸 수 있고, 파싱·직렬화가 순수
-/// 함수이며, 외양(라이트/다크)에 묶이지 않는다.
+/// Why the storage format is an sRGB `#RRGGBBAA` string: it can be read and written with `defaults`,
+/// parsing and serialization are pure functions, and it is not tied to the appearance (light/dark).
 nonisolated enum ModeIndicatorColor {
-    /// 저장 문자열 → 색. `#` + 정확히 8자리 hex만 받고 대소문자는 관용한다 — 사용자가
-    /// `defaults write`로 직접 넣을 수 있는 값이라서다. 그 밖은 전부 `nil`(= 미설정 = 강조색):
-    /// 못 읽는 값 하나 때문에 인디케이터가 안 뜨는 일은 없어야 한다.
+    /// Stored string → color. Accepts only `#` + exactly 8 hex digits, case-insensitive — the user
+    /// can put the value in directly with `defaults write`. Everything else is `nil` (= unset = accent
+    /// color): one unreadable value must never keep the indicator from showing.
     ///
-    /// `UInt32(_:radix:)`가 부호(`+FFFFFFF`)를 받아 주므로 **hex 자릿수 검사가 따로 필요하다**.
+    /// `UInt32(_:radix:)` accepts a sign (`+FFFFFFF`), so **a separate hex-digit check is needed**.
     static func color(fromHex hex: String) -> NSColor? {
         let digits = hex.dropFirst()
         guard hex.count == 9, hex.hasPrefix("#"), digits.allSatisfy(\.isHexDigit),
@@ -29,11 +30,11 @@ nonisolated enum ModeIndicatorColor {
             srgbRed: component(24), green: component(16), blue: component(8), alpha: component(0))
     }
 
-    /// 색 → 저장 문자열. sRGB로 옮길 수 없는 색(패턴·이미지 색)은 `nil`이다.
+    /// Color → stored string. A color that cannot be converted to sRGB (pattern or image colors) is `nil`.
     ///
-    /// **성분 clamp가 계약이다**: `ColorPicker`는 Display P3 색을 주고, sRGB 변환은 색역 밖 성분을
-    /// 음수나 1 초과로 돌려준다. 그대로 `%02X`에 넣으면 8자리가 아닌 문자열이 나와 다시 읽히지
-    /// 않는다 — 저장은 됐는데 다음 실행에 미설정으로 돌아간다.
+    /// **Clamping the components is a contract**: `ColorPicker` gives Display P3 colors, and the sRGB
+    /// conversion returns out-of-gamut components as negative or above 1. Fed to `%02X` as is, they
+    /// produce a string that is not 8 digits and does not read back — saved, yet unset on the next launch.
     static func hex(from color: NSColor) -> String? {
         guard let srgb = color.usingColorSpace(.sRGB) else { return nil }
         func byte(_ component: CGFloat) -> Int {
@@ -44,13 +45,14 @@ nonisolated enum ModeIndicatorColor {
             byte(srgb.blueComponent), byte(srgb.alphaComponent))
     }
 
-    /// 모드 → 사용자 색. `nil`이면 시스템 강조색으로 그린다(미설정의 표현이다).
+    /// Mode → user color. `nil` draws with the system accent color (that is how unset shows).
     ///
-    /// 세 모드가 같은 규칙을 탄다 — 모델에 예외가 없다("모드별 색, 미설정은 강조색").
-    /// Insert에는 상시 표시가 없으므로 그 색이 보이는 곳은 전환 순간의 INSERT flash뿐이다 —
-    /// 그래도 Insert를 Normal 색으로 그리지 않는 것은, 그러면 Insert 진입 flash의 전환이 색으로
-    /// 보이지 않기 때문이다. VISUAL·V-LINE은 한 색을 나눠 쓴다: 둘은 같은 모드 계열이고, 색은
-    /// 모드 계열을 가르는 두 번째 신호다(첫째는 항상 동반되는 라벨).
+    /// All three modes follow the same rule — the model has no exceptions ("a color per mode, accent
+    /// color when unset"). Insert has no persistent display, so its color shows only in the INSERT
+    /// flash at the moment of the switch — Insert is still not drawn in the Normal color, because then
+    /// the Insert-entry flash would not show the switch in color. VISUAL and V-LINE share one color:
+    /// they are the same mode family, and color is the second signal that separates mode families
+    /// (the first is the label that always accompanies it).
     static func color(for mode: Mode, normal: NSColor?, insert: NSColor?, visual: NSColor?)
         -> NSColor?
     {

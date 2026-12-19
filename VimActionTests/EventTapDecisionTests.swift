@@ -9,11 +9,12 @@ import Testing
 import VimEngine
 @testable import VimAction
 
-/// 키 시퀀스 → 마지막 키의 처리 결과(통과 여부)와 최종 모드 픽스처.
+/// Fixture: key sequence → how the last key is handled (pass-through or not) and the final mode.
 ///
-/// 엔진은 컨트롤러 내부라 상태를 직접 주입할 수 없다 — Normal 진입도 Esc 이벤트로
-/// 유도한다. 검증은 반환값(nil/non-nil)과 `mode`까지만 한다: actions 내용은 엔진
-/// 테스트의 몫이고, 여기 결합하면 엔진 출력 확장 때마다 앱 테스트가 함께 깨진다.
+/// The engine is internal to the controller, so its state cannot be injected — entering
+/// Normal is driven by an Esc event too. Checks stop at the return value (nil/non-nil) and
+/// `mode`: the content of actions belongs to the engine tests, and coupling to it here would
+/// break app tests every time the engine output grows.
 struct EventTapDecisionFixture: Sendable, CustomTestStringConvertible {
     var name: String
     var sequence: [KeyStroke]
@@ -30,44 +31,44 @@ struct EventTapDecisionFixture: Sendable, CustomTestStringConvertible {
     var testDescription: String { name }
 }
 
-/// 레이아웃과 무관하게 성립하는 케이스 — 특수키(keycode 매칭)만 사용한다.
+/// Cases that hold regardless of layout — only special keys (keycode match) are used.
 let layoutInvariantDecisionFixtures: [EventTapDecisionFixture] = [
     .init(
-        "Insert: Space 통과",
+        "Insert: Space passes through",
         [KeyStroke(kVK_Space)],
         passesThrough: true, finalMode: .insert
     ),
     .init(
-        "Insert: Esc 삼킴 + Normal 전이",
+        "Insert: Esc swallowed + switch to Normal",
         [KeyStroke(kVK_Escape)],
         passesThrough: false, finalMode: .normal
     ),
     .init(
-        "Normal: Cmd+Space 통과 + Insert 복귀 (escape 콤보 기본 on)",
+        "Normal: Cmd+Space passes through + back to Insert (escape combo on by default)",
         [KeyStroke(kVK_Escape), KeyStroke(kVK_Space, [.maskCommand])],
         passesThrough: true, finalMode: .insert
     ),
 ]
 
-/// 문자 키 케이스 — keycode↔문자 짝이 QWERTY 계열 레이아웃에서만 성립한다.
+/// Character key cases — the keycode↔character pairs hold only on QWERTY-family layouts.
 let qwertyDecisionFixtures: [EventTapDecisionFixture] = [
     .init(
-        "Insert: 문자 j 통과",
+        "Insert: character j passes through",
         [KeyStroke(kVK_ANSI_J)],
         passesThrough: true, finalMode: .insert
     ),
     .init(
-        "Normal: h 삼킴 (replace — actions는 실행 큐로)",
+        "Normal: h swallowed (replace — actions go to the execution queue)",
         [KeyStroke(kVK_Escape), KeyStroke(kVK_ANSI_H)],
         passesThrough: false, finalMode: .normal
     ),
     .init(
-        "Normal: i 삼킴 + Insert 전이",
+        "Normal: i swallowed + switch to Insert",
         [KeyStroke(kVK_Escape), KeyStroke(kVK_ANSI_I)],
         passesThrough: false, finalMode: .insert
     ),
     .init(
-        "Normal: 미매핑 q 삼킴",
+        "Normal: unmapped q swallowed",
         [KeyStroke(kVK_Escape), KeyStroke(kVK_ANSI_Q)],
         passesThrough: false, finalMode: .normal
     ),
@@ -75,14 +76,14 @@ let qwertyDecisionFixtures: [EventTapDecisionFixture] = [
 
 @MainActor
 struct EventTapDecisionTests {
-    @Test("키 시퀀스 → 결정·모드 — 레이아웃 불변", arguments: layoutInvariantDecisionFixtures)
+    @Test("Key sequence → decision and mode — layout-invariant", arguments: layoutInvariantDecisionFixtures)
     func decideLayoutInvariant(_ fixture: EventTapDecisionFixture) throws {
         try assertDecision(fixture)
     }
 
     @Test(
-        "키 시퀀스 → 결정·모드 — QWERTY 문자",
-        .enabled("keycode↔문자 기대값이 QWERTY 계열 레이아웃에서만 성립한다") {
+        "Key sequence → decision and mode — QWERTY characters",
+        .enabled("the keycode↔character expectations hold only on QWERTY-family layouts") {
             await isQwertyLayout()
         },
         arguments: qwertyDecisionFixtures
@@ -92,15 +93,15 @@ struct EventTapDecisionTests {
     }
 
     private func assertDecision(_ fixture: EventTapDecisionFixture) throws {
-        // 탭 설치와 무관한 순수 메서드 경로 — startIfPermitted를 호출하지 않는다.
-        // 임시 suite 주입: .standard는 실기기 사용으로 영속된 설정이 새어 든다.
+        // A pure method path that does not involve installing the tap — startIfPermitted is not called.
+        // Inject a temporary suite: .standard would leak settings persisted by real use on this machine.
         try withTemporaryDefaults { defaults in
             let controller = EventTapController(defaults: defaults)
             var lastResult: Unmanaged<CGEvent>?
             for stroke in fixture.sequence {
                 let event = try #require(
                     CGEvent(keyboardEventSource: nil, virtualKey: stroke.keyCode, keyDown: true),
-                    "합성 CGEvent 생성 실패: \(fixture.name)"
+                    "Failed to create a synthetic CGEvent: \(fixture.name)"
                 )
                 event.flags = stroke.flags
                 lastResult = controller.handleKeyDown(event)

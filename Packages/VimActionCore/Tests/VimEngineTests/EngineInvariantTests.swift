@@ -1,23 +1,23 @@
 import Foundation
 import Testing
 
-/// 엔진 소스는 macOS 프레임워크를 import하면 안 된다는 불변식을 테스트로도 지킨다.
+/// Also enforces, with a test, the invariant that engine sources must not import macOS frameworks.
 ///
-/// 타깃 의존성을 선언하지 않는 것(빌드 시스템)이 1차 방어이고, 이 테스트가 2차 방어다.
-/// 누군가 `.target`에 `AppKit`을 링크하거나 조건부 import를 넣어도 여기서 잡힌다.
+/// Not declaring target dependencies (build system) is the first line of defense; this test is the second.
+/// Even if someone links `AppKit` into the `.target` or adds a conditional import, it is caught here.
 enum EngineSourceGuard {
-    /// 엔진에 들어오면 안 되는 macOS/그래픽/AX 프레임워크.
+    /// macOS/graphics/AX frameworks that must not enter the engine.
     static let forbiddenImports = [
         "AppKit", "Cocoa", "ApplicationServices", "CoreGraphics",
         "Carbon", "SwiftUI", "UIKit", "IOKit",
     ]
 
-    /// 이 테스트 파일(`#filePath`) 기준으로 `Sources/VimEngine` 디렉터리를 찾는다.
+    /// Finds the `Sources/VimEngine` directory relative to this test file (`#filePath`).
     static func sourcesDirectory(from testFile: String) -> URL {
         URL(fileURLWithPath: testFile)  // .../Tests/VimEngineTests/EngineInvariantTests.swift
             .deletingLastPathComponent()  // .../Tests/VimEngineTests
             .deletingLastPathComponent()  // .../Tests
-            .deletingLastPathComponent()  // 패키지 루트
+            .deletingLastPathComponent()  // package root
             .appendingPathComponent("Sources/VimEngine")
     }
 }
@@ -26,16 +26,16 @@ enum EngineSourceGuard {
 func engineSourcesHaveNoMacOSImports() throws {
     let sourcesDir = EngineSourceGuard.sourcesDirectory(from: #filePath)
 
-    // 하위 폴더로 소스를 나눠도 불변식이 계속 지켜지도록 재귀적으로 열거한다.
+    // Enumerate recursively so the invariant still holds if the sources are split into subfolders.
     let enumerator = try #require(
         FileManager.default.enumerator(at: sourcesDir, includingPropertiesForKeys: nil),
-        "엔진 소스 디렉터리를 열거할 수 없음: \(sourcesDir.path)"
+        "cannot enumerate the engine source directory: \(sourcesDir.path)"
     )
     let files = enumerator
         .compactMap { $0 as? URL }
         .filter { $0.pathExtension == "swift" }
 
-    #expect(!files.isEmpty, "엔진 소스 디렉터리에서 .swift 파일을 찾지 못함: \(sourcesDir.path)")
+    #expect(!files.isEmpty, "found no .swift files in the engine source directory: \(sourcesDir.path)")
 
     for file in files {
         let source = try String(contentsOf: file, encoding: .utf8)
@@ -46,7 +46,7 @@ func engineSourcesHaveNoMacOSImports() throws {
                 .contains {
                     $0.trimmingCharacters(in: .whitespaces).hasPrefix("import \(framework)")
                 }
-            #expect(!hasImport, "\(file.lastPathComponent)가 금지된 프레임워크를 import함: \(framework)")
+            #expect(!hasImport, "\(file.lastPathComponent) imports a forbidden framework: \(framework)")
         }
     }
 }

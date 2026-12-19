@@ -1,34 +1,34 @@
 ---
 last-verified: <YYYY-MM-DD>
 paths:
-  # 이 문서가 실제로 설명하는 코드 경로만. 넓게 잡으면 무관한 커밋마다 검증이 걸린다.
+  # Only the code paths this document actually describes. Listed broadly, every unrelated commit triggers a check.
   - VimAction/...
 ---
 
-# <제목 — 다루는 구조·흐름의 이름>
+# <Title — the name of the structure or flow covered>
 
 <!--
-이 주석은 지운다. 규칙 요약 (상세는 SKILL.md):
-- 여러 파일·타깃에 걸친 흐름, 컴포넌트 경계, 불변식만. 한 파일에서 읽히는 내용은 코드에 맡긴다.
-- 흐름·관계(노드 3개 이상)는 mermaid, 같은 축의 나열은 표, 산문은 why 와 불변식에만.
-- 현재 상태만. 미구현 설계는 (예정). 200줄 이내.
+Delete this comment. Summary of the rules (details in SKILL.md):
+- Only flows that cross several files or targets, component boundaries and invariants. What one file shows is left to the code.
+- Flows and relationships (three or more nodes) are mermaid, lists along one attribute are tables, prose is for why notes and invariants.
+- Current state only. A design not implemented yet is marked (planned). Up to 200 lines.
 -->
 
-## 흐름
+## Flow
 
 ```mermaid
 flowchart LR
-    A[입력] --> B[처리] --> C[출력]
+    A[Input] --> B[Processing] --> C[Output]
 ```
 
-## 컴포넌트 <!-- 같은 축으로 나열할 것이 있을 때만. 없으면 섹션 삭제 -->
+## Components <!-- Only when there is something to list along one attribute. Otherwise delete the section -->
 
-| 항목 | 책임 |
+| Item | Responsibility |
 |---|---|
-| <항목> | <한 줄> |
+| <item> | <one line> |
 
-## 불변식·제약
+## Invariants and constraints
 
-- <어기면 조용히 깨지는 규칙>
+- <a rule that breaks silently when violated>
 
-> **why:** <1~3줄. 관련 결정: [yyyymmdd_slug.md](../../decisions/references/yyyymmdd_slug.md)>
+> **why:** <one to three lines. Related decision: [yyyymmdd_slug.md](../../decisions/references/yyyymmdd_slug.md)>

@@ -5,22 +5,26 @@
 
 import AppKit
 
-/// 알약 두 겹의 외양 차이. 크기·모서리·창 층만 다르고 나머지(비활성화 패널 설정, 표시 경로)는
-/// 같아서 값 하나로 갈라 둔다. (상시 표시를 배지로 할지 창·화면 테두리로 할지는 다른 축 —
-/// `ModeIndicatorPresentationStyle`이다.)
+/// The difference in appearance between the two pill layers. Only size, corners and window level
+/// differ, and the rest (non-activating panel setup, display path) is the same, so one value
+/// separates them. (Whether the persistent display is a badge or a window/screen border is a
+/// different axis — `ModeIndicatorPresentationStyle`.)
 ///
-/// **배지가 한 층 아래인 것이 "flash가 배지 위에 그려진다"의 유일한 보장이다.** 같은 층이면
-/// 마지막 `orderFrontRegardless()` 순서에 의존하는데, 창이 움직여 배지가 나중에 재배치되면
-/// 뒤집힌다. 캐럿이 없는 앱에서는 두 알약이 요소 오른쪽 위 모서리에 오른쪽·아래 정렬로 붙고
-/// flash가 양방향으로 더 커서 배지를 완전히 덮는다 — 전환 직후 1초간 flash만 보이고
-/// 페이드아웃하며 배지가 드러난다. 캐럿이 있는 앱에서는 flash가 캐럿 아래, 배지가 요소 모서리라
-/// 전환 직후 1초간 같은 라벨 둘이 함께 보인다 — flash는 캐럿부터, 배지는 요소부터라는 결정의
-/// 직접 결과다 (`20260906_mode-indicator-anchor-ladder.md`). 테두리
-/// 스타일의 모서리 라벨도 배지 스타일이고 같은 층이다.
+/// **The badge sitting one level lower is the only guarantee that "the flash is drawn above the
+/// badge".** At the same level it would depend on the order of the last `orderFrontRegardless()`,
+/// and it flips when the window moves and the badge is placed again later. In an app without a
+/// caret, both pills attach to the element's top-right corner aligned right and bottom, and the
+/// flash is larger in both directions, so it fully covers the badge — for 1 second after a switch
+/// only the flash is visible, and the badge shows as it fades out. In an app with a caret, the
+/// flash is under the caret and the badge at the element's corner, so for 1 second after a switch
+/// the same label appears twice — a direct result of the decision that the flash starts from the
+/// caret and the badge from the element (`20260906_mode-indicator-anchor-ladder.md`). The border
+/// style's corner label is also badge style and at the same level.
 enum ModeIndicatorStyle {
-    /// 모드 전환 순간 표시. 한 단계 크고 진하다.
+    /// Shown at the moment of a mode switch. One step larger and bolder.
     case flash
-    /// 비-Insert 동안 상시. 한 단계 작고 옅다 — 계속 떠 있는 것이라 소음이 되면 안 된다.
+    /// Persistent while not in Insert. One step smaller and lighter — it stays up the whole time,
+    /// so it must not become noise.
     case badge
 
     var font: NSFont {
@@ -30,7 +34,7 @@ enum ModeIndicatorStyle {
         }
     }
 
-    /// 라벨 주위 여백 (가로, 세로).
+    /// Padding around the label (horizontal, vertical).
     var padding: (horizontal: CGFloat, vertical: CGFloat) {
         switch self {
         case .flash: (10, 5)
@@ -45,7 +49,8 @@ enum ModeIndicatorStyle {
         }
     }
 
-    /// 메뉴바와 같은 층 — 전체화면 앱 위에서도 보여야 한다. 배지만 한 단 아래다.
+    /// Same level as the menu bar — it must be visible above full-screen apps too. Only the badge
+    /// is one level lower.
     var windowLevel: NSWindow.Level {
         switch self {
         case .flash: .statusBar
@@ -54,12 +59,13 @@ enum ModeIndicatorStyle {
     }
 }
 
-/// 모드 라벨을 그리는 알약. 색만으로 구분하지 않는다는 PRD 접근성 NFR 때문에 **항상 텍스트가
-/// 동반**되며, 그래서 배경은 라벨 폭에 맞춰 늘어난다 (`size(for:style:)`가 그 폭의 소유자다).
-/// 같은 이유로 글씨 색은 고정이 아니라 강조색에서 파생된다 (`textColor(on:)`).
+/// The pill that draws the mode label. Because of the PRD accessibility NFR of not distinguishing
+/// by color alone, **text always accompanies it**, so the background stretches to fit the label
+/// width (`size(for:style:)` owns that width). For the same reason the text color is not fixed but
+/// derived from the accent color (`textColor(on:)`).
 ///
-/// `private`이 아닌 것은 테두리 패널이 모서리 라벨로 같은 뷰를 쓰기 때문이다 — 알약
-/// 그리기(강조색·글씨색·크기)가 두 벌이 되면 한쪽만 고쳐도 컴파일이 통과한다.
+/// It is not `private` because the border panel uses the same view as its corner label — if pill
+/// drawing (accent color, text color, size) existed twice, fixing only one would still compile.
 final class ModeIndicatorPillView: NSView {
     private let style: ModeIndicatorStyle
 
@@ -70,7 +76,8 @@ final class ModeIndicatorPillView: NSView {
         }
     }
 
-    /// 사용자가 고른 모드 색. `nil`은 미설정 — 그때는 시스템 강조색으로 그린다.
+    /// The mode color the user chose. `nil` means unset — then it is drawn with the system accent
+    /// color.
     var fillColor: NSColor? {
         didSet { needsDisplay = true }
     }
@@ -81,11 +88,11 @@ final class ModeIndicatorPillView: NSView {
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("not used — 코드로만 만든다") }
+    required init?(coder: NSCoder) { fatalError("not used — created only in code") }
 
-    /// 라벨을 담는 패널 크기 — **컨트롤러가 순수 레이아웃에 넘기는 값**이다. 배지 크기를
-    /// 레이아웃이 아니라 뷰가 정하는 이유는 폰트 메트릭이 여기 있기 때문이고, 순수 계층은
-    /// 크기를 받아 쓰기만 한다.
+    /// Size of the panel holding the label — **the value the controller passes to the pure
+    /// layout**. The view, not the layout, decides the badge size because the font metrics live
+    /// here; the pure layer only receives the size and uses it.
     static func size(for label: String, style: ModeIndicatorStyle) -> CGSize {
         let text = (label as NSString).size(withAttributes: [.font: style.font])
         let padding = style.padding
@@ -95,9 +102,10 @@ final class ModeIndicatorPillView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        // 강조색은 동적 색이라 **그리는 시점의 외양에서** 해석돼야 한다 — 그래서 배경색과
-        // 글씨색 결정이 둘 다 여기 있다. 사용자 색은 고정 sRGB라 그 해석이 필요 없지만, 아래
-        // 글씨색 파생은 두 경우 모두 같은 자리에서 돈다.
+        // The accent color is a dynamic color, so it must be resolved **in the appearance at draw
+        // time** — which is why both the background color and the text color are decided here.
+        // A user color is fixed sRGB and needs no such resolution, but the text color derivation
+        // below runs in the same place in both cases.
         let background = fillColor ?? NSColor.controlAccentColor
         background.setFill()
         NSBezierPath(
@@ -114,28 +122,31 @@ final class ModeIndicatorPillView: NSView {
     }
 }
 
-/// 모드 라벨을 띄우는 비활성화 오버레이 패널.
+/// A non-activating overlay panel that shows the mode label.
 ///
-/// **최전면 앱을 절대 빼앗지 않는 것이 이 타입의 존재 이유다** — `.nonactivatingPanel` +
-/// `orderFrontRegardless()`만 쓰고 `makeKey…`·`NSApp.activate` 계열은 부르지 않는다.
-/// VimAction이 활성화되면 `FrontmostAppGate`의 최전면 캐시가 자기 자신으로 덮여 앱별
-/// disable 판정과 메뉴 편의 기능이 흔들린다. 설정 조합은 스파이크에서 앱 7종을 200ms 주기로
-/// 순환시켜 검증한 것 그대로다 (`20260906_mode-indicator-anchor-ladder.md`).
+/// **Never taking the frontmost app away is why this type exists** — it uses only
+/// `.nonactivatingPanel` + `orderFrontRegardless()` and never calls `makeKey…` or the
+/// `NSApp.activate` family. If VimAction were activated, `FrontmostAppGate`'s frontmost cache
+/// would be overwritten with itself, shaking the per-app disable check and the menu's
+/// conveniences. The setup combination is exactly what the spike verified by cycling 7 apps at a
+/// 200ms period (`20260906_mode-indicator-anchor-ladder.md`).
 ///
-/// 인스턴스는 둘이다 — 순간 표시용과 상시 배지용. 스타일만 다르고 나머지는 같아서 타입을
-/// 나누지 않는다. 테두리 패널(`ModeIndicatorBorderPanel`)만 내용이 달라 타입이 다르지만,
-/// 패널 설정은 아래 `makeOverlayPanel` 하나에서 받는다 — 그 설정이 이 파일의 섬세한 부분이라
-/// 두 벌이 되면 한쪽만 고쳐도 컴파일이 통과한다.
+/// There are two instances — one for the flash and one for the persistent badge. Only the style
+/// differs and the rest is the same, so the type is not split. Only the border panel
+/// (`ModeIndicatorBorderPanel`) has different content and thus a different type, but it gets its
+/// panel setup from the single `makeOverlayPanel` below — that setup is the delicate part of this
+/// file, and if it existed twice, fixing only one would still compile.
 @MainActor
 final class ModeIndicatorPanel {
-    /// 페이드인 → 홀드 → 페이드아웃. 합이 대략 1초다 (`flash`만 쓴다).
+    /// Fade in → hold → fade out. About 1 second in total (used only by `flash`).
     private static let fadeIn: TimeInterval = 0.15
     private static let hold: TimeInterval = 0.7
     private static let fadeOut: TimeInterval = 0.3
 
     private let panel: NSPanel
     private let pill: ModeIndicatorPillView
-    /// 예약된 페이드아웃. 표시 중 새 flash가 오면 취소하고 다시 건다.
+    /// The scheduled fade-out. If a new flash comes while shown, it is cancelled and scheduled
+    /// again.
     private var fadeOutWork: DispatchWorkItem?
 
     init(style: ModeIndicatorStyle) {
@@ -144,9 +155,10 @@ final class ModeIndicatorPanel {
         panel.contentView = pill
     }
 
-    /// 비활성화 오버레이 패널의 **유일한** 생성 지점 — 알약 둘과 테두리가 전부 여기서 받는다.
-    /// 설정 조합은 스파이크에서 검증한 것 그대로이며, 어느 하나가 빠지면 증상이 조용하다
-    /// (최전면을 빼앗거나, 뜨자마자 사라지거나, 다른 Space에서 안 보인다).
+    /// The **only** creation point of the non-activating overlay panel — both pills and the border
+    /// all get theirs here. The setup combination is exactly what the spike verified, and if any
+    /// one piece is missing the symptom is silent (it takes the frontmost app away, disappears as
+    /// soon as it appears, or is invisible in other Spaces).
     static func makeOverlayPanel(level: NSWindow.Level) -> NSPanel {
         let panel = NSPanel(
             contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
@@ -156,10 +168,13 @@ final class ModeIndicatorPanel {
         panel.hasShadow = false
         panel.level = level
         panel.ignoresMouseEvents = true
-        // 우리가 활성화되지 않으므로 `hidesOnDeactivate`가 켜져 있으면 뜨자마자 사라진다.
+        // We are never activated, so with `hidesOnDeactivate` on it would disappear as soon as it
+        // appears.
         panel.hidesOnDeactivate = false
-        // 배지·테두리도 flash와 같은 조합이다 — Space를 옮기면 앱 활성화 알림이 재앵커를 걸어 새
-        // Space의 요소로 즉시 옮겨 붙으므로, 검증된 조합을 상시 표시 때문에 갈라 놓지 않는다.
+        // The badge and the border use the same combination as the flash — moving to another
+        // Space triggers a re-anchor through the app activation notification, which moves them
+        // onto the new Space's element immediately, so the verified combination is not split
+        // apart for the persistent display.
         panel.collectionBehavior = [
             .canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle,
         ]
@@ -170,25 +185,29 @@ final class ModeIndicatorPanel {
         ModeIndicatorPillView.size(for: label, style: style)
     }
 
-    /// 알약 글씨 색 — 강조색 위에서 읽히는 쪽을 고른다. **순수 함수라 표로 검증한다.**
+    /// The pill's text color — picks the one readable on the accent color. **A pure function,
+    /// verified as a table.**
     ///
-    /// 흰 글씨가 기본인 것은 macOS가 강조색 컨트롤에 쓰는 색이라서다. 다만 강조색은 사용자가
-    /// 고르고, 밝은 강조색에서 흰 글씨는 사실상 읽히지 않는다 — **다크 외양에서 잰** 흰 글씨
-    /// 대비가 노랑 1.41:1, 초록 2.02, 주황 2.23, 그래파이트 2.87이다(파랑 3.23·빨강 3.43·
-    /// 분홍 3.52·보라 3.63). 그래서 흰 글씨가 큰 글씨 최소 대비 3:1 아래로 떨어지는
-    /// 강조색에서만 검은 글씨로 바꾼다: 파랑·보라·분홍·빨강은 그대로라 기존 외양과 macOS
-    /// 관례가 유지되고, 나머지 넷만 검은 글씨로 뒤집힌다.
+    /// White text is the default because it is what macOS uses on accent-colored controls. But the
+    /// user picks the accent color, and white text on a bright accent color is practically
+    /// unreadable — white text contrast **measured in the dark appearance** is yellow 1.41:1,
+    /// green 2.02, orange 2.23, graphite 2.87 (blue 3.23, red 3.43, pink 3.52, purple 3.63). So it
+    /// switches to black text only for accent colors where white text drops below the large-text
+    /// minimum contrast of 3:1: blue, purple, pink and red stay as they are, keeping the existing
+    /// appearance and macOS convention, and only the other four flip to black text.
     ///
-    /// **그래파이트는 3:1 선 위에 앉아 외양에 따라 갈린다** — 라이트에서 #8E8E93(3.26:1 →
-    /// 흰 글씨), 다크에서 #98989D(2.87:1 → 검은 글씨). 강조색은 동적 색이라 그리는 시점에
-    /// 해석되고 이 판정도 그 값으로 내려가므로 그것이 맞는 동작이다. 다만 **테스트는 동적
-    /// 시스템 색을 쓰면 안 된다** — 답이 테스트를 돌린 머신의 외양에 묶인다.
+    /// **Graphite sits on the 3:1 line and splits by appearance** — #8E8E93 in light (3.26:1 →
+    /// white text), #98989D in dark (2.87:1 → black text). The accent color is a dynamic color
+    /// resolved at draw time, and this check is made with that value, so that is the correct
+    /// behavior. But **tests must not use dynamic system colors** — the answer would be tied to the
+    /// appearance of the machine running the tests.
     ///
-    /// 사용자가 모드 색을 고른 경우도 같은 함수가 판정한다 — 밝은 색을 고르면 글씨가 검게
-    /// 뒤집힌다. **알파는 보지 않는다**: 성분 셋으로만 휘도를 내므로 반투명 배경이어도 글씨는
-    /// 불투명한 흑·백이고, 그래서 배경을 아무리 투명하게 해도 라벨은 남는다.
+    /// The same function decides when the user picked a mode color — picking a bright color flips
+    /// the text to black. **Alpha is ignored**: luminance comes from the three components only, so
+    /// even on a translucent background the text is opaque black or white, and that is why the
+    /// label stays however transparent the background is made.
     ///
-    /// 뷰가 아니라 여기 있는 것은 뷰가 `private`이라 테스트가 닿지 않아서다.
+    /// It is here rather than on the view because the view is `private` and tests cannot reach it.
     static func textColor(on background: NSColor) -> NSColor {
         guard let srgb = background.usingColorSpace(.sRGB) else { return .white }
         func linear(_ value: CGFloat) -> CGFloat {
@@ -197,18 +216,21 @@ final class ModeIndicatorPanel {
         let luminance =
             0.2126 * linear(srgb.redComponent) + 0.7152 * linear(srgb.greenComponent)
             + 0.0722 * linear(srgb.blueComponent)
-        // WCAG 대비비 (1.05 / (L + 0.05))가 3 이상인가 — 나누기 없이 같은 판정이다.
+        // Is the WCAG contrast ratio (1.05 / (L + 0.05)) 3 or more — the same check without the
+        // division.
         return luminance <= 1.05 / 3 - 0.05 ? .white : .black
     }
 
-    /// 라벨을 `frame`에 띄우고 ~1초 뒤 페이드아웃한다. 표시 중 다시 부르면 **라벨·위치를 갈아
-    /// 끼우고 타이머를 재시작**한다 — 연속 전환에서 앞 라벨이 사라지는 도중에 뒤 라벨이 겹쳐
-    /// 뜨면 어느 쪽이 현재인지 읽히지 않는다.
+    /// Shows the label at `frame` and fades out after ~1 second. Calling it again while shown
+    /// **swaps the label and position and restarts the timer** — in consecutive switches, if the
+    /// next label appeared on top while the previous one was fading, it would be unreadable which
+    /// one is current.
     func flash(_ label: String, at frame: NSRect, color: NSColor?) {
         fadeOutWork?.cancel()
         place(label, at: frame, color: color)
-        // 이미 떠 있으면 알파를 0으로 되돌리지 않는다 — 연속 전환마다 깜빡인다. 페이드아웃
-        // 도중이면 현재 알파에서 1로 되올라가 끊김 없이 이어진다.
+        // If already shown, alpha is not reset to 0 — that would blink on every consecutive
+        // switch. In the middle of a fade-out it climbs back from the current alpha to 1 and
+        // continues without a break.
         if !panel.isVisible { panel.alphaValue = 0 }
         panel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { context in
@@ -221,8 +243,8 @@ final class ModeIndicatorPanel {
                 context.duration = Self.fadeOut
                 self.panel.animator().alphaValue = 0
             } completionHandler: { [weak self] in
-                // 애니메이션 도중 새 flash가 왔으면 그쪽이 알파를 되올렸다 — 여기서 감추면
-                // 방금 띄운 라벨이 사라진다.
+                // If a new flash came during the animation, it raised the alpha back — hiding here
+                // would make the label just shown disappear.
                 guard let self, panel.alphaValue == 0 else { return }
                 panel.orderOut(nil)
             }
@@ -231,11 +253,13 @@ final class ModeIndicatorPanel {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.fadeIn + Self.hold, execute: work)
     }
 
-    /// 라벨을 `frame`에 띄우고 **그대로 둔다** — 상시 배지의 표시 경로다.
+    /// Shows the label at `frame` and **leaves it there** — the display path of the persistent
+    /// badge.
     ///
-    /// 애니메이션도 타이머도 없는 것이 요점이다: 배지는 포커스·창 이벤트마다 다시 놓이는데
-    /// 그때마다 페이드가 걸리면 창을 옮길 때 배지가 출렁이고, 페이드아웃이 예약되면 가만히
-    /// 있는 동안 배지가 사라진다. 멱등이라 같은 위치로 다시 불러도 안전하다.
+    /// Having neither animation nor timer is the point: the badge is placed again on every focus
+    /// and window event, and a fade each time would make the badge wobble while a window moves,
+    /// and a scheduled fade-out would make the badge disappear while nothing happens. It is
+    /// idempotent, so calling it again with the same position is safe.
     func show(_ label: String, at frame: NSRect, color: NSColor?) {
         fadeOutWork?.cancel()
         fadeOutWork = nil
@@ -244,16 +268,16 @@ final class ModeIndicatorPanel {
         panel.orderFrontRegardless()
     }
 
-    /// 즉시 감춘다 — 사다리가 `.mode`를 벗어났거나 앵커가 사라진 경우다. 페이드는 없다:
-    /// "지금 이 라벨은 더 이상 사실이 아니다"라서 감추는 것이라 남아 있는 동안 거짓말을 한다.
+    /// Hides immediately — when the ladder has left `.mode` or the anchor is gone. No fade: it is
+    /// hidden because "this label is no longer true", so while it lingers it lies.
     func hide() {
         fadeOutWork?.cancel()
         fadeOutWork = nil
         panel.orderOut(nil)
     }
 
-    /// 떠 있는 채로 **색만** 갈아 끼운다 — Settings에서 색을 바꾸는 경로다. 기하를 건드리지
-    /// 않으므로 AX 재읽기가 필요 없다.
+    /// Swaps **only the color** while shown — the path for changing the color in Settings. It does
+    /// not touch geometry, so no AX re-read is needed.
     func setColor(_ color: NSColor?) {
         pill.fillColor = color
     }

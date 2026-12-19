@@ -2,16 +2,16 @@ import Testing
 
 @testable import VimEngine
 
-/// 선행 카운트(`3w`) 픽스처.
+/// Leading count (`3w`) fixtures.
 ///
-/// 규칙: digit 1–9는 항상 카운트 누적을 시작/연장하고, `0`은 카운트 슬롯이
-/// 비어 있으면 모션(lineStart), 누적 중이면 자리값이다 (`1`→`0` = 10).
-/// 카운트 붙은 모션은 `.move` 반복으로 출력한다 — `.move`에 count 슬롯을
-/// 추가하지 않아 기존 단일 모션 픽스처가 전부 count 1로 회귀 통과한다.
+/// Rule: digits 1–9 always start or extend count accumulation; `0` is a motion (lineStart) when
+/// the count slot is empty and a place value while accumulating (`1` → `0` = 10).
+/// A motion with a count is emitted as repeated `.move` — no count slot is added to `.move`,
+/// so every existing single-motion fixture still passes as count 1.
 
 let countMotionFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
-        "3w → wordForward ×3 반복",
+        "3w → wordForward repeated ×3",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -20,7 +20,7 @@ let countMotionFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "10j → 0이 자리값으로 붙어 lineDown ×10",
+        "10j → 0 attaches as a place value, lineDown ×10",
         startMode: .normal,
         steps: [
             step(.char("1"), .swallow),
@@ -29,11 +29,11 @@ let countMotionFixtures: [KeySequenceFixture] = [
         ],
         finalMode: .normal
     ),
-    // 절대 목표 모션의 count는 Vim 의미(3G=3번째 줄)와 다르지만 멱등 반복이라
-    // 무해함을 인지한 채 수용한다 — line-target count는 이후 확장. 여기 핀은
-    // "현재는 반복 출력"이라는 계약의 고정이다.
+    // The count of an absolute-target motion differs from Vim's meaning (3G = line 3), but it is an idempotent
+    // repetition, accepted knowing it is harmless — a line-target count is a later extension. This pin
+    // fixes the contract "currently repeated output".
     KeySequenceFixture(
-        "3G → documentEnd ×3 반복 수용 (절대 모션 핀)",
+        "3G → documentEnd repeated ×3 accepted (absolute motion pin)",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -41,9 +41,9 @@ let countMotionFixtures: [KeySequenceFixture] = [
         ],
         finalMode: .normal
     ),
-    // mode-change 키의 count 무시와 같은 원칙 — g 접두 complete 시 count를 버린다.
+    // Same principle as ignoring the count of mode-change keys — the count is dropped when the g prefix completes.
     KeySequenceFixture(
-        "3gg → count 무시하고 documentStart 단일 출력",
+        "3gg → count ignored, single documentStart output",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -59,12 +59,12 @@ func countMotions(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// 카운트 누적은 1,000에서 클램프한다 — 초과 자리 digit은 무시하고 누적 상태를
-// 유지한다. 무제한이면 Int 오버플로 트랩(시스템 전역 훅 크래시)과 반복 출력
-// 배열 폭주(탭 콜백 타임아웃) 리스크가 있고, 1,000 초과는 일상 사용 범위 밖이다.
+// Count accumulation clamps at 1,000 — further digits are ignored and the accumulated state is
+// kept. Unbounded, it would risk an Int overflow trap (a crash in the system-wide hook) and a runaway
+// repeated-output array (a tap callback timeout), and anything over 1,000 is outside everyday use.
 let countClampFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
-        "99999j → 1,000으로 클램프된 lineDown 반복",
+        "99999j → lineDown repeated, clamped to 1,000",
         startMode: .normal,
         steps: [
             step(.char("9"), .swallow),
@@ -85,7 +85,7 @@ func countClamp(_ fixture: KeySequenceFixture) {
 
 let countEdgeFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
-        "카운트 후 무효 키(q)는 둘 다 버리는 no-op — 이후 j는 단일 모션",
+        "an invalid key (q) after a count is a no-op discarding both — the following j is a single motion",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -95,7 +95,7 @@ let countEdgeFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "카운트 입력 중 Esc는 카운트 취소 — 이후 j는 단일 모션",
+        "Esc while typing a count cancels the count — the following j is a single motion",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -104,9 +104,9 @@ let countEdgeFixtures: [KeySequenceFixture] = [
         ],
         finalMode: .normal
     ),
-    // 3i 류 반복 삽입은 범위 밖 — 선행 count가 있어도 i는 그냥 Insert 진입.
+    // Repeated insertion like 3i is out of scope — even with a leading count, i just enters Insert.
     KeySequenceFixture(
-        "3i → count 무시하고 Insert 진입",
+        "3i → count ignored, enter Insert",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -114,9 +114,9 @@ let countEdgeFixtures: [KeySequenceFixture] = [
         ],
         finalMode: .insert
     ),
-    // digit도 modifier가 붙으면 카운트가 아니다 — 미매핑 콤보로 통과.
+    // A digit with a modifier is not a count either — it passes through as an unmapped combo.
     KeySequenceFixture(
-        "Ctrl+3은 카운트 아님 — 미매핑 콤보로 통과",
+        "Ctrl+3 is not a count — passes through as an unmapped combo",
         startMode: .normal,
         steps: [step(.char("3", [.control]), .passthrough)],
         finalMode: .normal

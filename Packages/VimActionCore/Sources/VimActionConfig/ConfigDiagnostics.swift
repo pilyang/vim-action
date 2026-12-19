@@ -1,21 +1,21 @@
-/// 설정 항목 하나가 무시됐다는 경고.
+/// A warning that one config entry was ignored.
 ///
-/// **로그가 아니라 값으로 반환한다** — 이 패키지는 os.log를 모르고, 로깅은 소비자(앱)의 몫이다.
+/// **Returned as a value, not logged** — this package knows nothing of os.log; logging is the consumer's (the app's) job.
 public struct ConfigWarning: Hashable, Sendable {
     public enum Kind: Hashable, Sendable {
-        /// 스키마에 없는 키. 미지 모션명·액션명도 여기다 — 어느 쪽인지는 `path`가 말한다.
-        /// 남은 M5 필드(`per_element`)가 미리 적혀 있어도 이 경로로 접힌다(전방 호환).
+        /// A key not in the schema. Unknown motion and action names land here too — `path` says which.
+        /// Remaining M5 fields (`per_element`) written ahead of time also fold into this path (forward compatibility).
         case unknownKey
-        /// 타입 불일치·범위 밖·빈 시퀀스. 연관값은 문제가 된 원문.
+        /// Type mismatch, out of range, or empty sequence. The associated value is the offending original text.
         case invalidValue(String)
-        /// `[modifier-]key` 토큰 파싱 실패. 연관값은 원문 토큰(`Cmd-Down` 등).
+        /// Failed to parse a `[modifier-]key` token. The associated value is the original token (`Cmd-Down`, etc.).
         case invalidKeyStroke(String)
     }
 
-    /// 경고가 난 파일 경로.
+    /// Path of the file the warning came from.
     public let file: String
-    /// 항목 경로 — `apps.com.foo`, `scroll.half_page_lines`, `motions.document_end[1]`.
-    /// 빈 문자열이면 파일 최상위다.
+    /// Entry path — `apps.com.foo`, `scroll.half_page_lines`, `motions.document_end[1]`.
+    /// An empty string means the file's top level.
     public let path: String
     public let kind: Kind
 
@@ -26,12 +26,12 @@ public struct ConfigWarning: Hashable, Sendable {
     }
 }
 
-/// 파일 통째 파싱 실패. 그 파일은 **없는 것으로 취급**되고 이 값이 함께 반환된다.
+/// A whole-file parse failure. That file is **treated as absent** and this value is returned alongside.
 ///
-/// "직전 유효 설정 유지"는 이 값을 받는 쪽(핫 리로드)의 정책이지 이 계층의 책임이 아니다.
+/// "Keep the last valid config" is the policy of whoever receives this value (hot reload), not this layer's responsibility.
 public struct ConfigError: Hashable, Sendable, Error {
     public let file: String
-    /// Yams가 준 오류 설명.
+    /// The error description Yams gave.
     public let message: String
 
     public init(file: String, message: String) {

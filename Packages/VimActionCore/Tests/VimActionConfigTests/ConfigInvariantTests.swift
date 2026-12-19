@@ -4,18 +4,18 @@ import VimEngine
 
 @testable import VimActionConfig
 
-/// 설정 계층 소스가 지켜야 할 import 불변식.
+/// The import invariant the config layer's sources must keep.
 ///
-/// 타깃 의존성 선언(빌드 시스템)이 1차 방어이고, 이 테스트가 2차 방어다.
+/// The target dependency declarations (build system) are the first line of defense; this test is the second.
 enum ConfigSourceGuard {
-    /// 파싱·병합은 플랫폼 무관이다. **Foundation까지 막는 것이 핵심** — Foundation이 없으면
-    /// `FileManager`·`Bundle`에 손이 닿지 않아, 주입 seam이 파일시스템의 유일한 입구가 된다.
+    /// Parsing and merging are platform independent. **Blocking even Foundation is the point** — without Foundation,
+    /// `FileManager` and `Bundle` are out of reach, so the injected seam becomes the only way into the file system.
     static let forbiddenImports = [
         "Foundation", "AppKit", "Cocoa", "ApplicationServices", "CoreGraphics",
         "Carbon", "SwiftUI", "UIKit", "IOKit",
     ]
 
-    /// 이 테스트 파일(`#filePath`) 기준 패키지 루트.
+    /// The package root, relative to this test file (`#filePath`).
     static func packageRoot(from testFile: String) -> URL {
         URL(fileURLWithPath: testFile)  // .../Tests/VimActionConfigTests/ConfigInvariantTests.swift
             .deletingLastPathComponent()
@@ -26,10 +26,10 @@ enum ConfigSourceGuard {
     static func swiftFiles(in directory: URL) throws -> [URL] {
         let enumerator = try #require(
             FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil),
-            "소스 디렉터리를 열거할 수 없음: \(directory.path)"
+            "cannot enumerate the source directory: \(directory.path)"
         )
         let files = enumerator.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
-        #expect(!files.isEmpty, "소스 디렉터리에서 .swift 파일을 찾지 못함: \(directory.path)")
+        #expect(!files.isEmpty, "found no .swift files in the source directory: \(directory.path)")
         return files
     }
 
@@ -40,7 +40,7 @@ enum ConfigSourceGuard {
     }
 }
 
-@Test("설정 소스는 플랫폼 프레임워크를 import하지 않는다")
+@Test("config sources do not import platform frameworks")
 func configSourcesHaveNoPlatformImports() throws {
     let sources = ConfigSourceGuard.packageRoot(from: #filePath)
         .appendingPathComponent("Sources/VimActionConfig")
@@ -50,14 +50,14 @@ func configSourcesHaveNoPlatformImports() throws {
         for module in ConfigSourceGuard.forbiddenImports {
             #expect(
                 !ConfigSourceGuard.imports(source, module),
-                "\(file.lastPathComponent)가 금지된 프레임워크를 import함: \(module)"
+                "\(file.lastPathComponent) imports a forbidden framework: \(module)"
             )
         }
     }
 }
 
-/// Yams 의존은 `VimActionConfig` 타깃 밖으로 나가지 않는다는 불변식.
-@Test("Yams는 엔진으로 새지 않는다")
+/// The invariant that the Yams dependency never leaves the `VimActionConfig` target.
+@Test("Yams does not leak into the engine")
 func yamsStaysOutOfTheEngine() throws {
     let sources = ConfigSourceGuard.packageRoot(from: #filePath)
         .appendingPathComponent("Sources/VimEngine")
@@ -66,13 +66,13 @@ func yamsStaysOutOfTheEngine() throws {
         let source = try String(contentsOf: file, encoding: .utf8)
         #expect(
             !ConfigSourceGuard.imports(source, "Yams"),
-            "\(file.lastPathComponent)가 Yams를 import함 — 파서 의존이 엔진으로 샜다"
+            "\(file.lastPathComponent) imports Yams — the parser dependency leaked into the engine"
         )
     }
 }
 
-/// 현실적인 설정 한 벌이 경고·에러 0건으로 읽힌다 — 과민한 `unknownKey`를 잡는 회귀.
-@Test("골든 픽스처는 진단 0건으로 읽힌다")
+/// A realistic full config reads with zero warnings and errors — a regression check against an oversensitive `unknownKey`.
+@Test("the golden fixture reads with zero diagnostics")
 func goldenFixtureLoadsCleanly() {
     let configPath = "/config/vim-action/config.yaml"
     let profilesDirectory = "/config/vim-action/profiles"

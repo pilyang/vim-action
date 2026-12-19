@@ -1,80 +1,81 @@
 ---
 name: plans
 description: >
-  VimAction(macOS 전역 Vim 키바인딩 앱)에서 여러 세션에 걸쳐 진행 중인 작업의 인계 문서를 기록·재개·정리하는 skill.
-  Use whenever: (1) 여러 세션에 걸칠 작업의 플랜이 정해졌을 때 — "이 플랜대로 진행하자", "플랜 기록해줘", plan mode 결과를 다음 세션에서 이어갈 때;
-  (2) 작업을 이어받을 때 — "이어서 하자", "어디까지 했지?", "다음 뭐 하지?", "지난번에 하던 거";
-  (3) 중간에 멈출 때 — "오늘은 여기까지", "일단 여기서 멈추자";
-  (4) 사소하지 않은 작업을 시작하기 BEFORE — 이미 진행 중인 플랜에 속하는 일인지 확인한다.
-  플랜을 세우는 방법은 다루지 않는다(plan mode 등이 담당). 결정의 근거는 decisions skill, 현재 구조는 architecture skill 이 담당한다.
+  Handover documents for work in VimAction (a macOS app for system-wide Vim key bindings) that runs across
+  several sessions — recorded, resumed and cleaned up.
+  Use whenever: (1) a plan for work that will span sessions is settled — "let's go with this plan", "record the plan",
+  "이 플랜대로 진행하자", "플랜 기록해줘", or a plan mode result is to be continued in a later session;
+  (2) work is picked up again — "where were we?", "what's next?", "이어서 하자", "어디까지 했지?", "다음 뭐 하지?";
+  (3) work stops midway — "that's it for today", "오늘은 여기까지", "일단 여기서 멈추자";
+  (4) BEFORE starting any work that is not trivial — check whether it belongs to a plan already in progress.
+  How to make a plan is not covered here (plan mode and the like do that). The reasons behind decisions belong to the decisions skill, the current structure to the architecture skill.
 metadata:
-  context-kit-baseline: "1"
-  context-kit-language: "ko"
+  context-kit-baseline: "2"
+  context-kit-language: "en"
 ---
 
-# Plans — 진행 중인 작업의 인계 문서
+# Plans — handover documents for work in progress
 
-목적: 다음 세션이 "어디까지 했고 다음에 무엇을 하는지"를 다시 알아내지 않고 이어받는다.
+Purpose: the next session picks the work up without having to find out again how far it got and what comes next.
 
-낡은 플랜은 없는 것보다 나쁘다. 끝난 일을 다시 하게 하거나 접은 방향으로 작업하게 만든다. 그래서 이 skill 의 규칙은 대부분 수명 관리다.
+A stale plan is worse than none. It makes people redo finished work or work in a direction that was dropped. So most of the rules in this skill are about lifetime.
 
-역할 분담:
-- 이 skill: "지금 무엇을 하는 중이고 무엇이 남았는가" — 완료되면 삭제되는 단기 기억
-- decisions skill: "왜 그렇게 정했는가". 플랜에는 링크만 둔다
-- architecture skill: "지금 구조가 어떤가"
+Division of roles:
+- This skill: "what is being worked on and what remains" — short-term memory that is deleted when the work is done
+- decisions skill: "why it was decided that way". A plan only links to it
+- architecture skill: "what is the structure now"
 
-## 기록 — 플랜이 정해졌을 때
+## Recording — when a plan is settled
 
-1. 활성 플랜이 이미 3개면 새로 만들기 전에 기존 플랜의 정리(완료·폐기)를 사용자와 먼저 확인한다. 아직 착수하지 않은 예정 플랜도 3개에 센다
-2. `references/_template.md` 를 복사해 `references/<kebab-case-slug>.md` 로 만든다. 날짜는 파일명에도 문서에도 적지 않는다. 생성일과 갱신일은 git 이 안다
-3. 인계 단위로 쓴다: 목표, 완료된 것, 남은 것, 다음 세션이 알아야 할 것. 함수 단위 체크리스트처럼 세션 안에서만 의미 있는 todo 는 쓰지 않는다
-4. 아래 표에 행을 추가한다
+1. If 3 plans are already active, confirm with the user which existing plans to close (finished or dropped) before making a new one. Plans that are scheduled but not started count too
+2. Copy `references/_template.md` to `references/<kebab-case-slug>.md`. No date in the file name or in the document. Git knows when it was created and updated
+3. Write at handover level: the goal, what is done, what remains, what the next session must know. Do not write todos that only mean something inside one session, such as a checklist per function
+4. Add a row to the table below
 
-## 재개 — 작업을 이어받을 때
+## Resuming — when work is picked up again
 
-1. 아래 표에서 관련 플랜을 찾아 그 문서만 읽는다
-2. 플랜이 실제 진행보다 뒤처졌는지 확인한다. 플랜이 마지막으로 바뀐 커밋 이후의 커밋을 본다:
+1. Find the related plan in the table below and read only that document
+2. Check whether the plan has fallen behind the real progress. Look at the commits after the one that last changed the plan:
    ```bash
-   git log --oneline $(git log -1 --format=%h -- <플랜 경로>)..HEAD
+   git log --oneline $(git log -1 --format=%h -- <plan path>)..HEAD
    ```
-   출력이 있고 플랜의 "남은 것"과 어긋나면, 플랜을 먼저 고치거나 사용자에게 알린 뒤 진행한다
-3. "완료된 것"은 다시 하지 않는다. "진행 중 컨텍스트"의 막힌 지점과 주의사항을 먼저 반영하고, "남은 것"의 맨 위부터 한다
+   If there is output and it disagrees with the plan's "Remaining", fix the plan first or tell the user, then go on
+3. Do not redo "Done". Take in the blocked points and cautions in "Context in progress" first, then start from the top of "Remaining"
 
-## 갱신 — 진행됐거나 멈출 때
+## Updating — when work advances or stops
 
-- 완료된 항목을 "완료된 것"으로 옮기고 "남은 것"과 "진행 중 컨텍스트"를 현재 상태로 고친다
-- "완료된 것"은 단계마다 결과 한 줄이다. 세션별 경위, 리뷰 과정, 측정 서사는 쓰지 않는다
-- 플랜 갱신은 그 작업의 코드와 같은 PR 에 넣는다. PR 없이 직접 커밋하는 작업이면 코드 커밋에 함께 넣는다. 구현을 별도 branch 나 worktree 의 워커에 맡긴 경우에도 머지 전에 그 branch 에 커밋한다. 그 밖에 플랜만 고치는 커밋은 멈출 때("오늘은 여기까지")처럼 코드 변경이 없을 때만 만든다
-- PR 번호, 머지 사실, 커밋 해시, 날짜별 경위는 적지 않는다. git 과 GitHub 가 안다. 아직 머지되지 않은 작업 branch·worktree 처럼 git 로그로 알 수 없는 임시 상태만 "진행 중 컨텍스트"에 적는다
-- 진행 중 내려진 결정은 플랜에 쌓지 않는다. decisions skill 의 절차(제안 → 승인)로 보내고 링크만 남긴다. 기록 기준에 못 미치는 것은 코드 주석이나 architecture 의 why 노트로 간다. 플랜은 삭제될 문서라 여기 적힌 이유는 함께 사라진다
-- "진행 중 컨텍스트"에는 다음 세션이 이어받는 데 필요한 것만 둔다. 플랜이 끝난 뒤에도 유효할 내용(사용자가 정한 것, 실측으로 알게 된 제약, 테스트·도구의 함정)은 알게 된 그 턴에 맞는 자리(테스트, 코드 주석, architecture, decisions, CLAUDE.md)로 옮기고 플랜에서 지운다. 이 섹션이 20줄을 넘으면 옮길 것이 쌓였다는 신호다
-- 다른 문서(decisions, architecture, 코드 주석)에서 플랜 문서로 링크하지 않는다. 플랜은 삭제되므로 링크가 끊긴다
+- Move finished items to "Done" and bring "Remaining" and "Context in progress" to the current state
+- "Done" is one line of result per step. No per-session story, no review process, no account of measurements
+- The plan update goes in the same pull request as the code of that work; when the work is committed directly, in the code commit. When the implementation is handed to a worker on its own branch or worktree, the update is still committed on that branch before it is merged. Apart from that, a commit that changes only the plan is made only when there is no code change, as when stopping ("that's it for today")
+- Do not write pull request numbers, the fact of a merge, commit hashes or a day-by-day account. Git and GitHub know. Write in "Context in progress" only the temporary state git's log cannot show, such as a work branch or worktree not merged yet
+- Decisions made along the way do not pile up in the plan. Send them through the decisions skill's procedure (propose, then approval) and leave only the link. What falls short of the recording criteria goes to a code comment or a why note in architecture. A plan is a document that will be deleted, so a reason written here disappears with it
+- "Context in progress" holds only what the next session needs to pick the work up. What will still be true after the plan ends (something the user settled, a constraint learned by measurement, a trap in the tests or tools) moves, in the turn it is learned, to the place that fits (a test, a code comment, architecture, decisions, CLAUDE.md, or another document the project keeps for that kind of fact) and is deleted from the plan. When this section passes 20 lines, that is a sign that things to move have piled up
+- Do not link to a plan document from other documents (decisions, architecture, code comments). Plans are deleted, so the link breaks
 
-## 완료·폐기
+## Finishing or dropping
 
-1. 남은 것이 없어 보이면 사용자에게 완료 여부를 확인한다
-2. 삭제 전에, 플랜에만 남아 있는 내용 중 보존할 것이 있으면 맞는 자리(테스트, 코드 주석, architecture, decisions, CLAUDE.md)로 옮긴다
-3. 확인되면 플랜 문서를 삭제하고 표에서 행을 지운다. 완료 보관함은 만들지 않는다. 필요하면 git 에서 복구한다
+1. When nothing seems to remain, ask the user whether it is finished
+2. Before deleting, move anything worth keeping that exists only in the plan to the place that fits (a test, a code comment, architecture, decisions, CLAUDE.md, or another document the project keeps for that kind of fact)
+3. Once confirmed, delete the plan document and remove its row from the table. There is no archive of finished plans. If needed, recover it from git
 
-방향을 접어서 폐기하는 경우도 같다.
+Dropping a plan because the direction was abandoned works the same way.
 
-## 작성 규칙
+## Writing rules
 
-- 기본 언어는 한국어. 기술 용어, 타입·함수 이름, 코드 구문은 English 를 유지한다
-- bullet 한 항목 = 한 줄
-- 표의 행은 플랜이 추가·삭제될 때만 바꾼다. 진행 상태는 행에 넣지 않는다
+- One bullet is one line
+- A row of the table changes only when a plan is added or deleted. Progress does not go in the row
 
-## 프로젝트 조정
+## Project adjustments
 
-이 파일의 규칙을 바꾸면 무엇을 왜 바꿨는지 여기에 적는다. 여기에 적은 내용이 위 규칙보다 우선한다.
+When a rule in this file is changed, write here what changed and why. What is written here overrides the rules above.
 
-- 여러 사람이 동시에 플랜을 돌리게 되면 아래 표에 담당자 열을 추가하고, 활성 플랜 한도를 담당자별로 세고, 재개할 때 현재 git 사용자의 행을 먼저 본다. 그 변경을 여기에 적는다
-- 용어: 완료된 것, 남은 것, 진행 중 컨텍스트
-- skill 이름은 `architecture`(단수)다. 템플릿의 링크도 그 경로를 쓴다
+- When several people come to run plans at once, add an owner column to the table below, count the active limit per owner, and when resuming look first at the rows of the current git user. Note that change here
+- The structure skill is named `architecture` (singular). The template's links use that path too
+- The description carries its trigger phrases in both English and Korean. The documents are in English, but the user talks to the agent in Korean
 
-## Active Plan 표
+## Active plan table
 
-| 플랜 | 목표 한 줄 |
+| Plan | Goal in one line |
 |---|---|
-| [m5-ax-adapter.md](references/m5-ax-adapter.md) | `per_element` 요소별 재정의와 auto 이월 항목(브라우저 요소 판정·value-슬라이스 폴백)으로 M5 를 마감한다 |
-| [normal-mode-exit-key-allowlist.md](references/normal-mode-exit-key-allowlist.md) | ⌘/⌥ 단축키의 Normal → Insert 자동 전환을 등록한 키 조합에서만 일어나게 한다 (미착수) |
+| [m5-ax-adapter.md](references/m5-ax-adapter.md) | Close M5 with `per_element` per-element overrides and the carried-over auto items (browser element verdicts, value-slice fallback) |
+| [normal-mode-exit-key-allowlist.md](references/normal-mode-exit-key-allowlist.md) | Make the automatic Normal → Insert switch on ⌘/⌥ shortcuts happen only for registered key combinations (not started) |

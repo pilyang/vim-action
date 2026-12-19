@@ -10,10 +10,10 @@ import VimEngine
 
 @testable import VimAction
 
-/// 저장 문자열 ↔ 색 변환 — 순수 함수라 표로 고정한다. 값은 `defaults write`로 사용자가 직접
-/// 넣을 수 있으므로 **관용(대소문자)과 거절(그 밖 전부)의 경계가 곧 계약**이다.
+/// Stored string ↔ color conversion — a pure function, so it is pinned with a table. Users can put values in directly
+/// with `defaults write`, so **the boundary between tolerance (letter case) and refusal (everything else) is the contract**.
 struct ModeIndicatorColorHexTests {
-    @Test("hex 왕복 — 파싱한 색을 다시 쓰면 같은 문자열")
+    @Test("hex round trip — writing a parsed color gives the same string")
     func roundTripsThroughColor() throws {
         for hex in ["#FF8000CC", "#00000000", "#FFFFFFFF", "#123456AB"] {
             let color = try #require(ModeIndicatorColor.color(fromHex: hex))
@@ -21,14 +21,14 @@ struct ModeIndicatorColorHexTests {
         }
     }
 
-    /// 손으로 쓴 값이 소문자인 것은 흔하다 — 읽어 주되 쓸 때는 한 형태(대문자)로 모은다.
-    @Test("소문자 입력을 읽고 대문자로 직렬화한다")
+    /// Hand-written values are often lowercase — read them, but write in a single form (uppercase).
+    @Test("Reads lowercase input and serializes as uppercase")
     func lowercaseInputNormalizesToUppercase() throws {
         let color = try #require(ModeIndicatorColor.color(fromHex: "#ff8000cc"))
         #expect(ModeIndicatorColor.hex(from: color) == "#FF8000CC")
     }
 
-    @Test("성분 순서는 RGBA다")
+    @Test("The component order is RGBA")
     func componentsAreRedGreenBlueAlpha() throws {
         let color = try #require(ModeIndicatorColor.color(fromHex: "#FF000080"))
         let srgb = try #require(color.usingColorSpace(.sRGB))
@@ -38,10 +38,10 @@ struct ModeIndicatorColorHexTests {
         #expect(abs(srgb.alphaComponent - 128.0 / 255) < 0.0001)
     }
 
-    /// 못 읽는 값은 전부 미설정(강조색)으로 접힌다 — 오타 하나로 인디케이터가 사라지면 안 된다.
-    /// `#+FFFFFFF`가 표에 있는 이유: `UInt32(_:radix:)`는 부호를 받아 주므로 자릿수 검사가 없으면
-    /// 조용히 통과한다.
-    @Test("잘못된 입력은 전부 nil")
+    /// Every unreadable value folds to unset (accent color) — one typo must not make the indicator disappear.
+    /// Why `#+FFFFFFF` is in the table: `UInt32(_:radix:)` accepts a sign, so without a digit-count check it
+    /// would pass silently.
+    @Test("Every invalid input is nil")
     func malformedInputIsRejected() {
         for hex in [
             "FF8000CC", "#FF8000", "#FF8000CCC", "#GGGGGGGG", "", "#", "#+FFFFFFF", "#FF8000C",
@@ -50,24 +50,24 @@ struct ModeIndicatorColorHexTests {
         }
     }
 
-    /// `ColorPicker`는 Display P3 색을 준다 — sRGB 변환이 색역 밖 성분(음수·1 초과)을 내므로
-    /// clamp가 없으면 `%02X`가 8자리가 아닌 문자열을 만들어 **저장은 되는데 다시 읽히지 않는다**.
-    @Test("색역 밖 색도 유효한 8자리로 직렬화되고 다시 읽힌다")
+    /// `ColorPicker` gives Display P3 colors — sRGB conversion yields out-of-gamut components (negative, above 1), so
+    /// without clamping `%02X` produces a string that is not 8 digits and **gets saved but cannot be read back**.
+    @Test("Out-of-gamut colors serialize to valid 8 digits and read back")
     func outOfGamutColorSerializesAndParsesBack() throws {
         let p3 = NSColor(displayP3Red: 1, green: 0, blue: 0, alpha: 1)
         let hex = try #require(ModeIndicatorColor.hex(from: p3))
         #expect(hex.count == 9)
         #expect(hex.hasPrefix("#"))
-        // `#expect` 안에서 `allSatisfy`를 부르면 매크로 확장이 rethrows를 잃는다 — 밖에서 값을
-        // 만들어 넘긴다.
+        // Calling `allSatisfy` inside `#expect` makes the macro expansion lose rethrows — build the value outside
+        // and pass it in.
         let digitsAreHex = hex.dropFirst().allSatisfy(\.isHexDigit)
         #expect(digitsAreHex)
         #expect(ModeIndicatorColor.color(fromHex: hex) != nil)
     }
 }
 
-/// 모드 → 색 표. 세 모드가 같은 규칙을 타고(모델에 예외가 없다) VISUAL·V-LINE만 한 색을 나눠
-/// 쓰는 것이 결정이다 (근거는 `ModeIndicatorColor.color(for:normal:insert:visual:)` 주석).
+/// Mode → color table. The decision is that the three modes follow the same rule (the model has no exceptions) and only VISUAL and V-LINE
+/// share one color (the rationale is in the `ModeIndicatorColor.color(for:normal:insert:visual:)` comment).
 struct ModeIndicatorColorForModeTests {
     private let normal = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)
     private let insert = NSColor(srgbRed: 0, green: 1, blue: 0, alpha: 1)
@@ -77,8 +77,8 @@ struct ModeIndicatorColorForModeTests {
         ModeIndicatorColor.color(for: mode, normal: normal, insert: insert, visual: visual)
     }
 
-    /// 색이 섞이면 전환이 색으로 보이지 않는다 — 셋이 각자의 색을 받는지가 표의 핵심이다.
-    @Test("모드마다 자기 색, Visual 둘만 한 색을 나눠 쓴다")
+    /// If colors mixed, transitions would not show as colors — whether each of the three gets its own color is the core of the table.
+    @Test("Each mode has its own color, only the two Visual modes share one")
     func modesMapToTheirColor() {
         #expect(color(.normal) == normal)
         #expect(color(.insert) == insert)
@@ -86,7 +86,7 @@ struct ModeIndicatorColorForModeTests {
         #expect(color(.visualLine) == visual)
     }
 
-    @Test("미설정이면 모든 모드가 nil")
+    @Test("When unset, every mode is nil")
     func unsetColorsFallBackForEveryMode() {
         for mode in [Mode.normal, .insert, .visualChar, .visualLine] {
             #expect(
@@ -95,15 +95,15 @@ struct ModeIndicatorColorForModeTests {
     }
 }
 
-/// 색의 소유·영속 — 토글·스타일과 같은 소유 모델(런타임 SSOT는 프로퍼티, didSet이 저장)이고
-/// 같은 단언 함정(`object(forKey:) != nil` 선행)을 지킨다. 패널도 AX도 만들지 않는다.
+/// Color ownership and persistence — the same ownership model as toggle and style (the runtime SSOT is the property, didSet saves),
+/// guarding against the same assertion trap (`object(forKey:) != nil` first). Creates neither a panel nor AX.
 @MainActor
 struct ModeIndicatorColorPersistenceTests {
-    /// `#FF8000CC` = (1, 0.5, 0, 0.8) — 0.5·0.8이 각각 0x80·0xCC로 떨어져 반올림까지 고정된다.
+    /// `#FF8000CC` = (1, 0.5, 0, 0.8) — 0.5 and 0.8 land on 0x80 and 0xCC, which pins the rounding too.
     private let orange = NSColor(srgbRed: 1, green: 0.5, blue: 0, alpha: 0.8)
 
-    /// 기본은 값의 **부재**다 — 설정을 건드리지 않은 사용자는 지금까지와 똑같은 강조색을 본다.
-    @Test("미설정 키 → 둘 다 nil")
+    /// The default is the **absence** of a value — users who never touch the setting see the same accent color as before.
+    @Test("Unset keys → both nil")
     func defaultsToUnset() {
         withTemporaryDefaults { defaults in
             let controller = ModeIndicatorController(defaults: defaults)
@@ -113,12 +113,12 @@ struct ModeIndicatorColorPersistenceTests {
         }
     }
 
-    @Test("Normal 색 영속: didSet 저장 → 새 컨트롤러 init 로드")
+    @Test("Normal color persistence: didSet saves → a new controller's init loads")
     func normalColorPersistsAcrossControllers() {
         withTemporaryDefaults { defaults in
             let first = ModeIndicatorController(defaults: defaults)
             first.normalColor = orange
-            // 존재 확인이 먼저 — 이것 없이는 영속을 통째로 지워도 "미설정"으로 통과한다.
+            // Existence check first — without it, removing persistence entirely would pass as "unset".
             #expect(
                 defaults.object(forKey: PreferenceKeys.onScreenModeIndicatorNormalColor) != nil)
             #expect(
@@ -131,13 +131,13 @@ struct ModeIndicatorColorPersistenceTests {
         }
     }
 
-    /// Insert에는 상시 표시가 없지만 색은 다른 둘과 같은 규칙으로 산다 — flash가 그 색을 쓴다.
-    @Test("Insert 색은 별도 키에 영속된다")
+    /// Insert has no persistent display, but its color lives by the same rule as the other two — the flash uses it.
+    @Test("The Insert color persists under its own key")
     func insertColorUsesItsOwnKey() {
         withTemporaryDefaults { defaults in
             let first = ModeIndicatorController(defaults: defaults)
             first.insertColor = orange
-            // 존재 확인이 먼저 — 이것 없이는 영속을 통째로 지워도 "미설정"으로 통과한다.
+            // Existence check first — without it, removing persistence entirely would pass as "unset".
             #expect(
                 defaults.object(forKey: PreferenceKeys.onScreenModeIndicatorInsertColor) != nil)
             #expect(
@@ -150,8 +150,8 @@ struct ModeIndicatorColorPersistenceTests {
         }
     }
 
-    /// 키가 갈려 있어야 Normal을 고르는 것이 Visual을 덮지 않는다.
-    @Test("Visual 색은 별도 키에 영속된다")
+    /// The keys must be separate so that choosing Normal does not overwrite Visual.
+    @Test("The Visual color persists under its own key")
     func visualColorUsesItsOwnKey() {
         withTemporaryDefaults { defaults in
             let first = ModeIndicatorController(defaults: defaults)
@@ -166,9 +166,9 @@ struct ModeIndicatorColorPersistenceTests {
         }
     }
 
-    /// "Reset to system accent"의 경로 — 키를 지워야 강조색이 **동적으로** 따라온다. 값을 남긴
-    /// 채 무시하면 다음 실행에 되살아난다.
-    @Test("nil로 되돌리면 키가 지워진다")
+    /// The path of "Reset to system accent" — the key must be removed for the accent color to follow **dynamically**. Ignoring
+    /// the value while leaving it would bring it back on the next launch.
+    @Test("Setting back to nil removes the key")
     func resettingRemovesTheKeys() {
         withTemporaryDefaults { defaults in
             let controller = ModeIndicatorController(defaults: defaults)
@@ -189,8 +189,8 @@ struct ModeIndicatorColorPersistenceTests {
         }
     }
 
-    /// 손으로 쓴 값이 깨져 있어도 인디케이터는 떠야 한다 — 미설정으로 접힌다.
-    @Test("못 읽는 저장 값은 미설정으로 접힌다")
+    /// Even if a hand-written value is broken the indicator must appear — it folds to unset.
+    @Test("An unreadable stored value folds to unset")
     func unreadableStoredValueFallsBackToUnset() {
         withTemporaryDefaults { defaults in
             defaults.set("neon", forKey: PreferenceKeys.onScreenModeIndicatorNormalColor)
@@ -198,9 +198,9 @@ struct ModeIndicatorColorPersistenceTests {
         }
     }
 
-    /// 토글·스타일과 같은 근거 — 입력이 밀린 적 없으면 화면에도 AX에도 닿지 않는다(패널은 첫
-    /// 표시에서야 만들어진다).
-    @Test("입력이 밀린 적 없으면 색 변경은 무해하다")
+    /// The same rationale as toggle and style — if no input was ever pushed, it touches neither the screen nor AX (the panel is
+    /// only created on first display).
+    @Test("Changing colors is harmless if no input was ever pushed")
     func changingColorsWithoutInputsIsHarmless() {
         withTemporaryDefaults { defaults in
             let controller = ModeIndicatorController(defaults: defaults)
@@ -212,19 +212,19 @@ struct ModeIndicatorColorPersistenceTests {
     }
 }
 
-/// 사용자 색 위의 글씨 — 강조색과 같은 판정을 그대로 탄다. **알파를 보지 않는 것이 계약이다**:
-/// 배경을 아무리 투명하게 해도 라벨은 불투명한 흑·백으로 남아야 한다(라벨은 항상 동반된다는
-/// PRD 접근성 NFR).
+/// Text on the user's color — takes the same check as the accent color as is. **Ignoring alpha is the contract**:
+/// however transparent the background is made, the label must stay opaque black or white (the PRD accessibility NFR that
+/// a label always accompanies it).
 @MainActor
 struct ModeIndicatorUserColorTextTests {
-    @Test("밝은 사용자 색은 검은 글씨로 뒤집힌다")
+    @Test("A light user color flips to black text")
     func brightUserColorFlipsToBlackText() {
         #expect(
             ModeIndicatorPanel.textColor(on: NSColor(srgbRed: 1, green: 0.84, blue: 0, alpha: 1))
                 == .black)
     }
 
-    @Test("알파는 글씨색 판정을 바꾸지 않는다")
+    @Test("Alpha does not change the text color check")
     func alphaDoesNotChangeTheVerdict() {
         for alpha in [CGFloat(0), 0.2, 1] {
             #expect(

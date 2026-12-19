@@ -1,37 +1,37 @@
-# AX Visual 세션은 진입할 때 경로를 고정하고 세션 중 무상태 폴백을 하지 않는다
+# An AX Visual session pins its path on entry and makes no stateless fallback mid-session
 
-- **결정일**: 2026-08-10
+- **Decided**: 2026-08-10
 
-## 결정
+## Decision
 
-- 경로는 `beginSelection` 에서 정한다. 증명되면 세션 전체가 AX, 아니면 세션 전체가 keyboard(재앵커 기계)다
-- AX 세션 중간의 실패(`.unproven` 포함)는 그 액션만 정직하게 건너뛴다. keyboard 무상태 시퀀스로 내려가지 않는다
-- pin 은 `VisualAnchorTracker.sessionPath` 다. 진입 확정 때만 쓰고, 자가 검증 실패나 `.discard` 로 지워지지 않는다
-- 프로파일 `motions:` 에 항목이 있는 모션의 `extendSelection` 은 AX 세션에서 건너뛴다(disable 은 `.disabledByProfile` 로 집계)
-- `VisualAnchorTracker` 는 두 경로가 공유하고, AX 도 `side`·`pinnedEnd` 까지 정확값으로 채운다
-- 자가 검증은 단측(앵커 쪽 끝 + pid + 비어 있지 않음)을 유지한다. 포커스 끝 불일치는 DEBUG 로그만 남긴다
+- The path is decided at `beginSelection`. If proven, the whole session is AX; otherwise the whole session is keyboard (the re-anchor machinery)
+- A failure in the middle of an AX session (`.unproven` included) honestly skips only that action. It does not drop down to the keyboard stateless sequence
+- The pin is `VisualAnchorTracker.sessionPath`. It is written only when entry is confirmed and is not cleared by a self-verification failure or by `.discard`
+- `extendSelection` for a motion that has an entry under the profile's `motions:` is skipped in an AX session (disable is counted as `.disabledByProfile`)
+- `VisualAnchorTracker` is shared by both paths, and AX also fills `side` and `pinnedEnd` with exact values
+- The self-verification stays one-sided (anchor-side end + pid + non-empty). A mismatch at the focus end only leaves a DEBUG log
 
-## 근거
+## Reasons
 
-- 실측 ① AX 로 범위를 쓴 뒤 앱은 범위 시작을 앵커, 끝을 포커스로 본다: TextEdit `[33,36)` 에 `Shift-↑` → `[23,33)` 5/5, Notion 도 손 실측으로 같다. 후진형 세션에서는 어떤 무상태 키로도 위쪽 가장자리를 밀 수 없고, 무상태 확장은 앵커 반대쪽으로 자라 뒤따르는 `d` 가 엉뚱한 텍스트를 지운다
-- 실측 ② TextEdit 는 서로게이트 쌍 한가운데 범위 `[3,1]` 을 조용히 `[2,2]` 로 클램프한다. Visual `.ax` 는 뒤에 게시가 없어 되읽어 검증이 걸리지 않으므로 검증이 깨진 뒤의 화면 선택은 AX 가 쓴 범위다 — pin 이 상태 폐기보다 오래 살아야 하는 이유다
-- 실측 ③ Notion 은 블록을 넘는 선택을 `AXSelectedTextRange` `[0,0)` 으로 보고한다(화면엔 선택·서식 툴바, 같은 시각 로그 37건). `characterCount` 180→503 은 선택 소멸이 아니라 더 큰 컨테이너로의 포커스 이동이다
-- 그래서 AX Visual 세션은 Notion 에서 블록 하나를 벗어나지 못한다(스킵 로그 19건). Notion 을 AX 에서 빼는 결정은 [20260818_auto-probe-layer1-deny-list-and-browser-class.md](20260818_auto-probe-layer1-deny-list-and-browser-class.md) 가 잇는다
-- 재정의 시퀀스도 무상태 시퀀스다. 스킵은 "이 앱에서 이 키를 쓰지 마라"는 지시를 어기지 않고 스킵 로그로 반증할 수 있다
-- 트래커 공유: 논리 앵커는 전략 전환의 충분통계라 한 앱 안에서 전략이 갈려도 세션이 이어지고, 마우스 클릭이 두 상태 중 하나만 죽이는 조합이 없다
-- 세션 중 위임 액션(`Ctrl-d`·`u`·`p`)이 선택을 바꿀 수 있어 자가 검증은 AX 에서도 필요하다. 세션 액션 앞에는 언제나 `beginSelection` 이 있어 낡은 pin 이 남을 창은 없다
-- 수용 편차: 자가 검증이 한 번 깨지면 재진입까지 확장·전환이 반응하지 않는다. `Esc`·`d`·`y` 는 동작한다
+- Measured ①: after a range is written through AX, the app treats the range start as the anchor and the end as the focus: TextEdit `Shift-↑` on `[33,36)` → `[23,33)` 5/5, and Notion is the same by hand measurement. In a backward session no stateless key can push the upper edge, and a stateless extension grows on the side opposite the anchor, so a following `d` deletes the wrong text
+- Measured ②: TextEdit silently clamps a range `[3,1]` in the middle of a surrogate pair to `[2,2]`. Visual `.ax` has no post after it, so read-back verification does not apply, and after the check breaks the on-screen selection is the range AX wrote — this is why the pin must outlive the state discard
+- Measured ③: Notion reports a selection that spans blocks as `AXSelectedTextRange` `[0,0)` (on screen: a selection and the formatting toolbar; 37 log entries at the same moment). `characterCount` 180→503 is not the selection vanishing but focus moving to a larger container
+- So an AX Visual session in Notion cannot leave a single block (19 skip log entries). The decision to take Notion off AX continues in [20260818_auto-probe-layer1-deny-list-and-browser-class.md](20260818_auto-probe-layer1-deny-list-and-browser-class.md)
+- Override sequences are stateless sequences too. A skip does not break the instruction "do not use this key in this app", and it can be disproved from the skip log
+- Sharing the tracker: the logical anchor is a sufficient statistic for a strategy switch, so the session continues even when the strategy differs within one app, and there is no combination in which a mouse click kills only one of two states
+- Delegated actions mid-session (`Ctrl-d`, `u`, `p`) can change the selection, so the self-verification is needed for AX too. A session action is always preceded by `beginSelection`, so there is no window in which a stale pin remains
+- Accepted deviation: once the self-verification breaks, extension and switching do not respond until re-entry. `Esc`, `d` and `y` work
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| 액션 단위 경로 선택(세션 고정 없음) | AX 앱에서 Visual 이 가끔 keyboard 처럼 구는 비결정성 |
-| AX 전용 경량 상태 | 상태 소유자가 갈려 전략이 바뀔 때 세션을 옮기거나 버려야 한다 |
-| 즉시 양단 검증 | 범위를 정규화하는 앱에서 헛폐기가 상시다. 재개 조건: 도그푸딩 스킵 로그로 범위를 정규화하는 앱이 없다고 확인되면 |
-| pin 을 `VisualAnchorState` 필드로 | 폐기와 함께 사라져 ② 의 클램프 뒤 곧바로 무상태 시퀀스가 나간다 |
-| 검증 실패 시 상태 재도출 | 선택만으로는 어느 끝이 앵커인지 알 수 없다 |
-| 재정의 모션이 있으면 세션 통째 keyboard pin | 재정의 하나가 Visual AX 전체를 잃게 한다 |
-| 재정의 시퀀스 게시 | 무상태 폴백이다 |
-| 창 경계 `j`/`k` 위임 · 빈 읽기 시 무상태 폴백 (만들었다가 철회) | 수혜자가 Notion 뿐이었고 TextEdit(요소 == 문서)에서는 Vim 정확성만 잃는다. 블록 기반 에디터를 대비해 미리 만들지 않는다 |
-| 후진형까지 예외 확장 | ① 때문에 원리적으로 불가하다 |
+| Per-action path choice (no session pin) | Nondeterminism: in an AX app, Visual sometimes behaves like keyboard |
+| Lightweight AX-only state | State owners split, so the session must be moved or discarded when the strategy changes |
+| Immediate check of both ends | Spurious discards are constant in apps that normalize ranges. Reopen when: dogfooding skip logs confirm that no app normalizes ranges |
+| The pin as a `VisualAnchorState` field | It vanishes with the discard, so a stateless sequence goes out right after the clamp in ② |
+| Re-deriving state on check failure | The selection alone cannot tell which end is the anchor |
+| Pin the whole session to keyboard when an override motion exists | One override loses all of Visual AX |
+| Posting the override sequence | It is a stateless fallback |
+| Delegating `j`/`k` at the window boundary / stateless fallback on an empty read (built, then withdrawn) | The only beneficiary was Notion, and in TextEdit (element == document) it only loses Vim accuracy. Do not build ahead for block-based editors |
+| Extending the exception to backward sessions | Impossible in principle because of ① |

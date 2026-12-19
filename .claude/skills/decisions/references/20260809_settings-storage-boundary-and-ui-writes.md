@@ -1,40 +1,40 @@
-# 설정 저장소 경계 — 파일은 YAML, 앱 상태는 UserDefaults, UI 쓰기는 라인 편집뿐
+# Settings storage boundary — files are YAML, app state is UserDefaults, UI writes are line edits only
 
-- **결정일**: 2026-08-09
+- **Decided**: 2026-08-09
 
-## 결정
+## Decision
 
-- 사용자가 파일로 관리하고 싶은 설정(앱별 on/off, 프로파일)은 YAML 이다
-- 앱이 스스로 쓰는 상태와 Settings 토글(마스터 토글, Normal 탈출 옵션 등)은 UserDefaults 다
-- 시스템이 소유하는 상태(로그인 항목 `SMAppService` status, Sparkle 자동 확인)는 어느 쪽에도 미러를 두지 않는다
-- UI 는 사용자 YAML 을 재직렬화하지 않는다. 허용되는 쓰기는 라인 편집(값 토큰 교체 / 한 줄 삽입 / 파일 끝 블록 추가)뿐이다
-- 쓰기 진입점은 메뉴바 'Disable for This App' 하나다. Settings 창은 표시와 파일 열기까지다
-- 라인 편집은 안전 계약 3종과 한 세트다. 하나라도 빠지면 쓰기를 허용할 근거가 없다
-  - 에러 상태(직전 유효 설정으로 도는 중)에서는 쓰지 않는다
-  - 애매하면 `nil` = 손대지 않는다. 반환 직전에 결과를 파싱해 "apps 맵 == 원본 + 이 항목"을 증명한다
-  - 어디서 막히든 알림 + `config.yaml` 열기로 폴백한다. 클릭이 조용한 무동작이 되지 않는다
-- 재활성화는 줄 삭제가 아니라 값 교체(`false` → `true`)다
+- Settings the user wants to manage as files (per-app on/off, profiles) are YAML
+- State the app writes itself and Settings toggles (the master toggle, the Normal escape option, etc.) are UserDefaults
+- System-owned state (the login item's `SMAppService` status, Sparkle automatic checks) is mirrored on neither side
+- The UI does not re-serialize the user's YAML. The only writes allowed are line edits (replace a value token / insert one line / append a block at the end of the file)
+- The only write entry point is the menu bar's 'Disable for This App'. The Settings window goes no further than showing and opening the file
+- Line edits come as a set with three safety contracts. If any one is missing, there is no ground for allowing the write
+  - Do not write in the error state (running on the last valid config)
+  - When ambiguous, `nil` = do not touch. Just before returning, parse the result and prove "apps map == original + this entry"
+  - Wherever it gets blocked, fall back to a notification + opening `config.yaml`. A click never becomes a silent no-op
+- Re-enabling is a value replacement (`false` → `true`), not a line deletion
 
-## 근거
+## Reasons
 
-- 마스터 토글은 킬스위치 전용 스레드가 직접 영속하는 안전 경로다. 파일 IO·직렬화에 얽지 않고 가장 단순한 저장소를 유지한다
-- Settings 토글을 YAML 로 두면 UI 가 YAML 을 써야 해서 쓰기 표면이 넓어진다
-- 시스템 소유 상태는 사용자가 시스템 설정에서 통지 없이 바꾸므로 미러는 반드시 어긋난다
-- Yams 는 주석·키 순서·서식을 보존하지 못한다. 재직렬화는 파일을 직접 편집하는 사용자의 파일을 파괴한다
-- 라인 편집이 필요했던 이유: "이 앱에서 Vim 끄기"가 메뉴바 → 설정 창 → 에디터 → 메뉴바 왕복 7단계였다
-- 가장 심각한 실패: 편집이 중복 키를 만들면 Yams `compose` 가 던져 `config.yaml` 이 통째로 무효가 되고, off 해 둔 앱이 전부 켜진다
-- 자가검증은 파일에 손대기 전에 막고, `VimActionConfig` 안에서 headless 로 결정적으로 테스트된다
+- The master toggle is a safety path that the kill switch's dedicated thread persists directly. It stays on the simplest storage, untangled from file IO and serialization
+- If Settings toggles were YAML, the UI would have to write YAML and the write surface would widen
+- Users change system-owned state in System Settings without notice, so a mirror is bound to drift
+- Yams cannot preserve comments, key order or formatting. Re-serialization destroys the files of users who edit them by hand
+- Why line edits were needed: "turn off Vim in this app" was a 7-step round trip, menu bar → Settings window → editor → menu bar
+- The most serious failure: if an edit creates a duplicate key, Yams `compose` throws, the whole `config.yaml` becomes invalid, and every app that was turned off is turned on
+- The self-verification blocks before the file is touched, and it is tested headlessly and deterministically inside `VimActionConfig`
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| 사용자 의도 설정을 전부 YAML 로 (탈출 옵션 포함) | UI 쓰기 표면이 넓어진다 |
-| UI 는 YAML 을 전혀 쓰지 않는다 (처음 택했던 안) | 주력 플로우가 7단계 왕복이다. 걱정한 실패(주석 파괴)는 라인 편집에서 생기지 않는다 |
-| 재직렬화 쓰기 | 주석·순서·서식 파괴 |
-| 앱 레벨 롤백 (쓰고 → 리로드 → 에러면 원본 재기록) | 이미 쓴 뒤에 되돌리는 것이고 롤백 쓰기 자체가 실패할 수 있다 |
-| 재활성화를 줄 삭제로 | 그 줄의 후행 주석이 사라진다 |
-| `ConfigSeeder.seed` 재사용 | "기존 파일 절대 무수정" 경로라 목적이 정반대다. 쓰기 seam 만 공유한다 |
-| YAML 인용 규칙 정밀 판별 | `[A-Za-z0-9._-]` 화이트리스트로 막는다. 실제 bundle id 는 전부 통과하고 애매하면 `nil` 이다 |
+| All user-intent settings in YAML (the escape option included) | Widens the UI write surface |
+| The UI never writes YAML (the first choice) | The main flow is a 7-step round trip. The feared failure (destroyed comments) does not happen with line edits |
+| Re-serializing writes | Destroys comments, order and formatting |
+| App-level rollback (write → reload → rewrite the original on error) | It reverts after the write has already happened, and the rollback write itself can fail |
+| Re-enabling by deleting the line | The trailing comment on that line is lost |
+| Reusing `ConfigSeeder.seed` | It is the "never modify an existing file" path, the opposite purpose. Only the write seam is shared |
+| Precisely judging YAML quoting rules | Blocked with a `[A-Za-z0-9._-]` whitelist instead. Every real bundle id passes, and ambiguous ones get `nil` |
 
-재개 조건: 라인 편집을 프로파일 항목으로 넓히려면 안전 계약을 유지할 수 있는지부터 본다. `apps:` 는 bool 한 줄로 닫히지만 시퀀스 값은 그렇지 않다.
+Reopen when: before widening line edits to profile entries, first check whether the safety contracts can hold. `apps:` closes on a single bool line, but sequence values do not.

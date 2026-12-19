@@ -9,20 +9,20 @@ import Foundation
 import Testing
 @testable import VimAction
 
-/// 킬스위치의 CI 가능 seam을 검증한다: 콤보 판정(`isKillCombo` — CGEvent 없이 keycode·flags만),
-/// 삼킴 가드(`shouldSwallow` — 삼킨 콤보가 곧 발동 경로다), 그리고 발동이 기존 소프트 off에
-/// 위임되고 에피소드당 1회로 접히는지(`triggerKillSwitch`). 실탭 설치·전용 스레드 결합은
-/// TEST_HOST에서 도달 불가 — 실기기 GREEN에서 확인한다.
+/// Verifies the CI-testable seams of the kill switch: the combo check (`isKillCombo` — keycode and flags only, no CGEvent),
+/// the swallow guard (`shouldSwallow` — a swallowed combo is the firing path), and whether firing is delegated to the
+/// existing soft off and folded to once per episode (`triggerKillSwitch`). Installing a real tap and binding the dedicated thread
+/// are unreachable in TEST_HOST — they are confirmed in the real-machine GREEN.
 struct KillSwitchComboTests {
-    /// 발동 조합. 콤보 판정이 이 집합과 "정확히" 같아야 참이다.
+    /// The firing combination. The combo check is true only when the modifiers equal this set "exactly".
     private static let combo: CGEventFlags = [.maskControl, .maskAlternate, .maskCommand]
 
-    @Test("정확히 Ctrl+Opt+Cmd+Esc: 발동")
+    @Test("Exactly Ctrl+Opt+Cmd+Esc: fires")
     func exactComboFires() {
         #expect(KillSwitchTap.isKillCombo(keyCode: Int64(kVK_Escape), flags: Self.combo))
     }
 
-    @Test("modifier 과잉(+Shift, +Fn): 미발동")
+    @Test("Extra modifiers (+Shift, +Fn): does not fire")
     func extraModifiersDoNotFire() {
         #expect(
             !KillSwitchTap.isKillCombo(
@@ -32,7 +32,7 @@ struct KillSwitchComboTests {
                 keyCode: Int64(kVK_Escape), flags: Self.combo.union(.maskSecondaryFn)))
     }
 
-    @Test("modifier 부족(Ctrl+Cmd, 없음): 미발동")
+    @Test("Missing modifiers (Ctrl+Cmd, none): does not fire")
     func missingModifiersDoNotFire() {
         #expect(
             !KillSwitchTap.isKillCombo(
@@ -40,16 +40,16 @@ struct KillSwitchComboTests {
         #expect(!KillSwitchTap.isKillCombo(keyCode: Int64(kVK_Escape), flags: []))
     }
 
-    @Test("다른 키에 같은 modifier: 미발동")
+    @Test("The same modifiers on another key: does not fire")
     func otherKeysDoNotFire() {
         #expect(!KillSwitchTap.isKillCombo(keyCode: Int64(kVK_Space), flags: Self.combo))
         #expect(!KillSwitchTap.isKillCombo(keyCode: Int64(kVK_ANSI_A), flags: Self.combo))
         #expect(!KillSwitchTap.isKillCombo(keyCode: Int64(kVK_Return), flags: Self.combo))
     }
 
-    /// 상태/부수 비트는 사용자가 의도한 modifier가 아니다 — Caps Lock이 켜져 있다는 이유로
-    /// 안전장치가 안 먹으면 안 된다 (미발동의 대가가 오발동보다 크다).
-    @Test("Caps Lock·numericPad·nonCoalesced가 섞여도 발동")
+    /// State and auxiliary bits are not modifiers the user intended — the safeguard must not fail just because
+    /// Caps Lock is on (the cost of not firing is greater than that of a misfire).
+    @Test("Fires even with Caps Lock, numericPad or nonCoalesced mixed in")
     func stateBitsAreIgnored() {
         let noisy = Self.combo.union([.maskAlphaShift, .maskNumericPad, .maskNonCoalesced])
         #expect(KillSwitchTap.isKillCombo(keyCode: Int64(kVK_Escape), flags: noisy))
@@ -60,23 +60,23 @@ struct KillSwitchComboTests {
 struct KillSwitchGuardTests {
     private static let combo: CGEventFlags = [.maskControl, .maskAlternate, .maskCommand]
 
-    @Test("콤보 keyDown: 삼킨다 (= 발동 경로)")
+    @Test("Combo keyDown: swallowed (= the firing path)")
     func plainComboIsSwallowed() throws {
         #expect(KillSwitchTap.shouldSwallow(try keyDown(kVK_Escape, Self.combo)))
     }
 
-    /// Esc가 modifier보다 먼저 눌린 채 꾹 누르면 최초 keyDown은 콤보 미달이고 이후는 전부
-    /// 오토리핏이다 — 오토리핏을 발동에서 제외하면 "꾹 누르면 발동"이 영영 성립하지 않는다
-    /// (실기기 실증). 발동 효과·로그의 1회성은 `triggerKillSwitch`의 test-and-set 몫이다.
-    @Test("오토리핏 콤보: 삼키고 발동 경로로 간다")
+    /// If Esc is pressed before the modifiers and held, the first keyDown falls short of the combo and everything after
+    /// is autorepeat — excluding autorepeat from firing would mean "hold to fire" never works
+    /// (proven on a real machine). Firing effects and logging happen only once thanks to the test-and-set in `triggerKillSwitch`.
+    @Test("Autorepeat combo: swallowed and takes the firing path")
     func autorepeatComboIsSwallowed() throws {
         let event = try keyDown(kVK_Escape, Self.combo)
         event.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
         #expect(KillSwitchTap.shouldSwallow(event))
     }
 
-    /// 삼킴은 콤보에만 — 무관한 키와 우리 합성 출력은 그대로 통과해야 한다.
-    @Test("콤보 아님·합성 마커: 삼키지 않는다")
+    /// Swallowing is for the combo only — unrelated keys and our own synthetic output must pass through.
+    @Test("Not a combo, or synthetic marker: not swallowed")
     func nonComboAndMarkedAreNotSwallowed() throws {
         #expect(!KillSwitchTap.shouldSwallow(try keyDown(kVK_Escape)))
         #expect(!KillSwitchTap.shouldSwallow(try keyDown(kVK_Space, Self.combo)))
@@ -88,9 +88,9 @@ struct KillSwitchGuardTests {
 
 @MainActor
 struct KillSwitchTriggerTests {
-    /// 발동의 ②가 기존 소프트 off의 didSet에 위임되는지 — 새 off 경로가 생기면 영속·리셋·
-    /// 글리프가 갈라진다. ①(포트 직접 비활성)은 TEST_HOST에서 포트가 항상 nil이라 no-op.
-    @Test("triggerKillSwitch: 메인 홉 뒤 가로채기 off + 영속")
+    /// Whether step ② of firing is delegated to the didSet of the existing soft off — a new off path would split persistence, reset
+    /// and glyph. ① (disabling the port directly) is a no-op in TEST_HOST, where the port is always nil.
+    @Test("triggerKillSwitch: interception off + persisted after the main hop")
     func triggerDelegatesToSoftOff() async {
         let suiteName = "VimActionTests." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suiteName)!
@@ -103,17 +103,17 @@ struct KillSwitchTriggerTests {
         await drainMainQueue()
 
         #expect(!controller.isInterceptionEnabled)
-        // 존재 확인이 먼저 — `bool(forKey:)`는 미설정 키에도 false라 이것 없이는
-        // 영속을 통째로 지워도 통과한다.
+        // Existence check first — `bool(forKey:)` is false even for an unset key, so without this
+        // the test passes even if persistence is removed entirely.
         #expect(defaults.object(forKey: PreferenceKeys.interceptionEnabled) != nil)
         #expect(defaults.bool(forKey: PreferenceKeys.interceptionEnabled) == false)
     }
 
-    /// 킬스위치가 존재하는 시나리오는 "메인이 굳었다"이다 — 그 상태에서 메인 홉은 영원히
-    /// 착지하지 않는다. off의 **영속**이 홉에만 매달려 있으면 강제 종료 후 재실행에서 init이
-    /// 다시 on을 읽어 사용자를 같은 상태로 돌려보낸다. 그래서 이 테스트는 홉을 배수하지
-    /// 않는다 — @MainActor 테스트 본문에 suspension이 없어 main.async 블록은 실행될 수 없다.
-    @Test("triggerKillSwitch: 메인 홉을 기다리지 않고 off를 영속한다")
+    /// The scenario the kill switch exists for is "main is frozen" — in that state the main hop never
+    /// lands. If the **persistence** of off hung on the hop alone, after a force quit and relaunch init would
+    /// read on again and put the user back in the same state. So this test does not drain the hop
+    /// — the @MainActor test body has no suspension, so the main.async block cannot run.
+    @Test("triggerKillSwitch: persists off without waiting for the main hop")
     func triggerPersistsOffWithoutMainHop() {
         let suiteName = "VimActionTests." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suiteName)!
@@ -124,16 +124,16 @@ struct KillSwitchTriggerTests {
 
         controller.triggerKillSwitch()
 
-        // `bool(forKey:)`는 **미설정 키에도** false를 준다 — 값이 실제로 쓰였는지는
-        // object 존재로만 구분된다 (이게 없으면 아무것도 안 쓴 코드에서도 통과한다).
+        // `bool(forKey:)` returns false **even for an unset key** — whether a value was actually written
+        // can only be told by the object existing (without this, code that writes nothing would pass too).
         #expect(defaults.object(forKey: PreferenceKeys.interceptionEnabled) != nil)
         #expect(defaults.bool(forKey: PreferenceKeys.interceptionEnabled) == false)
     }
 
-    /// 래치는 "래치가 서 있으면 아무도 탭을 되살리지 않는다"를 메인 홉과 무관하게 보장하고,
-    /// 해제 지점은 토글 on 복귀 하나뿐이다 — 해제를 빠뜨리면 킬스위치 이후 콜백·워치독
-    /// 재활성화가 영구 보류되는 조용한 고장이 된다.
-    @Test("킬 요청 래치: 발동 시 세워지고 토글 on 복귀에서만 내려간다")
+    /// The latch guarantees "while the latch is up, nobody revives the tap" independently of the main hop,
+    /// and its only release point is the toggle returning to on — missing the release would be a silent failure where
+    /// callback and watchdog re-enabling stay held back forever after the kill switch.
+    @Test("Kill request latch: raised on firing and lowered only when the toggle returns to on")
     func killSwitchLatchSetsAndClears() async {
         let suiteName = "VimActionTests." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suiteName)!
@@ -143,7 +143,7 @@ struct KillSwitchTriggerTests {
         #expect(!controller.isKillSwitchRequested)
 
         controller.triggerKillSwitch()
-        // 래치는 홉을 기다리지 않는다 — 발동 즉시 서야 그 사이 통지를 막는다.
+        // The latch does not wait for the hop — it must be raised immediately on firing to block notifications in between.
         #expect(controller.isKillSwitchRequested)
         await drainMainQueue()
         #expect(controller.isKillSwitchRequested)
@@ -152,62 +152,62 @@ struct KillSwitchTriggerTests {
         #expect(!controller.isKillSwitchRequested)
     }
 
-    /// 래치의 **소비처** 계약 — 래치 플래그가 서는 것만으로는 안전하지 않다. 킬 스레드가
-    /// 탭을 끄는 즉시 OS가 `tapDisabledBy*`를 보내는데, 그 통지는 발동 ②의 메인 홉보다
-    /// 먼저 도착하므로 토글 가드는 아직 on을 보고 있다 — 래치 가드만이 되살림을 막는다.
+    /// The contract of the latch's **consumer** — the latch flag being up is not safe on its own. As soon as the kill thread
+    /// disables the tap the OS sends `tapDisabledBy*`, and that notification arrives before the main hop of firing step ②,
+    /// so the toggle guard still sees on — only the latch guard blocks the revival.
     ///
-    /// 반환값으로 검증하는 이유: TEST_HOST는 포트가 항상 nil이라 가드를 지워도
-    /// `enableTapAndVerify`가 no-op이고 status가 그대로다 (관측 불가).
-    @Test("킬스위치 래치 중 tapDisabledBy* 통지: 메인 홉 전에도 재활성화 거절")
+    /// Why it is verified through the return value: in TEST_HOST the port is always nil, so even with the guard removed
+    /// `enableTapAndVerify` is a no-op and the status is unchanged (unobservable).
+    @Test("tapDisabledBy* notification during the kill switch latch: re-enabling refused even before the main hop")
     func disableNoticeDeclinedWhileLatchedBeforeHop() async {
         let suiteName = "VimActionTests." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let controller = EventTapController(defaults: defaults)
-        // 래치 없음 + 토글 on = 정상 재활성화 경로.
+        // No latch + toggle on = the normal re-enable path.
         #expect(controller.reenableAfterDisable(type: .tapDisabledByTimeout))
 
         controller.triggerKillSwitch()
-        // 홉 전이라 토글은 아직 on — 이 가드를 통과시키는 건 래치뿐이다.
+        // Before the hop the toggle is still on — only the latch makes this guard refuse.
         #expect(controller.isInterceptionEnabled)
         #expect(!controller.reenableAfterDisable(type: .tapDisabledByTimeout))
         #expect(!controller.reenableAfterDisable(type: .tapDisabledByUserInput))
 
-        // 홉이 착지해 토글이 off가 된 뒤에도 계속 거절.
+        // Still refused after the hop lands and the toggle turns off.
         await drainMainQueue()
         #expect(!controller.reenableAfterDisable(type: .tapDisabledByTimeout))
 
-        // 토글 on 복귀가 래치를 내리면 다시 정상 경로로 돌아온다.
+        // Returning the toggle to on lowers the latch and the normal path comes back.
         controller.isInterceptionEnabled = true
         #expect(controller.reenableAfterDisable(type: .tapDisabledByTimeout))
     }
 
-    /// 오토리핏 발동 완화의 짝 — 삼킨 콤보마다 fire가 오므로, 효과·fault 로그의 1회성은
-    /// 킬 요청 래치의 test-and-set이 보장한다. 에피소드 경계는 토글 on 복귀뿐이다.
-    /// 단, 실행 중단 래치 무효화만은 dedupe 앞·무조건이다 — 재발동에서도 버스트를 끊는다.
-    @Test("발동은 에피소드당 1회 — 재발동은 no-op이되 실행 중단만은 무조건")
+    /// The counterpart of the autorepeat firing relaxation — fire arrives for every swallowed combo, so the once-only nature of
+    /// the effects and fault log is guaranteed by the test-and-set of the kill request latch. The only episode boundary is the toggle returning to on.
+    /// Only invalidating the execution abort latch comes before the dedupe, unconditionally — re-firing cuts the burst too.
+    @Test("Firing happens once per episode — re-firing is a no-op, except the execution abort, which is unconditional")
     func fireIsOncePerEpisode() async {
         let suiteName = "VimActionTests." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let controller = EventTapController(defaults: defaults)
-        #expect(controller.triggerKillSwitch(), "에피소드 첫 발동은 킬을 수행한다")
+        #expect(controller.triggerKillSwitch(), "The first firing of an episode performs the kill")
 
         let run = controller.executionAbort.beginRun()
-        #expect(!controller.triggerKillSwitch(), "같은 에피소드의 재발동(오토리핏·재누름)은 no-op")
-        #expect(!controller.executionAbort.isCurrent(run), "no-op 재발동도 게시 중 버스트는 끊는다")
+        #expect(!controller.triggerKillSwitch(), "Re-firing in the same episode (autorepeat, pressing again) is a no-op")
+        #expect(!controller.executionAbort.isCurrent(run), "Even a no-op re-firing cuts the burst being posted")
         #expect(controller.isKillSwitchRequested)
 
-        // 토글 on 복귀 = 에피소드 종료 — 다음 콤보는 다시 킬을 수행한다.
+        // Toggle back on = end of the episode — the next combo performs the kill again.
         await drainMainQueue()
         controller.isInterceptionEnabled = true
         #expect(controller.triggerKillSwitch())
     }
 
-    /// `main.async`로 게시된 블록이 소진될 때까지 기다린다. 메인 큐는 FIFO라 뒤에 하나 더
-    /// 걸어 그것이 실행되면 앞의 것도 끝난 것이다 — 슬립 없는 결정적 대기.
+    /// Waits until blocks posted with `main.async` are drained. The main queue is FIFO, so enqueue one more
+    /// behind them; once it runs, the earlier ones are done too — a deterministic wait without sleeping.
     private func drainMainQueue() async {
         await withCheckedContinuation { continuation in
             DispatchQueue.main.async { continuation.resume() }
@@ -215,9 +215,9 @@ struct KillSwitchTriggerTests {
     }
 }
 
-/// Settings "Kill Switch" 행 파생 — 순수 함수라 전 분기를 직접 검증한다.
+/// Derivation of the Settings "Kill Switch" row — a pure function, so every branch is verified directly.
 struct KillSwitchStatusTextTests {
-    @Test("설치된 지점을 구분해 표시")
+    @Test("Shows which point it was installed at")
     func installedStates() {
         #expect(killSwitchStatusText(installation: .hid, isTrusted: true) == "Active (HID)")
         #expect(
@@ -225,7 +225,7 @@ struct KillSwitchStatusTextTests {
                 == "Active (Session fallback)")
     }
 
-    @Test("미설치: 권한 대기와 실제 실패를 구분")
+    @Test("Not installed: tells waiting for permission apart from a real failure")
     func notInstalledDistinguishesPermission() {
         #expect(
             killSwitchStatusText(installation: .notInstalled, isTrusted: false)
@@ -233,10 +233,10 @@ struct KillSwitchStatusTextTests {
         #expect(killSwitchStatusText(installation: .notInstalled, isTrusted: true) == "Unavailable")
     }
 
-    /// 활성화가 먹지 않은 탭은 "설치됨"으로 보이면 안 된다 — 안전장치가 조용히 부재하는
-    /// 것이 최악의 실패 모드라, 권한 대기(`Waiting`)나 생성 실패(`Unavailable`)와도
-    /// 구분되는 자기 문구를 갖는다.
-    @Test("활성화 실패: 설치됨으로 보이지 않는다")
+    /// A tap whose enabling did not take must not look "installed" — the safeguard silently being absent
+    /// is the worst failure mode, so it has its own wording, distinct from waiting for permission (`Waiting`)
+    /// and creation failure (`Unavailable`).
+    @Test("Enabling failed: does not look installed")
     func failedIsNotReportedAsActive() {
         let text = killSwitchStatusText(installation: .failed, isTrusted: true)
         #expect(text == "Failed (tap inactive)")

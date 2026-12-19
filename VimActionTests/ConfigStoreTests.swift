@@ -8,15 +8,15 @@ import Testing
 import VimActionConfig
 @testable import VimAction
 
-/// 스토어 테스트가 주입하는 인메모리 파일시스템 — 패키지 `FixtureSupport`의 미러다
-/// (테스트 타깃 간 코드 공유가 없어 복제한다). 실제 `~/.config`는 어떤 테스트도 건드리지
-/// 않는다: `.live` seam은 여기서 절대 쓰지 않는다.
-/// (테스트는 단일 스레드에서 돌고 seam 클로저가 `@Sendable`이라 `@unchecked`로 둔다.)
+/// In-memory file system injected by the store tests — a mirror of the package's `FixtureSupport`
+/// (duplicated because test targets do not share code). No test touches the real `~/.config`:
+/// the `.live` seam is never used here.
+/// (Tests run on a single thread and the seam closures are `@Sendable`, so this is `@unchecked`.)
 private final class InMemoryFileSystem: @unchecked Sendable {
     var files: [String: String]
     var directories: Set<String> = []
     var unwritablePaths: Set<String> = []
-    /// 쓰기 seam이 **호출됐는지** — 내용 비교만으로는 "같은 바이트로 덮어쓰기"를 못 잡는다.
+    /// Whether the write seam **was called** — content comparison alone cannot catch "overwrite with the same bytes".
     var writtenPaths: [String] = []
 
     init(files: [String: String] = [:]) {
@@ -71,7 +71,7 @@ private func makeStore(
 
 @MainActor
 struct ConfigStoreTests {
-    @Test("시딩은 없는 파일만 만들고, 기존 파일은 내용을 보지 않고 둔다")
+    @Test("Seeding creates only missing files and leaves existing ones without reading their content")
     func seedingNeverTouchesExistingFiles() {
         let fileSystem = InMemoryFileSystem(files: [configPath: "apps:\n  user.app: false\n"])
         let store = makeStore(
@@ -81,12 +81,12 @@ struct ConfigStoreTests {
 
         store.seedAndLoad()
 
-        #expect(fileSystem.files[configPath] == "apps:\n  user.app: false\n", "기존 config는 무수정")
+        #expect(fileSystem.files[configPath] == "apps:\n  user.app: false\n", "existing config untouched")
         #expect(fileSystem.files["\(profilesDirectory)/notion.id.yaml"] == "name: Notion\n")
-        #expect(store.disabledBundleIDs == ["user.app"], "로드는 사용자 파일 기준")
+        #expect(store.disabledBundleIDs == ["user.app"], "loading follows the user's file")
     }
 
-    @Test("apps 맵의 false 항목만 disable 집합이 된다")
+    @Test("Only false entries in the apps map become the disable set")
     func disabledBundleIDsDerivation() {
         let fileSystem = InMemoryFileSystem(files: [
             configPath: "apps:\n  off.app: false\n  on.app: true\n"
@@ -98,7 +98,7 @@ struct ConfigStoreTests {
         #expect(store.disabledBundleIDs == ["off.app"])
     }
 
-    @Test("프로파일이 실행용으로 변환돼 bundle id로 조회된다 — 없으면 .noProfile")
+    @Test("Profiles are converted for execution and looked up by bundle id — .noProfile when absent")
     func resolvedProfileLookup() {
         let fileSystem = InMemoryFileSystem(files: [
             "\(profilesDirectory)/com.tinyspeck.slackmacgap.yaml": """
@@ -114,14 +114,14 @@ struct ConfigStoreTests {
         let slack = store.resolvedProfile(for: "com.tinyspeck.slackmacgap")
         #expect(slack.name == "Slack")
         #expect(slack.actionOverrides == [.openLine: .disabled])
-        // 부재는 **번들 기본 전략을 드는 값**이다 — `.empty`(재조회 센티널)가 아니다.
+        // Absence is **the value that carries the bundled default strategy** — not `.empty` (the re-lookup sentinel).
         #expect(store.resolvedProfile(for: "com.apple.TextEdit") == .noProfile)
         #expect(store.resolvedProfile(for: nil) == .noProfile)
     }
 
-    /// 최초 로드는 에러가 있어도 부분 스냅샷을 적용한다 — 깨진 파일은 로더가 부재 처리했고,
-    /// 유지할 직전 설정이 없다. 에러는 UI가 보여줄 수 있게 남는다.
-    @Test("최초 로드의 파일 통째 에러 — 부분 적용 + 에러 노출")
+    /// The first load applies a partial snapshot even with errors — the loader treated broken files as
+    /// absent, and there is no previous config to keep. The errors remain so the UI can show them.
+    @Test("Whole-file error on first load — partial apply + errors exposed")
     func initialLoadAppliesPartialSnapshotDespiteErrors() {
         let fileSystem = InMemoryFileSystem(files: [
             configPath: "apps: [broken",
@@ -133,13 +133,13 @@ struct ConfigStoreTests {
 
         #expect(store.errors.count == 1)
         #expect(store.errors.first?.file == configPath)
-        #expect(store.disabledBundleIDs.isEmpty, "깨진 config.yaml은 부재 취급")
-        #expect(store.resolvedProfile(for: "notion.id").name == "Notion", "성한 파일은 적용된다")
+        #expect(store.disabledBundleIDs.isEmpty, "a broken config.yaml is treated as absent")
+        #expect(store.resolvedProfile(for: "notion.id").name == "Notion", "intact files are applied")
     }
 
-    /// 리로드 실패의 계약 — **직전 유효 설정 유지** + 에러는 최신으로 노출.
-    /// (config.yaml 키 중복 하나로 off 앱이 전부 켜지는 사고를 막는 규칙.)
-    @Test("리로드 실패 시 직전 유효 스냅샷이 유지된다")
+    /// The reload failure contract — **keep the last valid config** + expose the latest errors.
+    /// (The rule that stops a single duplicate key in config.yaml from turning every off app back on.)
+    @Test("A failed reload keeps the last valid snapshot")
     func failedReloadKeepsLastGoodSnapshot() {
         let fileSystem = InMemoryFileSystem(files: [configPath: "apps:\n  off.app: false\n"])
         let store = makeStore(fileSystem)
@@ -150,16 +150,16 @@ struct ConfigStoreTests {
         let succeeded = store.reload()
 
         #expect(!succeeded)
-        #expect(store.errors.count == 1, "에러는 사용자에게 보여줄 수 있게 최신이다")
-        #expect(store.disabledBundleIDs == ["off.app"], "직전 유효 설정 유지")
+        #expect(store.errors.count == 1, "errors are current so they can be shown to the user")
+        #expect(store.disabledBundleIDs == ["off.app"], "last valid config kept")
 
         fileSystem.files[configPath] = "apps:\n  other.app: false\n"
         #expect(store.reload())
         #expect(store.errors.isEmpty)
-        #expect(store.disabledBundleIDs == ["other.app"], "복구되면 새 값이 적용된다")
+        #expect(store.disabledBundleIDs == ["other.app"], "once fixed, the new value is applied")
     }
 
-    @Test("리로드가 프로파일 변경도 반영한다 — 수동 리로드가 반영 단위")
+    @Test("Reload also picks up profile changes — a manual reload is the unit of change")
     func reloadRefreshesProfiles() {
         let fileSystem = InMemoryFileSystem(files: [
             "\(profilesDirectory)/notion.id.yaml": "scroll:\n  half_page_lines: 12\n"
@@ -174,7 +174,7 @@ struct ConfigStoreTests {
         #expect(store.resolvedProfile(for: "notion.id").halfPageLines == 20)
     }
 
-    @Test("항목 단위 경고는 값으로 노출된다 — 앱이 로그·UI로 흘릴 근거")
+    @Test("Per-entry warnings are exposed as values — what the app sends to logs and the UI")
     func warningsAreExposed() {
         let fileSystem = InMemoryFileSystem(files: [
             configPath: "apps:\n  some.app: maybe\n"
@@ -184,16 +184,16 @@ struct ConfigStoreTests {
         store.seedAndLoad()
 
         #expect(!store.warnings.isEmpty)
-        #expect(store.errors.isEmpty, "항목 경고는 파일 통째 에러가 아니다")
+        #expect(store.errors.isEmpty, "a per-entry warning is not a whole-file error")
     }
 }
 
-/// 메뉴 'Enable for This App'의 쓰기 경로. 있는 파일을 고치는 유일한 경로라, **언제 쓰지
-/// 않는지**가 계약의 대부분이다 — 쓰지 않았음은 내용 비교가 아니라 `writtenPaths`로 단언한다
-/// (같은 바이트로 덮어쓰는 회귀는 내용 비교로 잡히지 않는다).
+/// The write path of the 'Enable for This App' menu item. It is the only path that edits an existing file,
+/// so most of the contract is **when it does not write** — not writing is asserted with `writtenPaths`, not
+/// by comparing content (a regression that overwrites with the same bytes is not caught by content comparison).
 @MainActor
 struct AppEnableStoreTests {
-    @Test("항목을 쓰고 리로드하면 disable 집합에 반영된다")
+    @Test("Writing an entry and reloading updates the disable set")
     func writesAndAppliesOnReload() {
         let fileSystem = InMemoryFileSystem(files: [configPath: "apps:\n  com.a: false\n"])
         let store = makeStore(fileSystem)
@@ -202,12 +202,12 @@ struct AppEnableStoreTests {
         #expect(store.setAppEnabled("com.b", enabled: false))
 
         #expect(fileSystem.files[configPath] == "apps:\n  com.a: false\n  com.b: false\n")
-        #expect(store.disabledBundleIDs == ["com.a"], "쓰기만으로는 반영되지 않는다 — 리로드가 반영 단위")
+        #expect(store.disabledBundleIDs == ["com.a"], "writing alone does not apply it — reload is the unit of change")
         #expect(store.reload())
         #expect(store.disabledBundleIDs == ["com.a", "com.b"])
     }
 
-    @Test("재활성화는 줄 삭제가 아니라 값 교체다 — 후행 주석이 살아남는다")
+    @Test("Re-enabling replaces the value instead of deleting the line — a trailing comment survives")
     func reenablingReplacesTheValue() {
         let fileSystem = InMemoryFileSystem(files: [configPath: "apps:\n  com.a: false # 내 메모\n"])
         let store = makeStore(fileSystem)
@@ -220,8 +220,8 @@ struct AppEnableStoreTests {
         #expect(store.disabledBundleIDs.isEmpty)
     }
 
-    /// 직전 유효 설정으로 돌고 있는 상태에서 파일을 건드리면 사용자가 고치려던 원본과 섞인다.
-    @Test("설정 에러 상태면 쓰기 seam을 아예 타지 않는다")
+    /// Touching the file while running on the last valid config would mix with the original the user was trying to fix.
+    @Test("In a config error state the write seam is not used at all")
     func refusesWhileConfigIsInError() {
         let fileSystem = InMemoryFileSystem(files: [configPath: "apps:\n  com.a: false\n"])
         let store = makeStore(fileSystem)
@@ -231,13 +231,13 @@ struct AppEnableStoreTests {
 
         #expect(!store.setAppEnabled("com.b", enabled: false))
 
-        #expect(fileSystem.writtenPaths.isEmpty, "쓰기 seam을 타지 않는 것이 계약이다")
+        #expect(fileSystem.writtenPaths.isEmpty, "not using the write seam is the contract")
     }
 
-    /// 순수 함수의 `nil`은 실패가 아니라 "안전하게 손대지 않음"이다 — 호출자가 파일 열기로 폴백한다.
-    @Test("안전하게 편집할 수 없는 파일은 쓰기 seam을 타지 않는다")
+    /// `nil` from the pure function is not a failure but "safely left alone" — the caller falls back to opening the file.
+    @Test("A file that cannot be edited safely does not use the write seam")
     func refusesWhenTheEditIsUnsafe() {
-        // flow 형태 — 파싱은 되지만(에러 없음) 줄을 끼워 넣을 수 없다.
+        // Flow style — it parses (no error) but a line cannot be inserted.
         let fileSystem = InMemoryFileSystem(files: [configPath: "apps: {}\n"])
         let store = makeStore(fileSystem)
         store.seedAndLoad()
@@ -248,7 +248,7 @@ struct AppEnableStoreTests {
         #expect(fileSystem.writtenPaths.isEmpty)
     }
 
-    @Test("config.yaml이 없으면 만들지 않고 거부한다")
+    @Test("A missing config.yaml is not created — the write is refused")
     func refusesWhenConfigIsMissing() {
         let fileSystem = InMemoryFileSystem()
         let store = makeStore(fileSystem)
@@ -259,7 +259,7 @@ struct AppEnableStoreTests {
         #expect(fileSystem.writtenPaths.isEmpty)
     }
 
-    @Test("쓰기 실패는 false — 호출자가 폴백할 근거가 된다")
+    @Test("A write failure returns false — the caller's reason to fall back")
     func reportsWriteFailure() {
         let fileSystem = InMemoryFileSystem(files: [configPath: "apps:\n  com.a: false\n"])
         fileSystem.unwritablePaths = [configPath]
@@ -268,31 +268,31 @@ struct AppEnableStoreTests {
 
         #expect(!store.setAppEnabled("com.b", enabled: false))
 
-        #expect(fileSystem.files[configPath] == "apps:\n  com.a: false\n", "원본이 남는다")
+        #expect(fileSystem.files[configPath] == "apps:\n  com.a: false\n", "the original remains")
     }
 }
 
-/// 메뉴 'Create/Open Profile'의 scaffold 경로. 이 기능은 있는 파일을 절대 건드리지 않는
-/// 시딩 경로를 타므로, "기존 파일을 건드리지 않는다"가 계약의 전부다.
+/// The scaffold path of the 'Create/Open Profile' menu item. It takes the seeding path, which never touches
+/// an existing file, so "existing files are not touched" is the whole contract.
 @MainActor
 struct ProfileScaffoldStoreTests {
     private let slack = "com.tinyspeck.slackmacgap"
 
-    @Test("프로파일이 없으면 scaffold를 만들고 그 경로를 준다")
+    @Test("Without a profile it creates a scaffold and returns its path")
     func createsScaffoldWhenMissing() {
         let fileSystem = InMemoryFileSystem()
         let store = makeStore(fileSystem)
 
         let path = store.prepareProfileFile(for: slack)
 
-        // 시더가 내부에서 만드는 경로와 스토어의 경로 조합이 어긋나면 안 된다.
+        // The path the seeder builds internally must not diverge from the store's path composition.
         #expect(path == store.profilePath(for: slack))
         #expect(path == "\(profilesDirectory)/\(slack).yaml")
         #expect(fileSystem.files[path ?? ""]?.hasPrefix("#") == true)
     }
 
-    /// scaffold가 사용자 프로파일을 날리면 "UI는 YAML을 쓰지 않는다" 결정 자체가 무너진다.
-    @Test("기존 프로파일이 있으면 writeFile이 아예 호출되지 않는다")
+    /// If the scaffold wiped a user profile, the "the UI does not write YAML" decision itself would collapse.
+    @Test("With an existing profile, writeFile is never called")
     func neverWritesOverExistingProfile() {
         let path = "\(profilesDirectory)/\(slack).yaml"
         let fileSystem = InMemoryFileSystem(files: [path: "name: My Slack\n"])
@@ -300,11 +300,11 @@ struct ProfileScaffoldStoreTests {
 
         #expect(store.prepareProfileFile(for: slack) == path)
 
-        #expect(fileSystem.writtenPaths.isEmpty, "쓰기 seam을 타지 않는 것이 계약이다")
+        #expect(fileSystem.writtenPaths.isEmpty, "not using the write seam is the contract")
         #expect(fileSystem.files[path] == "name: My Slack\n")
     }
 
-    @Test("쓰기 실패는 nil — 없는 파일을 열려 하지 않는다")
+    @Test("A write failure returns nil — no attempt to open a missing file")
     func failedWriteReturnsNil() {
         let fileSystem = InMemoryFileSystem()
         fileSystem.unwritablePaths = ["\(profilesDirectory)/\(slack).yaml"]
@@ -313,8 +313,8 @@ struct ProfileScaffoldStoreTests {
         #expect(store.prepareProfileFile(for: slack) == nil)
     }
 
-    /// bundle id는 다른 프로세스에서 흘러온 문자열이 파일 경로가 되는 유일한 지점이다.
-    @Test("파일명으로 쓸 수 없는 bundle id는 쓰지 않고 nil")
+    /// The bundle id is the only place where a string coming from another process becomes a file path.
+    @Test("A bundle id unusable as a file name is not written — nil")
     func rejectsUnusableBundleIDs() {
         let fileSystem = InMemoryFileSystem()
         let store = makeStore(fileSystem)
@@ -325,25 +325,25 @@ struct ProfileScaffoldStoreTests {
         #expect(fileSystem.writtenPaths.isEmpty)
     }
 
-    /// 템플릿이 실제 파서를 통과하는지 — 로더를 거치므로 파싱 경로가 프로덕션과 같다.
-    @Test("생성한 scaffold는 리로드에서 에러 없이 빈 프로파일로 읽힌다")
+    /// Whether the template passes the real parser — it goes through the loader, so the parse path matches production.
+    @Test("A created scaffold reads back on reload as an empty profile without errors")
     func scaffoldReloadsCleanly() {
         let fileSystem = InMemoryFileSystem()
         let store = makeStore(fileSystem)
         store.seedAndLoad()
 
         _ = store.prepareProfileFile(for: slack)
-        #expect(store.resolvedProfile(for: slack) == .noProfile, "생성만으로는 적용되지 않는다")
+        #expect(store.resolvedProfile(for: slack) == .noProfile, "creating it alone does not apply it")
 
         #expect(store.reload())
         #expect(store.errors.isEmpty)
-        #expect(store.warnings.isEmpty, "전부 주석이라 무시할 항목도 없다")
+        #expect(store.warnings.isEmpty, "all comments, so there are no entries to ignore either")
         #expect(store.appliedSnapshot.profiles[slack] != nil)
-        // 전부 주석인 파일은 파서 기본값 그대로라 "파일 없음"과 값이 같아야 한다.
-        #expect(store.resolvedProfile(for: slack) == .noProfile, "빈 프로파일이라 동작은 그대로다")
+        // An all-comment file keeps the parser defaults, so its value must equal "no file".
+        #expect(store.resolvedProfile(for: slack) == .noProfile, "an empty profile, so behavior is unchanged")
     }
 
-    @Test("hasProfile은 파일 유무를 그대로 돌려준다 — 메뉴 제목의 근거")
+    @Test("hasProfile returns whether the file exists — the basis for the menu title")
     func hasProfileReflectsDisk() {
         let fileSystem = InMemoryFileSystem()
         let store = makeStore(fileSystem)
@@ -355,10 +355,10 @@ struct ProfileScaffoldStoreTests {
     }
 }
 
-/// scaffold 템플릿 자체의 계약.
+/// The contract of the scaffold template itself.
 struct ProfileScaffoldTemplateTests {
-    /// 활성 키가 하나라도 들어가면 "프로파일 열기" 클릭만으로 그 앱 동작이 바뀐다.
-    @Test("비어 있지 않은 모든 줄이 주석이다 — 만들어도 동작이 바뀌지 않는다")
+    /// If even one active key were in it, merely clicking "Open Profile" would change that app's behavior.
+    @Test("Every non-empty line is a comment — creating it does not change behavior")
     func everyLineIsCommented() {
         let lines = profileScaffoldYAML(bundleID: "com.apple.TextEdit")
             .split(separator: "\n", omittingEmptySubsequences: false)
@@ -368,28 +368,28 @@ struct ProfileScaffoldTemplateTests {
         #expect(lines.allSatisfy { $0.hasPrefix("#") })
     }
 
-    @Test("어느 앱의 파일인지 본문에 적힌다")
+    @Test("The body names which app the file is for")
     func namesTheTargetApp() {
         #expect(profileScaffoldYAML(bundleID: "com.apple.TextEdit").contains("com.apple.TextEdit"))
     }
 }
 
-/// 메뉴바·Settings 공용 상태 문구 — 순수 함수라 전 분기를 커버한다.
+/// Status text shared by the menu bar and Settings — a pure function, so every branch is covered.
 struct ConfigStatusTextTests {
-    @Test("에러 없음 — 프로파일 수 표시 (단수/복수)")
+    @Test("No errors — shows the profile count (singular/plural)")
     func showsProfileCount() {
         #expect(configStatusText(profileCount: 0, errors: []) == "Config: 0 profiles")
         #expect(configStatusText(profileCount: 1, errors: []) == "Config: 1 profile")
         #expect(configStatusText(profileCount: 2, errors: []) == "Config: 2 profiles")
     }
 
-    @Test("에러 1건 — 파일 이름을 그 자리에서 보여준다")
+    @Test("1 error — shows the file name in place")
     func showsSingleErrorFile() {
         let error = ConfigError(file: "/home/user/.config/vim-action/config.yaml", message: "dup")
         #expect(configStatusText(profileCount: 3, errors: [error]) == "Config error — config.yaml")
     }
 
-    @Test("에러 여러 건 — 파일 수로 접는다")
+    @Test("Several errors — folds into a file count")
     func showsErrorFileCount() {
         let errors = [
             ConfigError(file: "a.yaml", message: "x"), ConfigError(file: "b.yaml", message: "y"),
@@ -398,15 +398,15 @@ struct ConfigStatusTextTests {
     }
 }
 
-/// Settings "Configuration" 섹션의 파생 문구.
+/// Derived text of the Settings "Configuration" section.
 struct ConfigSectionTextTests {
-    @Test("disable 앱 목록 — 비면 None, 있으면 정렬 목록")
+    @Test("Disabled app list — None when empty, otherwise a sorted list")
     func disabledAppsListing() {
         #expect(disabledAppsText([]) == "None")
         #expect(disabledAppsText(["b.app", "a.app"]) == "a.app\nb.app")
     }
 
-    @Test("프로파일 목록 — 이름이 있으면 병기한다")
+    @Test("Profile list — shows the name alongside when there is one")
     func profileListing() {
         #expect(profilesText([:]) == "None")
         #expect(

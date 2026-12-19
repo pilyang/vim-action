@@ -12,7 +12,7 @@ import VimEngine
 
 @MainActor
 struct SafetyToggleTests {
-    @Test("토글 off: 키 전부 통과 + off 시점 Insert 리셋")
+    @Test("Toggle off: every key passes through + Insert reset at the moment of off")
     func interceptionOffPassesThroughAndResets() throws {
         try withTemporaryDefaults { defaults in
             let controller = EventTapController(defaults: defaults)
@@ -22,29 +22,29 @@ struct SafetyToggleTests {
             controller.isInterceptionEnabled = false
             #expect(controller.mode == .insert)
 
-            // Normal이었다면 삼켰을 Esc·Space가 전부 통과하고 모드도 불변.
+            // Esc and Space, which Normal would have swallowed, all pass through and the mode is unchanged.
             #expect(controller.handleKeyDown(try keyDown(kVK_Escape)) != nil)
             #expect(controller.handleKeyDown(try keyDown(kVK_Space)) != nil)
             #expect(controller.mode == .insert)
         }
     }
 
-    @Test("토글 off→on: Insert부터 재시작 + 엔진 정상 동작")
+    @Test("Toggle off→on: restarts from Insert + the engine works normally")
     func interceptionBackOnRestartsFromInsert() throws {
         try withTemporaryDefaults { defaults in
             let controller = EventTapController(defaults: defaults)
-            _ = controller.handleKeyDown(try keyDown(kVK_Escape))  // Normal 진입
+            _ = controller.handleKeyDown(try keyDown(kVK_Escape))  // enter Normal
             controller.isInterceptionEnabled = false
             controller.isInterceptionEnabled = true
             #expect(controller.mode == .insert)
 
-            // 엔진이 살아있다 — Esc 삼킴 + Normal 전이.
+            // The engine is alive — Esc is swallowed + transition to Normal.
             #expect(controller.handleKeyDown(try keyDown(kVK_Escape)) == nil)
             #expect(controller.mode == .normal)
         }
     }
 
-    @Test("탈출 옵션 off(초기 로드): Normal에서 Cmd+Space 삼킴 + Normal 유지")
+    @Test("Escape option off (loaded at init): Cmd+Space in Normal is swallowed + Normal kept")
     func escapeOptionOffLoadedAtInit() throws {
         try withTemporaryDefaults { defaults in
             defaults.set(false, forKey: PreferenceKeys.normalModeEscapeEnabled)
@@ -52,14 +52,15 @@ struct SafetyToggleTests {
             _ = controller.handleKeyDown(try keyDown(kVK_Escape))
             #expect(controller.mode == .normal)
 
-            // 미매핑 modifier 콤보는 탈출 옵션과 무관하게 항상 통과(시스템 단축키 보호) —
-            // 옵션은 Insert 전이 여부만 제어한다. off면 통과하되 Normal 유지.
+            // An unmapped modifier combo always passes through regardless of the escape option
+            // (protects system shortcuts) — the option only controls the Insert transition. Off:
+            // pass through, stay in Normal.
             #expect(controller.handleKeyDown(try keyDown(kVK_Space, [.maskCommand])) != nil)
             #expect(controller.mode == .normal)
         }
     }
 
-    @Test("탈출 옵션 변경: Insert 리셋 + 새 설정 적용 + 영속")
+    @Test("Changing the escape option: Insert reset + new setting applied + persisted")
     func escapeOptionChangeResetsAppliesAndPersists() throws {
         try withTemporaryDefaults { defaults in
             let controller = EventTapController(defaults: defaults)
@@ -68,23 +69,24 @@ struct SafetyToggleTests {
 
             controller.isNormalModeEscapeEnabled = false
             #expect(controller.mode == .insert)
-            // 존재 확인이 먼저 — `bool(forKey:)`는 미설정 키에도 false라 이것 없이는
-            // 영속을 통째로 지워도 통과한다.
+            // Presence check first — `bool(forKey:)` returns false for an unset key too, so without
+            // it the test passes even with persistence deleted entirely.
             #expect(defaults.object(forKey: PreferenceKeys.normalModeEscapeEnabled) != nil)
             #expect(defaults.bool(forKey: PreferenceKeys.normalModeEscapeEnabled) == false)
 
             _ = controller.handleKeyDown(try keyDown(kVK_Escape))
-            // 탈출 off 주입 적용 확인 — 콤보는 통과하되 Normal 유지 (Insert 전이 없음).
+            // Confirms the injected escape-off applies — the combo passes through but Normal is
+            // kept (no Insert transition).
             #expect(controller.handleKeyDown(try keyDown(kVK_Space, [.maskCommand])) != nil)
             #expect(controller.mode == .normal)
         }
     }
 
-    @Test("토글 영속: didSet 저장 → 새 컨트롤러 init 로드")
+    @Test("Toggle persistence: didSet saves → a new controller loads it at init")
     func togglePersistsAcrossControllers() throws {
         try withTemporaryDefaults { defaults in
             let first = EventTapController(defaults: defaults)
-            #expect(first.isInterceptionEnabled)  // 미설정 키 → 기본 on
+            #expect(first.isInterceptionEnabled)  // unset key → on by default
 
             first.isInterceptionEnabled = false
             #expect(defaults.object(forKey: PreferenceKeys.interceptionEnabled) != nil)
@@ -96,16 +98,16 @@ struct SafetyToggleTests {
     }
 }
 
-/// Settings "Event Tap" 행 파생 — status가 private(set)이라 컨트롤러로는 .running을
-/// 만들 수 없으므로, 순수 함수를 직접 호출해 전 분기를 검증한다.
+/// Derivation of the Settings "Event Tap" row — status is private(set), so the controller cannot
+/// produce .running; the pure function is called directly to cover every branch.
 struct EventTapStatusTextTests {
-    @Test(".running: 가로채기 on이면 Running, off면 Disabled")
+    @Test(".running: Running when interception is on, Disabled when off")
     func runningDerivesFromInterceptionToggle() {
         #expect(eventTapStatusText(status: .running, interceptionEnabled: true) == "Running")
         #expect(eventTapStatusText(status: .running, interceptionEnabled: false) == "Disabled")
     }
 
-    @Test(".secureInput: 가로채기 on이면 Secure Input, off면 Disabled — off가 우선")
+    @Test(".secureInput: Secure Input when interception is on, Disabled when off — off wins")
     func secureInputDerivesFromInterceptionToggle() {
         #expect(
             eventTapStatusText(status: .secureInput, interceptionEnabled: true) == "Secure Input")
@@ -113,7 +115,7 @@ struct EventTapStatusTextTests {
             eventTapStatusText(status: .secureInput, interceptionEnabled: false) == "Disabled")
     }
 
-    @Test("고장·미설치 상태는 토글과 무관하게 자기 문구")
+    @Test("Broken and not-installed states show their own text regardless of the toggle")
     func nonRunningIgnoresToggle() {
         for enabled in [true, false] {
             #expect(
