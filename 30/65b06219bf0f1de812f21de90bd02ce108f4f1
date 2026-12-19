@@ -1,0 +1,27 @@
+.github/workflows/release.yml
+  s_5f5431b164ed7c::t_778fa2e8af7f70 1,3-5,8-9,11-14,16-17,19-24,26-28,40,42-47,54,61-67,70,76,87,102,107-111,129-135,150-152,155-156,163,183-185,191,208-209,211-215,227-230,241,246-249,258-261
+.github/dependabot.yml
+  s_5f5431b164ed7c::t_778fa2e8af7f70 1-2
+.github/ISSUE_TEMPLATE/1-vim-bug.yml
+  s_5f5431b164ed7c::t_778fa2e8af7f70 1-3
+.github/workflows/ci.yml
+  s_5f5431b164ed7c::t_778fa2e8af7f70 13-16,20-23,46-49
+.claude/skills/plans/references/english-migration.md
+  s_5f5431b164ed7c::t_26d94ded1eb2a9 13-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3065b06219bf0f1de812f21de90bd02ce108f4f1",
+  "prompts": {},
+  "sessions": {
+    "s_5f5431b164ed7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc412791-3ba2-453f-82fe-8da09b2b575d",
+        "model": "unknown"
+      },
+      "human_author": "pilyang <pilyang.dev@gmail.com>"
+    }
+  }
+}
