@@ -76,5 +76,6 @@ metadata:
 
 | 플랜 | 목표 한 줄 |
 |---|---|
+| [english-migration.md](references/english-migration.md) | 에이전트 문서·스킬·CLAUDE.md·Swift 주석과 테스트·로그 문자열을 영어로 전환한다 |
 | [m5-ax-adapter.md](references/m5-ax-adapter.md) | `per_element` 요소별 재정의와 auto 이월 항목(브라우저 요소 판정·value-슬라이스 폴백)으로 M5 를 마감한다 |
 | [normal-mode-exit-key-allowlist.md](references/normal-mode-exit-key-allowlist.md) | ⌘/⌥ 단축키의 Normal → Insert 자동 전환을 등록한 키 조합에서만 일어나게 한다 (미착수) |
