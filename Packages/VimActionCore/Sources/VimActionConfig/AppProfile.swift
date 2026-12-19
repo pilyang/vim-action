@@ -1,35 +1,35 @@
 import VimEngine
 
-/// `profiles/<bundle-id>.yaml` — 특수 앱의 동작 고도화 전용. 필드 여섯, `enabled` 없음
-/// (앱별 on/off는 `config.yaml`이 단일 소유한다).
+/// `profiles/<bundle-id>.yaml` — only for refining behavior in special apps. Six fields, no `enabled`
+/// (per-app on/off is owned solely by `config.yaml`).
 ///
-/// **`strategy`·`keyboardFamily`를 뺀 모든 필드가 옵셔널이거나 빈 컬렉션이다** — 스크롤 기본값
-/// 15/30 같은 코드 상수는 앱이 갖고, 이 계층은 "값 없음"만 표현한다. 둘만 기본값을 드는 것은
-/// "미지정"이 값 없음이 아니라 **결정된 기본 동작**이기 때문이다.
+/// **Every field except `strategy` and `keyboardFamily` is optional or an empty collection** — code constants such as
+/// the scroll defaults 15/30 belong to the app; this layer only expresses "no value". Only those two carry defaults because
+/// for them "unspecified" is not the absence of a value but **a decided default behavior**.
 public struct AppProfile: Hashable, Sendable {
-    /// 번들 기본 전략 — 프로파일이 **없거나** `strategy`를 안 쓴 앱이 무엇으로 도는가.
+    /// The bundled default strategy — what an app runs with when it has **no** profile or does not set `strategy`.
     ///
-    /// **단일 상수인 것이 계약이다.** 기본값이 실제로는 두 곳이라 — 파서 기본값(파일은 있는데
-    /// 필드 없음)과 앱측 프로파일 부재 경로(`ResolvedProfile.noProfile`) — 한쪽만 바꾸면 두
-    /// 경우의 동작이 갈린다. `keyboard` → `auto` 전환은 도그푸딩 게이트 통과(2026-08-14 —
-    /// 판정 상태 기계 전 간선 실전 발화: Slack 탈락→보호·Notion 거부 목록·재프로브 회복·
-    /// TextEdit trusted→AX·무사고) 뒤의 이 커밋이며, 문제 시 이 커밋만 철회한다
-    /// (architecture `auto-strategy-probe.md`의 번들 기본 전략).
+    /// **Being a single constant is the contract.** The default really lives in two places — the parser default (file
+    /// exists, field absent) and the app-side no-profile path (`ResolvedProfile.noProfile`) — and changing only one would make
+    /// the two cases behave differently. The `keyboard` → `auto` switch is this commit, after passing the dogfooding gate (2026-08-14 —
+    /// every edge of the verdict state machine fired in real use: Slack fail → protection, Notion deny list, re-probe recovery,
+    /// TextEdit trusted → AX, no incidents); if problems arise, revert only this commit
+    /// (the bundled default strategy in architecture `auto-strategy-probe.md`).
     public static let defaultStrategy: ProfileStrategy = .auto
 
-    /// 표시용 이름.
+    /// Display name.
     public let name: String?
-    /// 이 앱의 실행 전략. 미지정이면 `defaultStrategy`다.
+    /// This app's execution strategy. `defaultStrategy` when unspecified.
     public let strategy: ProfileStrategy
-    /// keyboard 실행의 요소 계열. 미지정이면 `.keyMapping`이라 동작 diff가 0이다.
+    /// Element family for keyboard execution. `.keyMapping` when unspecified, so the behavior diff is zero.
     public let keyboardFamily: KeyboardFamily
-    /// 뷰포트에 맞춘 스크롤 줄 수 재정의 (유효 1...200).
+    /// Scroll line count overrides fitted to the viewport (valid 1...200).
     public let halfPageLines: Int?
     public let fullPageLines: Int?
-    /// 모션 단위 재정의·disable. 조회는 `motionOverride(for:)`로 한다.
+    /// Per-motion overrides and disables. Look them up with `motionOverride(for:)`.
     public let motions: [Motion: ConfigOverride]
-    /// 명령 계열 재정의·disable. 시퀀스는 **그 액션 자신의 키**(o/O의 Return, p의 Cmd-V 등)를
-    /// 교체하며, 위치를 잡는 모션 접두는 `motions`가 계속 소유한다.
+    /// Command overrides and disables. A sequence replaces **the action's own key** (Return for o/O, Cmd-V for p, etc.),
+    /// while the motion prefix that positions it stays owned by `motions`.
     public let actions: [ConfigAction: ConfigOverride]
 
     public init(
@@ -50,61 +50,61 @@ public struct AppProfile: Hashable, Sendable {
         self.actions = actions
     }
 
-    /// 모션 재정의 조회의 **단일 지점**.
+    /// The **single point** for looking up motion overrides.
     ///
-    /// append 전용 모션(a/A)은 어휘에 없고 base 모션(`char_right`/`line_end`)의 재정의·disable을
-    /// 여기서 상속한다 — 사용자 관점에서 `$`와 `A`의 줄 끝은 같은 개념이다.
+    /// Append-only motions (a/A) are not in the vocabulary; they inherit the override or disable of their base motion
+    /// (`char_right`/`line_end`) here — from the user's point of view, the line end of `$` and of `A` is the same concept.
     public func motionOverride(for motion: Motion) -> ConfigOverride? {
         motions[MotionVocabulary.overrideKey(for: motion)]
     }
 }
 
-/// `motions:`·`actions:` 값 — 시퀀스 재정의 또는 disable. 두 섹션이 값 문법과 강건성
-/// 규칙을 공유하므로 타입도 하나다. 교체 대상만 다르다: 모션은 그 모션의 시퀀스,
-/// 액션은 그 액션 **자신의 키**다.
+/// A `motions:` or `actions:` value — a sequence override or disable. The two sections share the value grammar and
+/// robustness rules, so they share one type. Only what gets replaced differs: for a motion, that motion's sequence;
+/// for an action, **the action's own key**.
 public enum ConfigOverride: Hashable, Sendable {
-    /// 키 시퀀스 통째 교체. **항상 1개 이상**이다 — 빈 배열은 파서가 걸러낸다
-    /// ("지원 ⟹ 빈 시퀀스 아님" 매퍼 불변식 보호).
+    /// Replaces the whole key sequence. **Always one or more** — the parser filters out empty arrays
+    /// (protecting the mapper invariant "supported ⟹ non-empty sequence").
     case strokes([ConfigKeyStroke])
-    /// 이 항목을 쓰는 어휘 전부(모션이면 `G`·`dG`·`vG`)가 정직한 스킵이 된다 —
-    /// 매퍼 `nil` 경로와 같다.
+    /// Every vocabulary item that uses this entry (for a motion, `G`, `dG`, `vG`) becomes an honest skip —
+    /// the same as the mapper's `nil` path.
     case disabled
 }
 
-/// `strategy:` 값 — 이 앱의 액션을 무엇으로 실행하는가.
+/// A `strategy:` value — what this app's actions are executed with.
 ///
-/// 이중 전략의 근거는 architecture `strategy-dispatch.md`에 있고, `auto`는 PR-D2에서
-/// 정식 파싱으로 들어왔다.
+/// The rationale for the dual strategy is in architecture `strategy-dispatch.md`; `auto` became
+/// properly parsed in PR-D2.
 public enum ProfileStrategy: String, Hashable, Sendable, CaseIterable {
-    /// AX 범위/캐럿 쓰기로 실행한다. 지원하지 않는 액션은 keyboard로 위임된다(위임 표).
+    /// Executes with AX range/caret writes. Unsupported actions are delegated to keyboard (delegation table).
     case accessibility
-    /// 합성 키 이벤트로 실행한다.
+    /// Executes with synthetic key events.
     case keyboard
-    /// 프로브 판정에 맡긴다 — trusted면 accessibility, pending·untrusted면 keyboard다.
+    /// Leaves it to the probe verdict — trusted means accessibility, pending or untrusted means keyboard.
     ///
-    /// **실행 계층에는 이 값이 도달하지 않는다**: 콜백이 판정과 함께 실효 전략으로 접어
-    /// (`effectiveStrategy(_:verdict:)`) `DispatchContext`에 싣고, 어댑터는 접힌 값만 본다.
-    /// 판정 계층·수명은 architecture `auto-strategy-probe.md`가 SSOT다.
+    /// **This value never reaches the execution layer**: the callback folds it with the verdict into the effective strategy
+    /// (`effectiveStrategy(_:verdict:)`) and carries that in `DispatchContext`; adapters see only the folded value.
+    /// The verdict layers and lifetimes are owned (SSOT) by architecture `auto-strategy-probe.md`.
     case auto
 }
 
-/// `keyboard_family:` 값 — keyboard 실행이 요소를 인식하는가, 우회하는가.
+/// A `keyboard_family:` value — whether keyboard execution recognizes the element or bypasses it.
 ///
-/// **자동 감지로는 절대 선택되지 않는 명시 전용 축이다** — force-text는 비텍스트 UI에서 편집을
-/// 봉쇄하는 걸러내기 층을 버리는 수단이라(Finder에서 `dd`가 파일을 지우는 것을 막는 층),
-/// 리졸버 오보 1건이 파괴적 시퀀스로 승격된다 (architecture `keyboard-adapter.md`).
+/// **An explicit-only axis that auto-detection never selects** — force-text is a way of discarding the filtering layer
+/// that blocks editing in non-text UI (the layer that keeps `dd` from deleting files in Finder),
+/// so a single resolver misreport gets promoted into a destructive sequence (architecture `keyboard-adapter.md`).
 ///
-/// 치환의 적용 범위는 **keyboard 실행 쪽뿐**이다(걸러내기 게이트·매퍼 호출·매퍼 내부 `.nonText`
-/// 봉쇄·하이브리드 위임분이 같은 치환값을 본다). AX 분기의 계열 판정은 원본 계열을 유지한다.
-/// 치환 자리는 `KeyboardAdapter.mapping` 진입부 **한 곳**이다.
+/// The substitution applies **only on the keyboard execution side** (the filtering gate, the mapper call, the `.nonText`
+/// block inside the mapper and the hybrid delegated part all see the substituted value). The AX branch keeps the original family.
+/// The substitution happens in **one place**: the entry of `KeyboardAdapter.mapping`.
 public enum KeyboardFamily: String, Hashable, Sendable, CaseIterable {
-    /// 요소 계열을 인식해 시퀀스를 고르고 위험 어휘를 걸러낸다 — 기본값이자 선호 폴백.
+    /// Recognizes the element family to pick sequences and filter out dangerous vocabulary — the default and the preferred fallback.
     case keyMapping = "key_mapping"
-    /// 요소 감지를 우회하고 항상 TextArea 시퀀스를 낸다 — 최후 수단.
+    /// Bypasses element detection and always emits the TextArea sequence — a last resort.
     case forceText = "force_text"
 }
 
-/// `actions:` 어휘 v1 5종 — `VimAction` 케이스 파생.
+/// `actions:` vocabulary v1, five entries — derived from `VimAction` cases.
 public enum ConfigAction: String, Hashable, Sendable, CaseIterable {
     case openLine = "open_line"
     case paste
@@ -112,8 +112,8 @@ public enum ConfigAction: String, Hashable, Sendable, CaseIterable {
     case redo
     case scroll
 
-    /// 시퀀스 재정의가 의미를 갖는가 — 그 액션이 자기 키를 갖는가와 같다.
-    /// `scroll`만 아니다: 게시하는 스트로크가 곧 `line_down`/`line_up` 모션이라 재정의는
-    /// `motions` 몫이고, "줄 수만큼 반복"이라는 카운트 단위와도 충돌한다.
+    /// Whether a sequence override is meaningful — the same as whether the action has its own key.
+    /// Only `scroll` does not: the strokes it posts are exactly the `line_down`/`line_up` motions, so overriding belongs to
+    /// `motions`, and it would also clash with its count unit of "repeat by the line count".
     var hasOwnKey: Bool { self != .scroll }
 }

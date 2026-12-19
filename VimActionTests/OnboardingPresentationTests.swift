@@ -10,16 +10,17 @@ import Testing
 
 @MainActor
 struct OnboardingPresentationTests {
-    @Test("미허용 + 한 번도 안 띄움: 띄운다")
+    @Test("Not trusted + never shown: show")
     func untrustedFirstLaunchPresents() {
         withTemporaryDefaults { defaults in
             #expect(shouldPresentOnboarding(isTrusted: false, defaults: defaults))
         }
     }
 
-    /// **이 케이스가 판정 방식을 고정한다** — `defaults.bool`은 미설정 키에도 false를 주므로,
-    /// 값을 보고 판정하면 "false로 기록됨"과 "미설정"이 구분되지 않아 매 실행 창이 뜬다.
-    @Test("미허용 + 플래그가 false로 기록됨: 안 띄운다 (값이 아니라 키 존재로 판정)")
+    /// **This case pins the check down** — `defaults.bool` returns false even for an unset
+    /// key, so checking the value cannot tell "recorded as false" from "unset", and the
+    /// window would appear on every launch.
+    @Test("Not trusted + flag recorded as false: don't show (checked by key presence, not value)")
     func untrustedWithFalseFlagDoesNotPresent() {
         withTemporaryDefaults { defaults in
             defaults.set(false, forKey: PreferenceKeys.didShowOnboarding)
@@ -27,7 +28,7 @@ struct OnboardingPresentationTests {
         }
     }
 
-    @Test("미허용 + 이미 띄움: 안 띄운다")
+    @Test("Not trusted + already shown: don't show")
     func untrustedAlreadyShownDoesNotPresent() {
         withTemporaryDefaults { defaults in
             defaults.set(true, forKey: PreferenceKeys.didShowOnboarding)
@@ -35,7 +36,7 @@ struct OnboardingPresentationTests {
         }
     }
 
-    @Test("이미 허용됨: 최초 실행이어도 안 띄운다")
+    @Test("Already trusted: don't show, even on first launch")
     func trustedNeverPresents() {
         withTemporaryDefaults { defaults in
             #expect(!shouldPresentOnboarding(isTrusted: true, defaults: defaults))

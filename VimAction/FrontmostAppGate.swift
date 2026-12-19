@@ -8,39 +8,40 @@ import Foundation
 import Observation
 import os
 
-/// 앱 수준 게이트 — 최전면 앱이 disable 목록이면 그 앱 안에서 VimAction은 존재하지
-/// 않는 것처럼 동작한다 (번역·엔진 없이 원본 키 통과, 모드 상태는 동결).
+/// App-level gate — when the frontmost app is on the disable list, VimAction behaves inside that
+/// app as if it did not exist (original keys pass through without translation or engine; mode state is frozen).
 ///
-/// 판정 위치는 탭 콜백의 **엔진 진입 전**이다: 디스패치 시점에 막으면 엔진이 평소처럼
-/// 키를 삼키는데 실행만 안 돼 "죽은 키"가 된다 — 끈 것이 아니라 고장낸 것이다.
+/// The check sits in the tap callback **before the engine**: blocking at dispatch time would let the
+/// engine swallow keys as usual with nothing executed — "dead keys". That is breaking it, not turning it off.
 ///
-/// 콜백은 **캐시만 읽는다** — 키마다 `NSWorkspace`를 조회하지 않는다(콜백 경량 불변식).
-/// 캐시는 앱 활성화 알림이 갱신한다.
+/// The callback **reads only the cache** — it does not query `NSWorkspace` per key (the lightweight-callback
+/// invariant). The app activation notification updates the cache.
 ///
-/// `@Observable`인 것은 메뉴바가 `lastNonSelfBundleID`를 그려야 하기 때문이다. 핫 패스가
-/// 더 무거워지지는 않는다: 읽기가 더하는 것은 추적 스코프 없을 때 즉시 반환하는
-/// `access(keyPath:)`뿐이고(같은 콜백이 이미 `@Observable`인 `EventTapController`의
-/// 프로퍼티를 읽는다), 발화는 아래 두 `update`의 동등성 가드 덕에 실제 전이에만 돈다.
+/// It is `@Observable` because the menu bar has to draw `lastNonSelfBundleID`. The hot path does not get
+/// heavier: a read only adds `access(keyPath:)`, which returns immediately when there is no tracking scope
+/// (the same callback already reads properties of the `@Observable` `EventTapController`), and firing runs
+/// only on real transitions thanks to the equality guards in the two `update`s below.
 @MainActor
 @Observable
 final class FrontmostAppGate {
-    /// 순수 판정 — 캐시와 무관하게 테스트한다. bundleID 없음(= 최전면 앱 미확인)은
-    /// 통과다: 게이트는 "확실히 disable 앱일 때만" 개입한다. 목록에 없는 앱도 통과다 —
-    /// `config.yaml` `apps` 맵에 없는 앱은 기본 on이라는 스키마 규칙이 여기서 실현된다.
+    /// Pure check — tested independently of the cache. No bundleID (= frontmost app unknown) passes
+    /// through: the gate steps in "only when it is certainly a disabled app". An app not on the list also
+    /// passes — this is where the schema rule "an app missing from the `config.yaml` `apps` map is on by default" is realized.
     static func isDisabled(_ bundleID: String?, disabledBundleIDs: Set<String>) -> Bool {
         guard let bundleID else { return false }
         return disabledBundleIDs.contains(bundleID)
     }
 
-    /// 비자신 캐시의 순수 파생 — `isDisabled`와 같은 부류로 인스턴스 없이 표로 테스트한다.
+    /// Pure derivation of the non-self cache — like `isDisabled`, table-tested without an instance.
     ///
-    /// nil(최전면 미확인)과 자기 자신은 **직전 짝을 유지한다**: 둘 다 "대상 앱이 없어졌다"가
-    /// 아니라 "지금은 알 수 없다"이고, 지우면 메뉴가 방금까지 쓰던 앱을 잃는다.
-    /// 같은 값이 두 번 와도 결과가 같으므로(멱등) 재통지가 캐시를 어긋내지 않는다.
+    /// nil (frontmost unknown) and the app itself **keep the previous pair**: both mean "can't tell right
+    /// now", not "the target app is gone", and clearing would make the menu lose the app just in use.
+    /// The same value arriving twice gives the same result (idempotent), so a repeated notification does
+    /// not throw the cache off.
     ///
-    /// 번들 ID와 pid가 **한 짝으로** 갱신되는 것이 계약이다: 판정 캐시(`AXTrustProber`)의
-    /// 키가 pid라 메뉴의 "Strategy:" 줄이 이 pid로 판정을 조회하는데, 둘이 따로 갱신되면
-    /// 라벨(번들)과 판정(pid)이 서로 다른 앱을 가리킬 수 있다.
+    /// Updating the bundle ID and pid **as one pair** is the contract: the verdict cache (`AXTrustProber`)
+    /// is keyed by pid, and the menu's "Strategy:" line looks up the verdict with this pid; updated
+    /// separately, the label (bundle) and the verdict (pid) could point at different apps.
     static func nonSelfTarget(
         bundleID: String?, processID: pid_t?, selfBundleID: String?,
         previous: (bundleID: String?, processID: pid_t?)
@@ -49,15 +50,15 @@ final class FrontmostAppGate {
         return (bundleID, processID)
     }
 
-    /// 프로덕션 게이트 생성. 단위 테스트(TEST_HOST=앱 프로세스)에서는 실제 최전면 앱을
-    /// **읽지 않는다** — Ghostty에서 `xcodebuild test`를 돌리면(주력 터미널이라 정상
-    /// 워크플로우다) 게이트가 켜진 채로 모든 `handleKeyDown` 테스트가 "통과"로 뒤집힌다.
-    /// 게이트 동작을 검증하는 테스트는 자체 게이트를 명시 주입한다.
+    /// Creates the production gate. Under unit tests (TEST_HOST = the app process) it **does not read**
+    /// the real frontmost app — running `xcodebuild test` from Ghostty (the main terminal, so a normal
+    /// workflow) would leave the gate on and flip every `handleKeyDown` test to "pass-through".
+    /// Tests that verify gate behavior inject their own gate explicitly.
     ///
-    /// 프로덕션 분기가 `frontmostApplication`을 **한 번만 읽어** 두 시드를 뽑는 것도
-    /// 계약이다 — 두 번 읽으면 그 사이 앱 전환이 시드의 라벨과 pid를 가른다
-    /// (비자신 짝 계약은 시드에도 적용된다). 시드의 라이브 읽기는 **여기가 유일하다** —
-    /// init 기본값은 inert(nil)라 시드를 일부만 주입한 테스트가 머신 상태를 읽지 않는다.
+    /// That the production branch **reads `frontmostApplication` once** to get both seeds is also the
+    /// contract — reading twice lets an app switch in between split the seed's label and pid (the non-self
+    /// pair contract applies to the seeds too). This is **the only live read** for seeds — the init defaults
+    /// are inert (nil), so a test that injects only some seeds does not read machine state.
     static func forCurrentEnvironment() -> FrontmostAppGate {
         guard !isRunningUnderXCTest() else {
             return FrontmostAppGate(notificationCenter: NotificationCenter())
@@ -67,65 +68,67 @@ final class FrontmostAppGate {
             frontmostBundleID: app?.bundleIdentifier, frontmostProcessID: app?.processIdentifier)
     }
 
-    /// 최전면 앱 bundleID 캐시. 읽기는 테스트 검증용으로 연다.
+    /// Frontmost app bundleID cache. Reading is open for test verification.
     private(set) var frontmostBundleID: String?
 
-    /// 마지막으로 본 **자기 자신이 아닌** 앱 — 메뉴바 편의 기능이 겨누는 대상이다.
-    /// 메뉴 조작(메뉴 클릭, 리로드 실패 알림의 `NSApp.activate`, Preferences 창)이
-    /// VimAction을 최전면으로 만들어도 "직전에 쓰던 앱"이 흔들리지 않게 한다.
+    /// The last app seen that is **not this app itself** — the target of the menu bar convenience features.
+    /// Keeps "the app just in use" steady even when menu actions (menu clicks, the reload-failure alert's
+    /// `NSApp.activate`, the Preferences window) make VimAction frontmost.
     ///
-    /// `AppState` 미러가 아니라 게이트가 이 캐시를 소유한다 — 활성화 알림 구독과 시드가
-    /// 여기 있고, 미러를 두면 콜백 시점과 동등성 early-return이 어긋날 때 조용히 드리프트한다.
+    /// The gate owns this cache rather than an `AppState` mirror — the activation notification subscription
+    /// and the seeds live here, and a mirror would drift silently when callback timing and the equality
+    /// early-return disagree.
     ///
-    /// **게이트 판정에는 쓰지 않는다** — 판정은 계속 `frontmostBundleID`다. 이걸로 판정하면
-    /// 다른 앱으로 갔는데 disable이 따라오는 오동작이 된다.
+    /// **Not used for the gate check** — the check stays on `frontmostBundleID`. Checking with this would
+    /// misbehave by carrying the disable along to another app.
     private(set) var lastNonSelfBundleID: String?
 
-    /// 위 캐시와 **한 짝**인 pid — 메뉴의 판정 표시(`AXTrustProber.verdict(for:)` 조회)가
-    /// 쓴다. 리졸버의 `observedProcessID`를 메뉴에 그대로 쓰지 않는 이유가 곧 이 캐시의
-    /// 존재 이유다: 메뉴를 여는 행위가 VimAction을 최전면으로 만들면 리졸버는 자기 pid를
-    /// 관측해 대상 앱 판정이 "판정 중"으로 오표시된다 (세션 3 사용자 확정 — 20260813
-    /// 강등·관측 결정의 메뉴 표시 문언 보강).
+    /// The pid **paired** with the cache above — used by the menu's verdict display (`AXTrustProber.verdict(for:)`
+    /// lookup). Why the menu does not just use the resolver's `observedProcessID` is this cache's reason to
+    /// exist: opening the menu makes VimAction frontmost, the resolver then observes its own pid, and the
+    /// target app's verdict is wrongly shown as "checking" (confirmed by the user in session 3 — a wording
+    /// addition to the menu display in the 20260813 demotion and observation decision).
     private(set) var lastNonSelfProcessID: pid_t?
 
-    /// disable 앱 집합 — 소스는 `config.yaml`의 `apps` 맵(`false`인 항목)이고,
-    /// `AppState`가 설정 로드·리로드 때 `update(disabledBundleIDs:)`로 푸시한다.
-    /// 설정이 로드되기 전에는 비어 있다 — bootstrap이 설정 로드를 탭 설치보다 먼저
-    /// 수행하는 것이 그 창을 닫는 계약이다.
+    /// The set of disabled apps — sourced from the `apps` map in `config.yaml` (entries set to `false`),
+    /// pushed by `AppState` via `update(disabledBundleIDs:)` on config load and reload.
+    /// It is empty before the config loads — bootstrap loading the config before installing the tap
+    /// is the contract that closes that window.
     private(set) var disabledBundleIDs: Set<String>
 
     var isFrontmostAppDisabled: Bool {
         Self.isDisabled(frontmostBundleID, disabledBundleIDs: disabledBundleIDs)
     }
 
-    /// 메뉴바 글리프용 — **표시 축**은 비자신 캐시다 (판정 축은 위의 `isFrontmostAppDisabled`).
-    /// 두 축이 갈리는 이유는 각자 답하는 질문이 다르기 때문이다: 게이트는 "지금 이 키를
-    /// 삼켜도 되는가"(반드시 실제 최전면), 표시는 "사용자가 방금까지 쓰던 앱은 무엇인가".
+    /// For the menu bar glyph — the **display axis** is the non-self cache (the check axis is
+    /// `isFrontmostAppDisabled` above). The two axes differ because they answer different questions: the
+    /// gate asks "may this key be swallowed now?" (must be the real frontmost), the display asks "which
+    /// app was the user just using?".
     ///
-    /// 메뉴바 아이콘을 클릭하면 VimAction 자신이 최전면이 된다 — 표시를 판정 축에 걸면
-    /// 누르는 순간 인디케이터가 사라져 "눌렀더니 상태가 바뀌었다"로 읽히고, 바로 아래
-    /// 메뉴의 'Disable for This App' 체크마크(같은 비자신 캐시)와도 어긋난다.
+    /// Clicking the menu bar icon makes VimAction itself frontmost — tying the display to the check axis
+    /// would make the indicator vanish the moment it is clicked, reading as "clicking changed the state",
+    /// and would disagree with the 'Disable for This App' checkmark right below in the menu (same non-self cache).
     var isTargetAppDisabled: Bool {
         Self.isDisabled(lastNonSelfBundleID, disabledBundleIDs: disabledBundleIDs)
     }
 
-    /// 옵저버 해제를 `deinit`(nonisolated)에서 하므로 두 저장 프로퍼티 모두 격리 밖에서
-    /// 읽혀야 한다. `NotificationCenter`는 `Sendable`이라 `let`만으로 되고, 토큰은
-    /// `var`+비-`Sendable`이라 `nonisolated(unsafe)`가 필요하다 — 접근이 init과 deinit
-    /// 두 곳뿐이고 그 사이 경합이 없다는 사실을 여기서 단언한다.
+    /// The observer is removed in `deinit` (nonisolated), so both stored properties must be readable
+    /// outside isolation. `NotificationCenter` is `Sendable`, so `let` suffices; the token is
+    /// `var` + non-`Sendable` and needs `nonisolated(unsafe)` — this asserts that it is accessed only in
+    /// init and deinit, with no contention between them.
     private let notificationCenter: NotificationCenter
-    /// `@ObservationIgnored`가 필수다 — 매크로가 접근자를 감싸면 `nonisolated` `deinit`에서의
-    /// 접근이 깨진다. 관찰할 값도 아니다.
+    /// `@ObservationIgnored` is required — if the macro wraps the accessors, access from the
+    /// `nonisolated` `deinit` breaks. It is not a value to observe anyway.
     @ObservationIgnored private nonisolated(unsafe) var observerToken: NSObjectProtocol?
 
-    /// 자기 자신의 bundle id — 비자신 캐시 판정에만 쓴다. 주입인 이유는 테스트다:
-    /// XCTest는 TEST_HOST가 앱 프로세스라 `Bundle.main`이 실제 앱 id가 되어, 주입이 없으면
-    /// "자기 자신" 케이스가 머신 상태에 의존한다.
+    /// This app's own bundle id — used only for the non-self cache check. It is injected for tests:
+    /// under XCTest, TEST_HOST is the app process, so `Bundle.main` is the real app id, and without
+    /// injection the "self" case would depend on machine state.
     private let selfBundleID: String?
 
-    /// 시드 기본값은 **inert(nil)** 다 — 라이브 `NSWorkspace` 읽기는 `forCurrentEnvironment()`의
-    /// 프로덕션 분기 한 곳뿐이다. 기본값이 라이브면 시드를 일부만 주입한 테스트가 실제
-    /// 최전면 앱을 읽어 "합성 번들 + 머신 pid"라는 어긋난 짝이 된다 (실재했던 함정).
+    /// Seed defaults are **inert (nil)** — the only live `NSWorkspace` read is the production branch of
+    /// `forCurrentEnvironment()`. With live defaults, a test injecting only some seeds would read the real
+    /// frontmost app and end up with a mismatched pair, "synthetic bundle + machine pid" (a trap that actually happened).
     init(
         notificationCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
         frontmostBundleID: String? = nil,
@@ -141,15 +144,15 @@ final class FrontmostAppGate {
         ) { [weak self] notification in
             let app =
                 notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            // queue: .main 배달이라 항상 메인 스레드다 — assumeIsolated의 근거
-            // (EventTapController의 willTerminate 옵저버와 같은 패턴).
+            // Delivered with queue: .main, so always on the main thread — the basis for assumeIsolated
+            // (the same pattern as EventTapController's willTerminate observer).
             MainActor.assumeIsolated {
                 self?.update(bundleID: app?.bundleIdentifier, processID: app?.processIdentifier)
             }
         }
-        // 시드가 필요한 이유: 이 앱은 LSUIElement라 실행이 최전면을 바꾸지 않는다.
-        // disable 앱이 최전면인 채로 앱을 켜거나 TCC를 재부여하면(로컬 개발에서 흔하다)
-        // 다음 앱 전환까지 알림이 오지 않아, nil 시드는 그동안 게이트를 열어 둔다.
+        // Why a seed is needed: this app is an LSUIElement, so launching it does not change the frontmost app.
+        // If the app is launched or TCC re-granted while a disabled app is frontmost (common in local development),
+        // no notification arrives until the next app switch, and a nil seed would leave the gate open meanwhile.
         self.frontmostBundleID = frontmostBundleID
         let target = Self.nonSelfTarget(
             bundleID: frontmostBundleID, processID: frontmostProcessID, selfBundleID: selfBundleID,
@@ -162,14 +165,14 @@ final class FrontmostAppGate {
         if let observerToken { notificationCenter.removeObserver(observerToken) }
     }
 
-    /// 캐시 갱신 지점 — 옵저버 콜백과 테스트가 함께 쓴다. 알림 배선 자체(`NSRunningApplication`
-    /// 페이로드)는 테스트에서 만들 수 없어 실기기 검증 몫이고, 단위 테스트는 이 진입점을
-    /// 직접 부른다 (`EventTapController.watchdogTick`과 같은 분리).
+    /// Cache update point — shared by the observer callback and tests. The notification wiring itself (the
+    /// `NSRunningApplication` payload) cannot be built in tests and is left to real-device checks; unit tests
+    /// call this entry point directly (the same split as `EventTapController.watchdogTick`).
     func update(bundleID: String?, processID: pid_t? = nil) {
-        // 비자신 짝 갱신은 dedupe 가드 **앞**이다 — 같은 번들 ID의 재실행(새 pid)은
-        // `frontmostBundleID` 기준 무변화라 가드에 걸리는데, 짝 갱신이 함께 걸러지면 메뉴
-        // 판정 조회가 죽은 pid로 남는다. 진짜 재통지(같은 번들·같은 pid)는 파생이 멱등이라
-        // 아래 동등성 검사로 대입 자체가 없다 (@Observable 발화도 실제 전이에만).
+        // The non-self pair is updated **before** the dedupe guard — a relaunch of the same bundle ID (new pid)
+        // is no change by `frontmostBundleID` and hits the guard; if the pair update were filtered with it, the
+        // menu's verdict lookup would be left on a dead pid. A true repeat notification (same bundle, same pid)
+        // derives idempotently, so the equality check below skips the assignment (@Observable fires only on real transitions).
         let target = Self.nonSelfTarget(
             bundleID: bundleID, processID: processID, selfBundleID: selfBundleID,
             previous: (lastNonSelfBundleID, lastNonSelfProcessID))
@@ -179,18 +182,18 @@ final class FrontmostAppGate {
         }
         guard bundleID != frontmostBundleID else { return }
         frontmostBundleID = bundleID
-        // 게이트 전이는 사용자 가시 동작 변화다 — 로그 없이는 "가로채기가 안 먹는다"와
-        // 구분되지 않는다. 앱 전환마다 1건이라 스팸은 아니지만, 전이 시점만 남긴다.
+        // A gate transition is a user-visible behavior change — without a log it is indistinguishable from
+        // "interception isn't working". One per app switch is not spam, but only transitions are logged.
         #if DEBUG
         Logger.eventTap.debug(
-            "최전면 앱 → \(bundleID ?? "(없음)", privacy: .public) (게이트 \(self.isFrontmostAppDisabled ? "on" : "off", privacy: .public))"
+            "Frontmost app → \(bundleID ?? "(none)", privacy: .public) (gate \(self.isFrontmostAppDisabled ? "on" : "off", privacy: .public))"
         )
         #endif
     }
 
-    /// disable 집합 갱신 지점 — 설정 로드·리로드가 부른다. 최전면 앱이 그대로인 채
-    /// 게이트만 뒤집히는 전이라 `update(bundleID:)`와 같은 이유로 로그를 남긴다
-    /// ("Reload가 안 먹었다"와 "게이트가 안 먹는다"를 가른다).
+    /// Disable set update point — called by config load and reload. It is a transition where only the gate
+    /// flips while the frontmost app stays, so it logs for the same reason as `update(bundleID:)`
+    /// (separating "Reload didn't take" from "the gate isn't working").
     func update(disabledBundleIDs: Set<String>) {
         guard disabledBundleIDs != self.disabledBundleIDs else { return }
         let wasDisabled = isFrontmostAppDisabled
@@ -198,7 +201,7 @@ final class FrontmostAppGate {
         #if DEBUG
         if wasDisabled != isFrontmostAppDisabled {
             Logger.eventTap.debug(
-                "disable 목록 갱신 — 현재 앱 게이트 \(self.isFrontmostAppDisabled ? "on" : "off", privacy: .public)"
+                "Disable list updated — current app gate \(self.isFrontmostAppDisabled ? "on" : "off", privacy: .public)"
             )
         }
         #endif

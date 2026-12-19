@@ -167,7 +167,7 @@ Classification (`AXWriteOutcome.classify` — a pure function from 16 `AXError` 
 - The first group is posted straight through `executor.post` without a latch query (`postSpaced` for a paced group of two or more strokes). `flush()` calls `isCurrent()`, so it must not be used on this path
 - In both cases ① and ④ share the same functions — the audit path must never change on one side only
 - The latch is queried between actions + right before a destructive post. One `AXWriteEffects` is made on entering execute, and `defer { logSummary() }` covers the abort path too
-- The reverse consumption order ("post → AX write") must be unreachable. If the premise breaks, a DEBUG audit log `소비 순서 미보장` ("consumption order not guaranteed") is left
+- The reverse consumption order ("post → AX write") must be unreachable. If the premise breaks, a DEBUG audit log `consumption order not guaranteed` is left
 
 > **why:** A post returns once delivery is scheduled, while an AX write is synchronous, so writing with unposted events pending reverses the on-screen order relative to the action order. There is no hybrid-only post loop so that the chunking and pacing rules stay in one place.
 

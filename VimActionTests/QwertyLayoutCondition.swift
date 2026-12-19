@@ -5,16 +5,16 @@
 
 import Carbon.HIToolbox
 
-/// 픽스처의 keycode↔문자 짝이 성립하는 QWERTY 계열 레이아웃 ID.
-/// Unicode Hex Input은 문자 배열이 US와 동일하다 (hex 입력은 option 조합 전용).
+/// QWERTY-family layout IDs for which the fixtures' keycode↔character pairs hold.
+/// Unicode Hex Input has the same character arrangement as US (hex input is for option combinations only).
 let qwertyLayoutIDs: Set<String> = [
     "com.apple.keylayout.ABC",
     "com.apple.keylayout.US",
     "com.apple.keylayout.UnicodeHexInput",
 ]
 
-/// 현재 ASCII-capable 레이아웃이 QWERTY 계열인지 — QWERTY 의존 픽스처의 실행 조건.
-/// TIS API가 메인 스레드를 요구하므로 `@MainActor`에 고정한다.
+/// Whether the current ASCII-capable layout is QWERTY-family — the run condition for QWERTY-dependent fixtures.
+/// The TIS API requires the main thread, so it is pinned to `@MainActor`.
 @MainActor
 func isQwertyLayout() -> Bool {
     guard

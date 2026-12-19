@@ -2,12 +2,12 @@ import Testing
 
 @testable import VimEngine
 
-/// linewise TextRange 픽스처 — 오퍼레이터 뒤 줄 단위 모션(`dj`/`dk`/`dG`/`dgg`)의
-/// 커버. 상대 모션(j/k)만 카운트가 적용되고, 절대 모션(G/gg)은 카운트가
-/// 하나라도 있으면 invalid다 (Vim의 d3G는 "3번 줄까지"라는 절대 의미인데
-/// 표현할 수 없고, 파괴적 편집이라 오해석 대신 이연).
+/// Linewise TextRange fixtures — covers linewise motions after an operator (`dj`/`dk`/`dG`/`dgg`).
+/// Only relative motions (j/k) take a count; an absolute motion (G/gg) with any count at all
+/// is invalid (Vim's d3G has the absolute meaning "up to line 3", which cannot be
+/// expressed, and it is a destructive edit, so it is deferred rather than misread).
 
-// 기본 완결 — 상대(j/k)와 절대(G/gg) 전수, delete 기준.
+// Basic completion — all relative (j/k) and absolute (G/gg) ones, based on delete.
 let linewiseBasicFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
         "dj → delete linewise lineDown",
@@ -37,7 +37,7 @@ let linewiseBasicFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "dgg → delete linewise documentStart (g는 op-pending에서 extend)",
+        "dgg → delete linewise documentStart (g is an extend in op-pending)",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),
@@ -53,10 +53,10 @@ func linewiseBasics(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// 오퍼레이터별 모드 전이 — change는 Insert, yank는 Normal 유지.
+// Mode transition per operator — change goes to Insert, yank keeps Normal.
 let linewiseModeTransitionFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
-        "cj → change linewise, Insert 전이 — 이후 키는 통과",
+        "cj → change linewise, transition to Insert — the following key passes through",
         startMode: .normal,
         steps: [
             step(.char("c"), .swallow),
@@ -66,7 +66,7 @@ let linewiseModeTransitionFixtures: [KeySequenceFixture] = [
         finalMode: .insert
     ),
     KeySequenceFixture(
-        "cgg → change linewise documentStart, Insert 전이",
+        "cgg → change linewise documentStart, transition to Insert",
         startMode: .normal,
         steps: [
             step(.char("c"), .swallow),
@@ -76,7 +76,7 @@ let linewiseModeTransitionFixtures: [KeySequenceFixture] = [
         finalMode: .insert
     ),
     KeySequenceFixture(
-        "yk → yank linewise, Normal 유지 — 이후 j는 단일 모션",
+        "yk → yank linewise, Normal kept — the following j is a single motion",
         startMode: .normal,
         steps: [
             step(.char("y"), .swallow),
@@ -86,7 +86,7 @@ let linewiseModeTransitionFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "ygg → yank linewise documentStart, Normal 유지",
+        "ygg → yank linewise documentStart, Normal kept",
         startMode: .normal,
         steps: [
             step(.char("y"), .swallow),
@@ -102,7 +102,7 @@ func linewiseModeTransitions(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// 상대 모션 카운트 — 기존 곱 규칙 그대로 (선행 × op 뒤).
+// Relative motion counts — the existing product rule as is (leading × after op).
 let linewiseCountFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
         "d2j → linewise lineDown count 2 (opCount)",
@@ -115,7 +115,7 @@ let linewiseCountFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "2dj → linewise lineDown count 2 (선행 카운트)",
+        "2dj → linewise lineDown count 2 (leading count)",
         startMode: .normal,
         steps: [
             step(.char("2"), .swallow),
@@ -125,7 +125,7 @@ let linewiseCountFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "2d3j → 카운트 곱 6",
+        "2d3j → count product 6",
         startMode: .normal,
         steps: [
             step(.char("2"), .swallow),
@@ -142,11 +142,11 @@ func linewiseCounts(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// 절대 모션 + 카운트는 invalid — 선행·op 뒤 어느 쪽이든. change가 무효로
-// 끝나면 Insert 전이도 없다.
+// An absolute motion + a count is invalid — whether leading or after op. When change ends
+// invalid, there is no Insert transition either.
 let linewiseAbsoluteCountFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
-        "d3G → no-op — 이후 w는 단일 모션",
+        "d3G → no-op — the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),
@@ -157,7 +157,7 @@ let linewiseAbsoluteCountFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "3dG → no-op — 이후 w는 단일 모션",
+        "3dG → no-op — the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -168,7 +168,7 @@ let linewiseAbsoluteCountFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "d3gg → no-op (완결 시점 판정) — 이후 w는 단일 모션",
+        "d3gg → no-op (checked at completion) — the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),
@@ -180,7 +180,7 @@ let linewiseAbsoluteCountFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "3dgg → no-op — 이후 w는 단일 모션",
+        "3dgg → no-op — the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -192,7 +192,7 @@ let linewiseAbsoluteCountFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "c3gg → no-op — Insert 진입 없음",
+        "c3gg → no-op — no Insert entry",
         startMode: .normal,
         steps: [
             step(.char("c"), .swallow),
@@ -209,11 +209,11 @@ func linewiseAbsoluteCounts(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// op-pending g 접두의 무효 완결 — g 뒤 유효 연속은 g뿐이고, 무효 키는
-// pending과 함께 버려진다 (dg 후 첫 키는 삼켜지고 그다음 키부터 정상).
+// Invalid completion of the op-pending g prefix — the only valid continuation after g is g; an invalid key
+// is discarded together with pending (the first key after dg is swallowed, keys work normally from the next one).
 let linewiseGPrefixInvalidFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
-        "dg 후 무효 키(w)는 폐기 — 그다음 w부터 단일 모션",
+        "an invalid key (w) after dg is discarded — single motion from the next w on",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),
@@ -224,7 +224,7 @@ let linewiseGPrefixInvalidFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "dg 후 Esc는 취소 — 이후 w는 단일 모션",
+        "Esc after dg cancels — the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),

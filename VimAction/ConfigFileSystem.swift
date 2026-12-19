@@ -6,9 +6,9 @@
 import Foundation
 import VimActionConfig
 
-/// `VimActionConfig`의 파일시스템 seam 실구현 — 패키지는 `FileManager`를 모르고
-/// (Foundation 금지 불변식), 실제 IO는 전부 여기서 주입한다. 테스트는 인메모리
-/// seam을 자기 것으로 주입하므로 이 `.live`들은 프로덕션 경로에서만 쓰인다.
+/// Real implementations of `VimActionConfig`'s file system seams — the package does not know
+/// `FileManager` (the no-Foundation invariant), so all real IO is injected from here. Tests inject
+/// their own in-memory seams, so these `.live`s are used only on the production path.
 nonisolated extension ConfigLoader.FileSystem {
     static let live = ConfigLoader.FileSystem(
         readFile: { try? String(contentsOfFile: $0, encoding: .utf8) },

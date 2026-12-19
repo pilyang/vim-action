@@ -5,29 +5,31 @@
 
 import VimEngine
 
-/// 메뉴바가 지금 표시하는 것 — 우선순위 사다리의 결과 하나. 글리프·접근성 문구·커스텀
-/// 이미지 사용 여부가 전부 여기서 파생된다.
+/// What the menu bar shows right now — the single result of the priority ladder. The glyph, the
+/// accessibility text and whether to use the custom image are all derived from it.
 ///
-/// `nonisolated`인 것은 이 타입이 순수 값이기 때문이다 — 오버레이의 표시 판정이 사다리 결과를
-/// 격리 밖에서 비교한다 (`ModeIndicatorController.presentation`).
+/// It is `nonisolated` because this type is a pure value — the overlay's display check compares
+/// ladder results outside isolation (`ModeIndicatorController.presentation`).
 ///
-/// 사다리를 값 하나로 모아 두는 이유는 드리프트 방지다: 파생 셋이 각자 우선순위를
-/// 재구현하면 한 곳만 고쳐도 컴파일이 통과하고, 그때 생기는 고장은 조용하다
-/// (예: Visual-line의 커스텀 "Vl" 이미지가 가로채지 않는 상태에서 동결된 채 남는다).
+/// The ladder is gathered into one value to prevent drift: if the three derivations each
+/// re-implemented the priority, fixing just one would still compile, and the breakage that follows
+/// is silent (e.g. Visual-line's custom "Vl" image staying frozen in a state where nothing is
+/// intercepted).
 nonisolated enum MenuBarIndicator: Equatable {
-    /// 탭이 서 있지 않다 (미허용·고장·종료).
+    /// The tap is not up (not permitted, broken, shut down).
     case inactive
-    /// 가로채기 마스터 토글 off.
+    /// The interception master toggle is off.
     case interceptionOff
-    /// 대상 앱(비자신 캐시 `lastNonSelfBundleID`)이 `config.yaml`의 disable 목록에 있다.
+    /// The target app (the non-self cache `lastNonSelfBundleID`) is in `config.yaml`'s disable
+    /// list.
     case appDisabled
-    /// OS Secure Event Input이 키 배달을 억제 중이다.
+    /// OS Secure Event Input is suppressing key delivery.
     case secureInput
-    /// 위 어느 것도 아니라 모드가 실제로 살아 있다.
+    /// None of the above, so the mode is actually live.
     case mode(Mode)
 
-    /// 표시할 SF Symbol 이름. fill은 "키 차단 여부" 축이라 키가 통과하는 상태
-    /// (`appDisabled`·Insert)는 미채움이다.
+    /// The SF Symbol name to show. Fill is the "are keys blocked" axis, so states where keys pass
+    /// through (`appDisabled`, Insert) are unfilled.
     var glyph: String {
         switch self {
         case .inactive: "square.dashed"
@@ -38,36 +40,39 @@ nonisolated enum MenuBarIndicator: Equatable {
         }
     }
 
-    /// VoiceOver 등 사람이 읽는 메뉴바 상태 문구.
+    /// Menu bar state text read by people, e.g. VoiceOver.
     var accessibilityLabel: String {
         switch self {
         case .inactive: "VimAction — inactive"
         case .interceptionOff: "VimAction — disabled"
-        // 메뉴 항목 'Disable for This App'과 같은 어휘 — 원인과 해제 방법이 이어진다.
+        // Same wording as the menu item 'Disable for This App' — ties the cause to the way out.
         case .appDisabled: "VimAction — disabled for this app"
         case .secureInput: "VimAction — paused for secure input"
         case .mode(let mode): "VimAction — \(mode.displayName) mode"
         }
     }
 
-    /// Visual-line만 커스텀 "Vl" 템플릿 이미지로 그린다 (SF Symbols의 글자 사각형은
-    /// 1글자뿐이라 `vl.square`가 없다). 사다리를 통과해 **모드가 실제로 표시될 때만**
-    /// 참이므로, 새 상태가 사다리에 끼어들어도 이 파생은 따라올 필요가 없다.
+    /// Only Visual-line is drawn with the custom "Vl" template image (SF Symbols' letter squares
+    /// hold only one letter, so there is no `vl.square`). It is true **only when the mode is
+    /// actually displayed** after passing the ladder, so this derivation need not follow when a
+    /// new state joins the ladder.
     var showsVisualLineGlyph: Bool { self == .mode(.visualLine) }
 
-    /// 우선순위 사다리 — 여기 한 번만 적힌다.
+    /// The priority ladder — written only once, here.
     ///
-    /// **탭 고장 > 마스터 토글 off > 앱별 disabled > Secure Input > 모드**. 넓은 상태가 좁은
-    /// 상태를 이기고(앞의 둘은 앱과 무관하게 가로채기가 없다), 사용자 의도가 OS의 일시
-    /// 억제를 이긴다 — disable해 둔 앱에서 `lock.square`를 보이면 "SEI가 풀리면 재개된다"는
-    /// 오해를 주는데, 이 앱에서는 풀려도 가로채지 않는다.
+    /// **Tap broken > master toggle off > disabled per app > Secure Input > mode**. Broader states
+    /// beat narrower ones (the first two mean no interception regardless of app), and the user's
+    /// intent beats the OS's temporary suppression — showing `lock.square` in an app the user
+    /// disabled would suggest "it resumes once SEI is released", but in this app nothing is
+    /// intercepted even after release.
     ///
-    /// `isTargetAppDisabled`가 **비자신 캐시 축**인 것이 계약이다 (게이트 판정 축인 최전면이
-    /// 아니다) — `FrontmostAppGate.isTargetAppDisabled` 참고.
+    /// It is part of the contract that `isTargetAppDisabled` is **on the non-self cache axis** (not
+    /// the frontmost app, which is the gate's check axis) — see
+    /// `FrontmostAppGate.isTargetAppDisabled`.
     ///
-    /// status·mode가 `private(set)`이라 컨트롤러로는 `.running`/`.secureInput`을 만들 수
-    /// 없다 — 순수 함수라야 전 분기를 단위 테스트할 수 있다 (`eventTapStatusText`와 같은
-    /// 패턴, 타입 위 static인 것은 `FrontmostAppGate.isDisabled`와 같다).
+    /// status and mode are `private(set)`, so `.running`/`.secureInput` cannot be produced through
+    /// the controller — only a pure function lets every branch be unit-tested (same pattern as
+    /// `eventTapStatusText`; being a static on the type matches `FrontmostAppGate.isDisabled`).
     static func resolve(
         status: EventTapController.Status,
         isInterceptionEnabled: Bool,

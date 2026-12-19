@@ -2,11 +2,11 @@ import Testing
 
 @testable import VimEngine
 
-/// 편집 커맨드(`.edit` 출력) 픽스처 — `x`, `d`+모션, `dd`, 텍스트 오브젝트.
+/// Edit command (`.edit` output) fixtures — `x`, `d` + motion, `dd`, text objects.
 
-// `x`는 전용 케이스가 아니라 delete-over-motion의 재사용이다 —
-// `.edit(.delete, .motion(.charRight, count:))`. 줄 끝 문자 삭제 같은 경계는
-// 어댑터 몫 (charRight/charRightForAppend 분리와 동일 원칙).
+// `x` is not a dedicated case but a reuse of delete-over-motion —
+// `.edit(.delete, .motion(.charRight, count:))`. Edges such as deleting the last character of a line
+// are the adapter's job (same principle as the charRight/charRightForAppend split).
 let deleteCharFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
         "x → delete over charRight ×1",
@@ -15,7 +15,7 @@ let deleteCharFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "3x → delete over charRight ×3 (한 편집 단위)",
+        "3x → delete over charRight ×3 (one edit unit)",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -23,9 +23,9 @@ let deleteCharFixtures: [KeySequenceFixture] = [
         ],
         finalMode: .normal
     ),
-    // 편집 후에도 Normal 유지 — 후속 키가 정상 동작하는지 겸사 확인.
+    // Normal is kept after the edit too — also checks that the following key works normally.
     KeySequenceFixture(
-        "x 후 j는 단일 모션 — 편집이 pending을 남기지 않는다",
+        "j after x is a single motion — the edit leaves no pending state",
         startMode: .normal,
         steps: [
             step(.char("x"), .replace([.edit(.delete, .motion(.charRight, count: 1))])),
@@ -40,10 +40,10 @@ func deleteChar(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// `d`+모션 — 오퍼레이터 뒤 charwise 모션은 charwise-safe 집합(w e $ 0 h l b ^)만.
-// j/k/G/gg는 linewise 범위로 별도 케이스(`LinewiseFixtures.swift`)가 담당한다.
-// 화이트리스트 8종 전수. d 뒤의 0은 카운트 슬롯(opCount)이 비어 있으므로
-// 모션 d0이다 (0-규칙).
+// `d` + motion — charwise motions after an operator are only the charwise-safe set (w e $ 0 h l b ^).
+// j/k/G/gg are linewise ranges handled by a separate case (`LinewiseFixtures.swift`).
+// All eight in the whitelist. A 0 after d is motion d0, since the count slot (opCount)
+// is empty (the 0 rule).
 let deleteMotionFixtures: [KeySequenceFixture] = [
     (Character("w"), Motion.wordForward),
     (Character("b"), Motion.wordBackward),
@@ -70,31 +70,31 @@ func deleteMotions(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// `D`/`C`/`Y`는 d$/c$/y$의 축약 — 동일 출력이라 어댑터 추가 규칙이 없다.
-// 카운트(3D/3C/3Y)는 Vim 의미(줄 끝 + 아래 N-1줄)를 표현할 수 없어 invalid다
-// (d3G와 같은 기준).
+// `D`/`C`/`Y` are shorthands for d$/c$/y$ — same output, so no extra adapter rule.
+// A count (3D/3C/3Y) has a Vim meaning (line end + the next N-1 lines) that cannot be expressed, so it is invalid
+// (same criterion as d3G).
 let lineEndShorthandFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
-        "D → delete over lineEnd (d$ 동일 출력), Normal 유지",
+        "D → delete over lineEnd (same output as d$), Normal kept",
         startMode: .normal,
         steps: [step(.char("D"), .replace([.edit(.delete, .motion(.lineEnd, count: 1))]))],
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "C → change over lineEnd (c$ 동일 출력), Insert 전이",
+        "C → change over lineEnd (same output as c$), transition to Insert",
         startMode: .normal,
         steps: [step(.char("C"), .replace([.edit(.change, .motion(.lineEnd, count: 1))]))],
         finalMode: .insert
     ),
-    // yank는 complete가 모드를 바꾸지 않아 Normal이 유지된다 (D와 같고 C와 다름).
+    // For yank, complete does not change the mode, so Normal is kept (like D, unlike C).
     KeySequenceFixture(
-        "Y → yank over lineEnd (y$ 동일 출력), Normal 유지",
+        "Y → yank over lineEnd (same output as y$), Normal kept",
         startMode: .normal,
         steps: [step(.char("Y"), .replace([.edit(.yank, .motion(.lineEnd, count: 1))]))],
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "3D → invalid no-op (절대 의미 표현 불가) — 이후 w는 단일 모션",
+        "3D → invalid no-op (the absolute meaning cannot be expressed) — the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -104,7 +104,7 @@ let lineEndShorthandFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "3C → invalid no-op — Insert 진입 없음, 이후 w는 단일 모션",
+        "3C → invalid no-op — no Insert entry, the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -114,7 +114,7 @@ let lineEndShorthandFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "3Y → invalid no-op (클립보드 오염 대신 이연) — 이후 w는 단일 모션",
+        "3Y → invalid no-op (deferred rather than polluting the clipboard) — the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -123,9 +123,9 @@ let lineEndShorthandFixtures: [KeySequenceFixture] = [
         ],
         finalMode: .normal
     ),
-    // 오퍼레이터 대기 중의 D는 화이트리스트 밖이다 — dD가 dd나 d$로 새지 않는다.
+    // D while an operator is pending is outside the whitelist — dD does not leak into dd or d$.
     KeySequenceFixture(
-        "dD → invalid no-op (D는 오퍼레이터 뒤에 못 온다) — 이후 w는 단일 모션",
+        "dD → invalid no-op (D cannot follow an operator) — the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),
@@ -135,7 +135,7 @@ let lineEndShorthandFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "dY → invalid no-op (Y는 오퍼레이터 뒤에 못 온다) — 이후 w는 단일 모션",
+        "dY → invalid no-op (Y cannot follow an operator) — the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),
@@ -151,18 +151,18 @@ func lineEndShorthands(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// `s`/`S`는 `cl`/`cc`의 축약 — 동일 출력이라 어댑터 추가 규칙이 없다.
-// D/C/Y와 달리 카운트는 유효하다: 3s = c3l, 3S = 3cc로 Vim 의미가 그대로
-// 표현돼 오해석의 여지가 없다.
+// `s`/`S` are shorthands for `cl`/`cc` — same output, so no extra adapter rule.
+// Unlike D/C/Y, a count is valid: 3s = c3l and 3S = 3cc express the Vim meaning exactly,
+// leaving no room for misinterpretation.
 let substituteFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
-        "s → change over charRight (cl 동일 출력), Insert 전이",
+        "s → change over charRight (same output as cl), transition to Insert",
         startMode: .normal,
         steps: [step(.char("s"), .replace([.edit(.change, .motion(.charRight, count: 1))]))],
         finalMode: .insert
     ),
     KeySequenceFixture(
-        "3s → charRight ×3을 한 편집 단위로 (3x 규칙), Insert 전이",
+        "3s → charRight ×3 as one edit unit (the 3x rule), transition to Insert",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -171,13 +171,13 @@ let substituteFixtures: [KeySequenceFixture] = [
         finalMode: .insert
     ),
     KeySequenceFixture(
-        "S → change over line (cc 동일 출력), Insert 전이",
+        "S → change over line (same output as cc), transition to Insert",
         startMode: .normal,
         steps: [step(.char("S"), .replace([.edit(.change, .line(count: 1))]))],
         finalMode: .insert
     ),
     KeySequenceFixture(
-        "3S → 3줄 change (3cc 동일 출력), Insert 전이",
+        "3S → change 3 lines (same output as 3cc), transition to Insert",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -185,9 +185,9 @@ let substituteFixtures: [KeySequenceFixture] = [
         ],
         finalMode: .insert
     ),
-    // 오퍼레이터 대기 중의 s/S는 화이트리스트 밖이다 — ds가 dl이나 dd로 새지 않는다.
+    // s/S while an operator is pending are outside the whitelist — ds does not leak into dl or dd.
     KeySequenceFixture(
-        "ds → invalid no-op (s는 오퍼레이터 뒤에 못 온다) — 이후 w는 단일 모션",
+        "ds → invalid no-op (s cannot follow an operator) — the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),
@@ -197,7 +197,7 @@ let substituteFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "dS → invalid no-op (S는 오퍼레이터 뒤에 못 온다) — 이후 w는 단일 모션",
+        "dS → invalid no-op (S cannot follow an operator) — the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),
@@ -215,7 +215,7 @@ func substitutes(_ fixture: KeySequenceFixture) {
 
 let deleteLineFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
-        "dd → 현재 줄 삭제",
+        "dd → delete the current line",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),
@@ -224,7 +224,7 @@ let deleteLineFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "2dd → 2줄 삭제 (선행 카운트)",
+        "2dd → delete 2 lines (leading count)",
         startMode: .normal,
         steps: [
             step(.char("2"), .swallow),
@@ -240,7 +240,7 @@ func deleteLines(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// 유효 카운트는 선행 카운트와 오퍼레이터 뒤 카운트의 곱이다 — 2d3w = 6단어.
+// The effective count is the product of the leading count and the count after the operator — 2d3w = 6 words.
 let deleteCountFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
         "d3w → delete over wordForward ×3 (opCount)",
@@ -253,7 +253,7 @@ let deleteCountFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "2d3w → 카운트 곱 6",
+        "2d3w → count product 6",
         startMode: .normal,
         steps: [
             step(.char("2"), .swallow),
@@ -264,7 +264,7 @@ let deleteCountFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "3dd → 카운트 곱이 줄 수로 (3줄 삭제)",
+        "3dd → the count product becomes the line count (delete 3 lines)",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -273,10 +273,10 @@ let deleteCountFixtures: [KeySequenceFixture] = [
         ],
         finalMode: .normal
     ),
-    // 곱은 개별 1,000 클램프를 우회할 수 있어(1000×1000 ≈ 1e6) 동일 상한으로
-    // 다시 클램프한다 — 모션·dd 두 소비 경로 모두 클램프된 값을 받는다.
+    // The product can bypass the 1,000 clamp on each count (1000×1000 ≈ 1e6), so it is clamped again
+    // to the same cap — both consumer paths, motion and dd, receive the clamped value.
     KeySequenceFixture(
-        "9999d9999w → 곱이 1,000으로 클램프",
+        "9999d9999w → product clamped to 1,000",
         startMode: .normal,
         steps: [
             step(.char("9"), .swallow),
@@ -293,7 +293,7 @@ let deleteCountFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "9999d9999d → dd 곱도 1,000으로 클램프",
+        "9999d9999d → the dd product is clamped to 1,000 too",
         startMode: .normal,
         steps: [
             step(.char("9"), .swallow),
@@ -318,7 +318,7 @@ func deleteCounts(_ fixture: KeySequenceFixture) {
 
 let deleteInvalidFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
-        "d 후 Esc는 오퍼레이터 취소 — 이후 w는 단일 모션",
+        "Esc after d cancels the operator — the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),
@@ -328,7 +328,7 @@ let deleteInvalidFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "d 후 무효 키(q)는 둘 다 버리는 no-op — 이후 w는 단일 모션",
+        "an invalid key (q) after d is a no-op discarding both — the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),
@@ -337,9 +337,9 @@ let deleteInvalidFixtures: [KeySequenceFixture] = [
         ],
         finalMode: .normal
     ),
-    // d 뒤의 x는 오퍼레이터 문법에 없다 — invalid.
+    // x after d is not in the operator grammar — invalid.
     KeySequenceFixture(
-        "dx → no-op (x는 오퍼레이터 뒤에 못 온다)",
+        "dx → no-op (x cannot follow an operator)",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),
@@ -347,10 +347,10 @@ let deleteInvalidFixtures: [KeySequenceFixture] = [
         ],
         finalMode: .normal
     ),
-    // d 뒤의 g는 dgg(linewise)를 위한 extend다 — 무효 완결 키(w)가 오면
-    // 그 시점에 pending과 함께 버려지고, 그다음 키부터 정상이다.
+    // g after d is an extend for dgg (linewise) — when an invalid completing key (w) arrives,
+    // it is discarded at that point together with pending, and keys work normally from the next one.
     KeySequenceFixture(
-        "dg는 extend — 무효 완결 키(w)에 폐기, 그다음 w는 단일 모션",
+        "dg is an extend — discarded on an invalid completing key (w); the next w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),
@@ -367,8 +367,8 @@ func deleteInvalids(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// 텍스트 오브젝트 — 오퍼레이터 뒤 i/a는 Insert 진입이 아니라 스코프 접두다.
-// 여기는 word 오브젝트와 스코프 경로만 — quote/pair는 `TextObjectFixtures.swift`가 담당한다.
+// Text objects — i/a after an operator are a scope prefix, not Insert entry.
+// Only the word object and the scope path here — quote/pair are covered by `TextObjectFixtures.swift`.
 let textObjectFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
         "diw → delete inner word",
@@ -391,7 +391,7 @@ let textObjectFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "di 후 Esc는 취소 — 이후 w는 단일 모션, Insert 진입 없음",
+        "Esc after di cancels — the following w is a single motion, no Insert entry",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),
@@ -401,9 +401,9 @@ let textObjectFixtures: [KeySequenceFixture] = [
         ],
         finalMode: .normal
     ),
-    // 오브젝트 자리에 무효 키 — pending과 키를 함께 버리는 no-op.
+    // An invalid key in the object position — a no-op discarding pending together with the key.
     KeySequenceFixture(
-        "diq → no-op (무효 object 키) — 이후 w는 단일 모션",
+        "diq → no-op (invalid object key) — the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),

@@ -8,18 +8,18 @@ import Testing
 
 @testable import VimAction
 
-/// 오버레이 배치의 순수 계층. AppKit도 AX도 부르지 않으므로 화면 구성은 전부 fixture다 —
-/// 실기기 디스플레이 배치에 묶이면 CI와 개발 머신에서 답이 갈린다.
+/// The pure layer of overlay placement. It calls neither AppKit nor AX, so every screen setup is a fixture —
+/// tying it to a real machine's display arrangement would make CI and development machines disagree.
 struct ModeIndicatorLayoutTests {
-    /// 주 디스플레이 하나 (AppKit 좌표: 원점 (0,0), 높이 1000).
+    /// A single main display (AppKit coordinates: origin (0,0), height 1000).
     private let primary = CGRect(x: 0, y: 0, width: 1600, height: 1000)
-    /// 주 화면 **왼쪽**에 붙은 보조 디스플레이 — 이 배치에서 AX x가 음수가 된다.
+    /// A secondary display attached to the **left** of the main screen — in this arrangement AX x becomes negative.
     private let secondaryOnLeft = CGRect(x: -1200, y: 0, width: 1200, height: 1000)
     private var primaryMaxY: CGFloat { primary.maxY }
-    /// 메뉴바가 먹는 띠 — `visibleFrame`이 `frame`보다 이만큼 낮다.
+    /// The band the menu bar takes — `visibleFrame` is this much lower than `frame`.
     private let menuBarHeight: CGFloat = 25
 
-    /// 화면 fixture. 고르는 축(`frame`)과 앉히는 축(`visibleFrame`)이 갈린 것을 재현한다.
+    /// Screen fixture. Reproduces the split between the axis used to choose (`frame`) and the axis used to place (`visibleFrame`).
     private func screen(_ frame: CGRect) -> ModeIndicatorLayout.Screen {
         .init(
             frame: frame,
@@ -33,14 +33,14 @@ struct ModeIndicatorLayoutTests {
 
     private let badge = CGSize(width: 80, height: 22)
 
-    /// 실측표의 전형 — 요소 안의 캐럿 (AX 좌표).
+    /// The typical measured case — a caret inside the element (AX coordinates).
     private let element = CGRect(x: 100, y: 200, width: 300, height: 40)
     private let window = CGRect(x: 50, y: 100, width: 800, height: 600)
     private let caret = CGRect(x: 150, y: 210, width: 1, height: 18)
 
-    // MARK: - 사다리
+    // MARK: - Ladder
 
-    @Test("flash 사다리는 캐럿 → 요소 → 창 → 없음 순이다")
+    @Test("The flash ladder goes caret → element → window → none")
     func caretFirstLadderPrefersCaretThenElementThenWindow() {
         #expect(
             ModeIndicatorLayout.anchor(
@@ -54,8 +54,8 @@ struct ModeIndicatorLayoutTests {
         #expect(ModeIndicatorLayout.anchor(.init(), for: .caretFirst) == nil)
     }
 
-    /// 배지가 캐럿을 따라다니면 키마다·스크롤마다 다시 읽어야 한다 — 배지는 캐럿을 보지 않는다.
-    @Test("배지 사다리는 요소 → 창 → 없음 순이고 캐럿을 보지 않는다")
+    /// If the badge followed the caret it would have to re-read on every key and every scroll — the badge does not look at the caret.
+    @Test("The badge ladder goes element → window → none and does not look at the caret")
     func elementFirstLadderIgnoresCaret() {
         #expect(
             ModeIndicatorLayout.anchor(
@@ -67,9 +67,9 @@ struct ModeIndicatorLayoutTests {
         #expect(ModeIndicatorLayout.anchor(.init(caret: caret), for: .elementFirst) == nil)
     }
 
-    /// 요소가 0×0을 보고하는 앱이 있다 — 그 rect에 배지를 붙이면 화면 구석에 떠 있는 것처럼
-    /// 보이므로 한 단으로 인정하지 않고 창으로 내려가야 한다.
-    @Test("면적 없는 rect는 한 단으로 안 친다")
+    /// Some apps report a 0×0 element — a badge attached to that rect looks like it floats in a corner of
+    /// the screen, so it is not accepted as a rung and must fall to the window.
+    @Test("A rect with no area does not count as a rung")
     func degenerateRectFallsThrough() {
         let empty = CGRect(x: 100, y: 200, width: 0, height: 0)
         let zeroHeight = CGRect(x: 100, y: 200, width: 300, height: 0)
@@ -86,10 +86,10 @@ struct ModeIndicatorLayoutTests {
                 == nil)
     }
 
-    // MARK: - 캐럿 유효성
+    // MARK: - Caret validity
 
-    /// Slack 컴포저는 캐럿을 0×18로 보고하고 그것이 정확한 캐럿이다 — 폭은 보지 않는다.
-    @Test("폭 0 캐럿도 쓸 만하다")
+    /// The Slack composer reports its caret as 0×18, and that is the correct caret — width is not checked.
+    @Test("A zero-width caret is usable")
     func zeroWidthCaretIsUsable() {
         let slack = CGRect(x: 150, y: 210, width: 0, height: 18)
         #expect(ModeIndicatorLayout.isUsableCaret(slack, element: element))
@@ -98,7 +98,7 @@ struct ModeIndicatorLayoutTests {
                 == .caret(slack))
     }
 
-    @Test("높이 0 캐럿은 안 친다")
+    @Test("A zero-height caret does not count")
     func zeroHeightCaretIsRejected() {
         let flat = CGRect(x: 150, y: 210, width: 1, height: 0)
         #expect(ModeIndicatorLayout.isUsableCaret(flat, element: element) == false)
@@ -107,9 +107,9 @@ struct ModeIndicatorLayoutTests {
                 == .element(element))
     }
 
-    /// 마커 경로는 선택이 내용 끝에 있으면 캐럿 대신 요소 전체 rect를 돌려준다 — 그 퇴화를
-    /// 캐럿으로 쓰면 알약이 입력칸 아래에 뜬다.
-    @Test("요소 rect와 같은 캐럿은 안 친다")
+    /// When the selection is at the end of the content, the marker path returns the whole element rect instead of the caret — using that
+    /// degenerate value as the caret makes the pill appear below the input field.
+    @Test("A caret equal to the element rect does not count")
     func caretEqualToElementIsRejected() {
         #expect(ModeIndicatorLayout.isUsableCaret(element, element: element) == false)
         #expect(
@@ -117,8 +117,8 @@ struct ModeIndicatorLayoutTests {
                 == .element(element))
     }
 
-    /// 스크롤로 시야 밖에 나간 캐럿·쓰레기값이 입력칸 밖에 떠 있으면 안 된다.
-    @Test("요소 밖 캐럿은 안 친다")
+    /// A caret scrolled out of view, or a garbage value, must not float outside the input field.
+    @Test("A caret outside the element does not count")
     func caretOutsideElementIsRejected() {
         let scrolledOut = CGRect(x: 150, y: 500, width: 1, height: 18)
         #expect(ModeIndicatorLayout.isUsableCaret(scrolledOut, element: element) == false)
@@ -128,8 +128,8 @@ struct ModeIndicatorLayoutTests {
                 == .element(element))
     }
 
-    /// 요소 rect가 없거나 면적이 없으면 "안에 있는가"를 물을 수 없다 — 높이만 본다.
-    @Test("요소 rect가 쓸 만하지 않으면 캐럿은 높이만 본다")
+    /// Without an element rect, or with one of no area, "is it inside" cannot be asked — only height is checked.
+    @Test("When the element rect is not usable, only the caret's height is checked")
     func caretWithUnusableElementNeedsOnlyHeight() {
         let empty = CGRect(x: 100, y: 200, width: 0, height: 0)
         #expect(ModeIndicatorLayout.isUsableCaret(caret, element: nil))
@@ -139,10 +139,10 @@ struct ModeIndicatorLayoutTests {
                 == .caret(caret))
     }
 
-    // MARK: - 배치 (AX 좌표: y는 아래로 증가)
+    // MARK: - Placement (AX coordinates: y grows downward)
 
-    /// macOS가 입력 소스 전환 때 캐럿 아래에 띄우는 인디케이터와 같은 자리다.
-    @Test("캐럿 단은 캐럿 바로 아래, 왼쪽 정렬")
+    /// The same spot where macOS shows its indicator below the caret when switching input sources.
+    @Test("The caret rung goes right below the caret, left-aligned")
     func caretPillSitsBelowCaretLeftAligned() {
         let frame = ModeIndicatorLayout.badgeFrameInAXSpace(anchor: .caret(caret), size: badge)
 
@@ -151,18 +151,18 @@ struct ModeIndicatorLayoutTests {
         #expect(frame.size == badge)
     }
 
-    /// 텍스트 영역 안에 겹치면 사용자가 쓰고 있는 글자를 가린다 — 그래서 요소 **바깥** 위다.
-    @Test("요소 단은 요소 바깥 오른쪽 위")
+    /// Overlapping the text area would hide the characters the user is typing — so it goes **outside** the element, above it.
+    @Test("The element rung goes outside the element, top right")
     func elementBadgeSitsOutsideTopRight() {
         let frame = ModeIndicatorLayout.badgeFrameInAXSpace(anchor: .element(element), size: badge)
 
-        #expect(frame.maxX == element.maxX)  // 오른쪽 정렬
-        #expect(frame.maxY < element.minY)  // 요소 top 위 (AX에서 minY가 위)
+        #expect(frame.maxX == element.maxX)  // right-aligned
+        #expect(frame.maxY < element.minY)  // above the element top (in AX, minY is the top)
         #expect(frame.size == badge)
     }
 
-    /// 창 밖으로 나가면 어느 창의 상태인지 읽히지 않는다.
-    @Test("창 단은 창 안쪽 오른쪽 위")
+    /// Outside the window, it would not read as the state of any particular window.
+    @Test("The window rung goes inside the window, top right")
     func windowBadgeSitsInsideTopRight() {
         let frame = ModeIndicatorLayout.badgeFrameInAXSpace(anchor: .window(window), size: badge)
 
@@ -172,21 +172,21 @@ struct ModeIndicatorLayoutTests {
         #expect(frame.maxY < window.maxY)
     }
 
-    // MARK: - 좌표 변환
+    // MARK: - Coordinate conversion
 
-    @Test("AX → AppKit은 주 화면 높이 하나로 뒤집는다")
+    @Test("AX → AppKit flips by the main screen height alone")
     func flipUsesPrimaryScreenHeight() {
         let rect = CGRect(x: 100, y: 200, width: 300, height: 40)
         let flipped = ModeIndicatorLayout.flip(rect, primaryScreenMaxY: primaryMaxY)
 
-        #expect(flipped.minX == 100)  // x는 건드리지 않는다
+        #expect(flipped.minX == 100)  // x is left untouched
         #expect(flipped.minY == primaryMaxY - rect.maxY)  // 1000 - 240 = 760
         #expect(flipped.size == rect.size)
     }
 
-    /// 주 디스플레이 왼쪽 보조 화면에서는 AX x가 음수다. 디스플레이별 개별 변환 없이 **같은**
-    /// 전역 변환으로 픽셀 정렬이 맞음이 실측됐다 — 음수 x가 그대로 보존되어야 한다.
-    @Test("보조 디스플레이(AX x 음수)도 같은 전역 변환")
+    /// On a secondary screen to the left of the main display, AX x is negative. It was measured that the **same** global
+    /// conversion, with no per-display conversion, aligns to the pixel — a negative x must be preserved as is.
+    @Test("A secondary display (negative AX x) uses the same global conversion")
     func flipPreservesNegativeXOnSecondaryDisplay() {
         let rect = CGRect(x: -900, y: 300, width: 300, height: 40)
         let flipped = ModeIndicatorLayout.flip(rect, primaryScreenMaxY: primaryMaxY)
@@ -195,60 +195,60 @@ struct ModeIndicatorLayoutTests {
         #expect(flipped.minY == primaryMaxY - rect.maxY)  // 1000 - 340 = 660
     }
 
-    // MARK: - 클램프
+    // MARK: - Clamp
 
-    /// 주 화면이 아니라 **앵커가 있는 화면**이 기준이다 — 주 화면으로 클램프하면 보조
-    /// 디스플레이의 배지가 앵커에서 화면 하나만큼 떨어진 곳에 뜬다.
-    @Test("클램프는 앵커가 있는 화면 안으로 민다")
+    /// The reference is **the screen the anchor is on**, not the main screen — clamping to the main screen would show
+    /// a secondary display's badge one whole screen away from its anchor.
+    @Test("Clamping pushes into the screen the anchor is on")
     func clampUsesScreenContainingAnchor() {
         let screens = [primaryScreen, secondaryScreen]
-        // 보조 화면 오른쪽 끝에 걸친 앵커와, 그 밖으로 삐져나간 배지.
+        // An anchor straddling the right edge of the secondary screen, and a badge sticking out past it.
         let anchor = CGRect(x: -200, y: 500, width: 180, height: 40)
         let frame = CGRect(x: -40, y: 500, width: badge.width, height: badge.height)
 
         let clamped = ModeIndicatorLayout.clamp(frame, nearAnchor: anchor, screens: screens)
 
         #expect(clamped.maxX == secondaryOnLeft.maxX)
-        #expect(clamped.minY == frame.minY)  // 세로는 이미 안쪽이라 그대로
+        #expect(clamped.minY == frame.minY)  // already inside vertically, so unchanged
         #expect(clamped.size == frame.size)
     }
 
-    @Test("화면 위쪽으로 나간 배지는 화면 안으로 내려온다")
+    @Test("A badge above the screen comes down into the screen")
     func clampPullsBadgeBackFromTopEdge() {
         let anchor = CGRect(x: 100, y: 960, width: 300, height: 40)
         let frame = CGRect(x: 100, y: 990, width: badge.width, height: badge.height)
 
         let clamped = ModeIndicatorLayout.clamp(frame, nearAnchor: anchor, screens: [primaryScreen])
 
-        // 화면 **위 경계**가 아니라 `visibleFrame`의 위 경계다 — 메뉴바 뒤로 들어간 알약은
-        // 보이지 않아 기능이 고장 난 것으로 읽힌다.
+        // Not the screen's **top edge** but the top edge of `visibleFrame` — a pill behind the menu bar is
+        // invisible and reads as a broken feature.
         #expect(clamped.maxY == primaryScreen.visibleFrame.maxY)
         #expect(clamped.minX == frame.minX)
     }
 
-    /// 고르는 축과 앉히는 축이 갈린 이유 그 자체 — 메뉴바 띠 안의 앵커는 그 화면의
-    /// `visibleFrame`과 교차하지 않으므로, 포함 판정까지 `visibleFrame`으로 하면 앵커가
-    /// 자기 디스플레이를 못 찾고 `screens.first`(주 화면)로 떨어져 알약이 화면 하나만큼 튄다.
-    @Test("메뉴바 띠 안의 앵커도 자기 디스플레이에 남고 띠 아래로 밀린다")
+    /// The very reason the choosing axis and the placing axis are split — an anchor in the menu bar band does not intersect
+    /// that screen's `visibleFrame`, so if containment were also checked against `visibleFrame` the anchor would
+    /// not find its own display, fall to `screens.first` (the main screen), and the pill would jump a whole screen.
+    @Test("An anchor in the menu bar band stays on its own display and is pushed below the band")
     func clampKeepsMenuBarBandAnchorOnItsOwnScreen() {
-        // 보조 화면의 메뉴바 띠(975~1000) 안에 있는 앵커 — 주 화면과는 겹치지 않는다.
+        // An anchor inside the secondary screen's menu bar band (975~1000) — it does not overlap the main screen.
         let anchor = CGRect(x: -600, y: 980, width: 300, height: 18)
         let frame = CGRect(x: -400, y: 985, width: badge.width, height: badge.height)
 
         let clamped = ModeIndicatorLayout.clamp(
             frame, nearAnchor: anchor, screens: [primaryScreen, secondaryScreen])
 
-        // ⓐ 주 화면(`screens.first`)으로 튀지 않는다.
+        // ⓐ It does not jump to the main screen (`screens.first`).
         #expect(clamped.minX == frame.minX)
         #expect(secondaryOnLeft.contains(clamped))
-        // ⓑ 그 화면의 메뉴바 띠 바로 아래에 앉는다.
+        // ⓑ It sits right below that screen's menu bar band.
         #expect(clamped.maxY == secondaryScreen.visibleFrame.maxY)
     }
 
-    // MARK: - 전체 파이프라인
+    // MARK: - Whole pipeline
 
-    /// 사다리의 마지막 단 — 붙일 곳이 없으면 오버레이를 띄우지 않는다.
-    @Test("앵커가 없으면 패널 frame도 없다")
+    /// The last rung of the ladder — with nowhere to attach, no overlay is shown.
+    @Test("Without an anchor there is no panel frame")
     func noAnchorMeansNoPanel() {
         #expect(
             ModeIndicatorLayout.panelFrame(
@@ -256,7 +256,7 @@ struct ModeIndicatorLayoutTests {
                 primaryScreenMaxY: primaryMaxY) == nil)
     }
 
-    @Test("요소 앵커의 전체 파이프라인이 화면 안 프레임을 낸다")
+    @Test("The whole pipeline for an element anchor yields a frame inside the screen")
     func panelFrameEndToEnd() {
         let frame = ModeIndicatorLayout.panelFrame(
             anchors: .init(element: element), ladder: .elementFirst, size: badge,
@@ -272,9 +272,9 @@ struct ModeIndicatorLayoutTests {
         #expect(primaryScreen.visibleFrame.contains(frame!))
     }
 
-    /// 보조 디스플레이의 폭 0 캐럿(Slack) — 화면 선택이 폭 0 앵커에서도 자기 디스플레이를
-    /// 찾아야 알약이 주 화면으로 튀지 않는다 (`CGRect.intersects`의 폭 0 동작에 기댄다).
-    @Test("보조 디스플레이의 폭 0 캐럿도 그 화면 안에 앉는다")
+    /// A zero-width caret on a secondary display (Slack) — screen selection must find its own display even from a zero-width anchor
+    /// so the pill does not jump to the main screen (relies on the zero-width behavior of `CGRect.intersects`).
+    @Test("A zero-width caret on a secondary display also sits inside that screen")
     func caretPanelFrameEndToEnd() {
         let element = CGRect(x: -900, y: 300, width: 300, height: 40)
         let caret = CGRect(x: -800, y: 310, width: 0, height: 18)
@@ -285,23 +285,23 @@ struct ModeIndicatorLayoutTests {
         let expected = ModeIndicatorLayout.flip(
             ModeIndicatorLayout.badgeFrameInAXSpace(anchor: .caret(caret), size: badge),
             primaryScreenMaxY: primaryMaxY)
-        #expect(frame == expected)  // 이미 화면 안이라 클램프가 움직이지 않는다
+        #expect(frame == expected)  // already inside the screen, so the clamp does not move it
         #expect(secondaryScreen.visibleFrame.contains(frame!))
     }
 
-    // MARK: - 화면 테두리
+    // MARK: - Screen border
 
-    @Test("테두리는 앵커가 있는 화면의 visibleFrame을 두른다")
+    @Test("The border surrounds the visibleFrame of the screen the anchor is on")
     func borderCoversVisibleFrameOfAnchorScreen() {
         let layout = ModeIndicatorLayout.screenBorderLayout(
             anchors: .init(element: element), labelSize: badge,
             screens: [primaryScreen, secondaryScreen], primaryScreenMaxY: primaryMaxY)
 
-        // `frame`이 아니라 `visibleFrame` — 위 변이 메뉴바 뒤에 숨으면 세 변짜리로 보인다.
+        // `visibleFrame`, not `frame` — with the top edge hidden behind the menu bar it would look three-sided.
         #expect(layout?.frame == primaryScreen.visibleFrame)
     }
 
-    @Test("모서리 라벨은 테두리 안쪽 오른쪽 위")
+    @Test("The corner label goes inside the border, top right")
     func borderLabelSitsInsideTopRightCorner() {
         let layout = ModeIndicatorLayout.screenBorderLayout(
             anchors: .init(element: element), labelSize: badge,
@@ -309,17 +309,17 @@ struct ModeIndicatorLayoutTests {
 
         #expect(layout.labelFrame.size == badge)
         #expect(layout.frame.contains(layout.labelFrame))
-        // 선 굵기보다 안쪽이라 선과 겹치지 않는다.
+        // Inside the line thickness, so it does not overlap the line.
         #expect(layout.frame.maxX - layout.labelFrame.maxX > ModeIndicatorLayout.borderStrokeWidth)
         #expect(layout.frame.maxY - layout.labelFrame.maxY > ModeIndicatorLayout.borderStrokeWidth)
-        // 왼쪽·아래로는 멀리 떨어져 있다 — 오른쪽 위 모서리다.
+        // Far from the left and bottom — it is the top-right corner.
         #expect(layout.labelFrame.minX > layout.frame.midX)
         #expect(layout.labelFrame.minY > layout.frame.midY)
     }
 
-    /// 요소는 창 안에 있으므로 요소 단이든 창 단이든 같은 디스플레이다 — AX를 더 읽지 않고
-    /// 앵커 rect로만 화면을 고른다.
-    @Test("테두리는 보조 디스플레이의 앵커를 따라간다")
+    /// The element is inside the window, so the element rung and the window rung are on the same display — the screen is chosen
+    /// from the anchor rect alone, without reading more AX.
+    @Test("The border follows an anchor on a secondary display")
     func borderFollowsAnchorToSecondaryDisplay() {
         let element = CGRect(x: -900, y: 300, width: 300, height: 40)
         let byElement = ModeIndicatorLayout.screenBorderLayout(
@@ -334,8 +334,8 @@ struct ModeIndicatorLayoutTests {
         #expect(byWindow?.frame == secondaryScreen.visibleFrame)
     }
 
-    /// 앵커가 어느 화면과도 겹치지 않으면(화면 밖) 첫 화면이다 — 순수 함수라 답이 정의돼야 한다.
-    @Test("겹치는 화면이 없으면 첫 화면으로 내려간다")
+    /// If the anchor overlaps no screen (off screen), it is the first screen — a pure function must have a defined answer.
+    @Test("With no overlapping screen it falls back to the first screen")
     func borderFallsBackToFirstScreenWhenNoneIntersects() {
         let offScreen = CGRect(x: 5000, y: 5000, width: 300, height: 40)
         let layout = ModeIndicatorLayout.screenBorderLayout(
@@ -345,8 +345,8 @@ struct ModeIndicatorLayoutTests {
         #expect(layout?.frame == secondaryScreen.visibleFrame)
     }
 
-    /// 배지와 같은 사다리(요소 → 창)라 캐럿만으로는 테두리도 없다.
-    @Test("앵커가 없으면 테두리도 없다")
+    /// The same ladder as the badge (element → window), so a caret alone gives no border either.
+    @Test("Without an anchor there is no border")
     func borderWithoutAnchorIsNil() {
         #expect(
             ModeIndicatorLayout.screenBorderLayout(
@@ -358,10 +358,10 @@ struct ModeIndicatorLayoutTests {
                 primaryScreenMaxY: primaryMaxY) == nil)
     }
 
-    // MARK: - 창 테두리
+    // MARK: - Window border
 
-    /// 사다리를 타지 않는다 — 요소가 있어도 창 rect 자체를 두른다.
-    @Test("창 테두리는 요소가 있어도 창 rect를 그대로 두른다")
+    /// It does not climb the ladder — even with an element present, it surrounds the window rect itself.
+    @Test("The window border surrounds the window rect as is even when there is an element")
     func windowBorderCoversWindowFrameEvenWithElement() {
         let layout = ModeIndicatorLayout.windowBorderLayout(
             anchors: .init(element: element, window: window, caret: caret), labelSize: badge,
@@ -370,8 +370,8 @@ struct ModeIndicatorLayoutTests {
         #expect(layout?.frame == ModeIndicatorLayout.flip(window, primaryScreenMaxY: primaryMaxY))
     }
 
-    /// "창 테두리"인데 창이 없으면 아무것도 없다 — 요소나 화면으로 내려가지 않는다.
-    @Test("창이 없거나 면적이 없으면 창 테두리도 없다")
+    /// It is a "window border", so without a window there is nothing — it does not fall to the element or the screen.
+    @Test("Without a window, or with one of no area, there is no window border")
     func windowBorderWithoutUsableWindowIsNil() {
         let flat = CGRect(x: 50, y: 100, width: 0, height: 600)
         for anchors in [
@@ -384,7 +384,7 @@ struct ModeIndicatorLayoutTests {
         }
     }
 
-    @Test("창 테두리의 라벨은 창 안쪽 오른쪽 위")
+    @Test("The window border's label goes inside the window, top right")
     func windowBorderLabelSitsInsideTopRightCorner() {
         let layout = ModeIndicatorLayout.windowBorderLayout(
             anchors: .init(window: window), labelSize: badge,
@@ -398,8 +398,8 @@ struct ModeIndicatorLayoutTests {
         #expect(layout.labelFrame.minY > layout.frame.midY)
     }
 
-    /// 보조 디스플레이(AX x 음수)의 창 — 전역 flip 그대로이고, 라벨 클램프가 주 화면으로 튀지 않는다.
-    @Test("보조 디스플레이의 창 테두리는 그 화면 안에 앉는다")
+    /// A window on a secondary display (negative AX x) — the global flip as is, and the label clamp does not jump to the main screen.
+    @Test("A window border on a secondary display sits inside that screen")
     func windowBorderOnSecondaryDisplay() {
         let window = CGRect(x: -1100, y: 100, width: 800, height: 600)
         let layout = ModeIndicatorLayout.windowBorderLayout(
@@ -410,8 +410,8 @@ struct ModeIndicatorLayoutTests {
         #expect(secondaryScreen.visibleFrame.contains(layout.labelFrame))
     }
 
-    /// 창이 메뉴바 띠까지 올라가 있어도(AX y=0) 라벨은 메뉴바 뒤로 들어가지 않는다.
-    @Test("메뉴바 띠에 걸친 창의 라벨은 띠 아래로 내려온다")
+    /// Even when the window reaches up into the menu bar band (AX y=0), the label does not go behind the menu bar.
+    @Test("The label of a window straddling the menu bar band comes down below the band")
     func windowBorderLabelStaysBelowMenuBar() {
         let tall = CGRect(x: 50, y: 0, width: 800, height: 1000)
         let layout = ModeIndicatorLayout.windowBorderLayout(
@@ -422,9 +422,9 @@ struct ModeIndicatorLayoutTests {
         #expect(layout.frame.contains(layout.labelFrame))
     }
 
-    /// 라벨보다 조금 넓은 작은 창 — 인셋을 지키면 라벨이 창 밖으로 나가 패널 경계에서 잘린다.
-    /// 화면 클램프는 이것을 못 막으므로 창 frame으로 한 번 더 민다.
-    @Test("작은 창에서는 라벨이 창 안으로 밀린다")
+    /// A small window only a little wider than the label — keeping the inset would push the label outside the window, where the panel edge clips it.
+    /// The screen clamp cannot prevent this, so it is pushed once more by the window frame.
+    @Test("In a small window the label is pushed inside the window")
     func windowBorderLabelIsClampedIntoSmallWindow() {
         let small = CGRect(x: 300, y: 300, width: 90, height: 50)
         let layout = ModeIndicatorLayout.windowBorderLayout(

@@ -10,7 +10,7 @@ import VimEngine
 
 @testable import VimAction
 
-// MARK: - 표기 상수
+// MARK: - Notation constants
 
 private let left = KeyStroke(kVK_LeftArrow)
 private let right = KeyStroke(kVK_RightArrow)
@@ -27,12 +27,12 @@ private let selCmdRight = KeyStroke(kVK_RightArrow, [.maskShift, .maskCommand])
 private let selCmdUp = KeyStroke(kVK_UpArrow, [.maskShift, .maskCommand])
 private let selCmdDown = KeyStroke(kVK_DownArrow, [.maskShift, .maskCommand])
 
-// MARK: - 픽스처
+// MARK: - Fixtures
 
 struct VisualMappingFixture: Sendable, CustomTestStringConvertible {
     var vim: String
     var action: VimAction
-    /// `nil`은 **미지원**(스킵+로그)이다. 이 매퍼는 빈 배열을 내지 않는다.
+    /// `nil` means **unsupported** (skip + log). This mapper never produces an empty array.
     var expected: [KeyStroke]?
 
     init(_ vim: String, _ action: VimAction, _ expected: [KeyStroke]?) {
@@ -44,14 +44,14 @@ struct VisualMappingFixture: Sendable, CustomTestStringConvertible {
     var testDescription: String { vim }
 }
 
-/// 세션 진입·전환·이탈. **이 표가 곧 계약이다.**
+/// Session entry, switch and exit. **This table is the contract.**
 ///
-/// `v`가 무게시가 아니라 `Shift-→` 1타인 것이 요점이다 — Vim의 charwise Visual은 inclusive라
-/// 진입 시점에 커서 문자가 이미 잡혀 있고, 무게시면 `vd`·`vy`가 무동작이 되며 이탈 시
-/// `←`가 접을 선택을 못 찾아 캐럿을 표류시킨다 (근거는 `VisualKeyMapper.enterCharwise` 주석).
+/// The point is that `v` is not a no-post but one `Shift-→` stroke — Vim's charwise Visual is inclusive, so
+/// the cursor character is already selected on entry; with no post, `vd` and `vy` become no-ops, and on exit
+/// `←` finds no selection to collapse and lets the caret drift (the rationale is in the `VisualKeyMapper.enterCharwise` comment).
 ///
-/// `V`→`v`가 `nil`인 것도 의도다 — 줄 반올림은 원래 엔드포인트를 파괴해 역연산이 없다.
-/// 무게시(`[]`)로 두면 "처리했다"고 주장하면서 화면은 반올림된 채 남는다
+/// `V`→`v` being `nil` is also intended — line rounding destroys the original endpoint, so there is no inverse.
+/// Leaving it as a no-post (`[]`) would claim "handled" while the screen stays rounded
 /// (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
 let visualSessionFixtures: [VisualMappingFixture] = [
     .init("v", .beginSelection(linewise: false), [selRight]),
@@ -61,11 +61,11 @@ let visualSessionFixtures: [VisualMappingFixture] = [
     .init("Esc", .clearSelection, [left]),
 ]
 
-/// 선택 확장 12종 — 모션 매핑에 Shift를 얹은 것이 전부다(어댑터는 wise를 모른다).
-/// 카운트는 엔진이 반복 액션으로 펼쳐 주므로 매핑은 1회분만 낸다.
+/// The 12 selection extensions — nothing more than motion mapping with Shift added (the adapter does not know the wise).
+/// The engine expands counts into repeated actions, so the mapping produces only one repetition.
 ///
-/// `w`·`^`의 3타 조합은 **세 스트로크 전부**에 Shift가 붙는다 — 앵커가 고정된 채
-/// 엔드포인트만 움직이므로 중간 위치는 관측되지 않는다.
+/// The 3-stroke combinations of `w` and `^` put Shift on **all three strokes** — the anchor stays fixed
+/// and only the endpoint moves, so the intermediate positions are never observed.
 let visualExtendFixtures: [VisualMappingFixture] = [
     .init("h", .extendSelection(.charLeft), [selLeft]),
     .init("l", .extendSelection(.charRight), [selRight]),
@@ -83,8 +83,8 @@ let visualExtendFixtures: [VisualMappingFixture] = [
 
 let visualMappingFixtures = visualSessionFixtures + visualExtendFixtures
 
-/// Visual이 실제로 받는 모션 12종. `Motion.allCases`(14종)와 다른 것이 의도다 —
-/// `charRightForAppend`·`lineEndForAppend`는 `a`/`A` 전용이라 Visual에 도달하지 않는다.
+/// The 12 motions Visual actually receives. Differing from `Motion.allCases` (14) is intended —
+/// `charRightForAppend` and `lineEndForAppend` are for `a`/`A` only and never reach Visual.
 let visualExtendMotions: [Motion] = [
     .charLeft, .charRight, .lineUp, .lineDown,
     .wordForward, .wordBackward, .wordEndForward,
@@ -92,35 +92,35 @@ let visualExtendMotions: [Motion] = [
     .documentStart, .documentEnd,
 ]
 
-// MARK: - 테스트
+// MARK: - Tests
 
 struct VisualKeyMapperTests {
-    @Test("매핑표 골든 — Visual 세션이 계약대로 키스트로크가 된다", arguments: visualMappingFixtures)
+    @Test("Mapping table golden — Visual sessions become keystrokes per the contract", arguments: visualMappingFixtures)
     func mapsVisualAsContracted(_ fixture: VisualMappingFixture) {
         let actual = VisualKeyMapper.keyStrokes(for: fixture.action, family: .textArea)
         #expect(actual == fixture.expected, "\(fixture.vim)")
     }
 
-    /// 세 매퍼 공통 불변식 — 빈 배열은 "조용히 아무것도 안 함"이라 미지원(`nil` → 스킵+로그)과
-    /// 구분되지 않는다. Visual도 예외가 아니다: 게시할 것이 없으면 `nil`이어야 한다.
-    @Test("지원 액션은 빈 시퀀스로 매핑되지 않는다", arguments: visualMappingFixtures)
+    /// An invariant shared by all three mappers — an empty array means "silently do nothing", indistinguishable from
+    /// unsupported (`nil` → skip + log). Visual is no exception: with nothing to post it must be `nil`.
+    @Test("Supported actions never map to an empty sequence", arguments: visualMappingFixtures)
     func supportedActionsNeverMapToEmpty(_ fixture: VisualMappingFixture) {
         guard let expected = fixture.expected else { return }
         #expect(!expected.isEmpty, "\(fixture.vim)")
     }
 
-    /// 확장의 모든 스트로크에 Shift가 실린다 — 한 타라도 빠지면 선택이 그 자리에서 무너지고
-    /// 캐럿만 이동해, 뒤이은 `Cmd-X`가 엉뚱한 범위를 자른다. 3타 조합을 지키는 것이 이 테스트다.
-    @Test("선택 확장은 모든 스트로크에 Shift가 실린다", arguments: visualExtendFixtures)
+    /// Every stroke of an extension carries Shift — if even one stroke misses it, the selection collapses on the spot and
+    /// only the caret moves, so the following `Cmd-X` cuts the wrong range. This test guards the 3-stroke combinations.
+    @Test("Selection extension carries Shift on every stroke", arguments: visualExtendFixtures)
     func extendAlwaysCarriesShift(_ fixture: VisualMappingFixture) {
         guard let expected = fixture.expected else { return }
         #expect(expected.allSatisfy { $0.flags.contains(.maskShift) }, "\(fixture.vim)")
     }
 
-    /// 확장은 모션 매핑의 순수한 재사용이다 — 키코드·개수·순서가 모션과 같고 Shift만 다르다.
-    /// 이것이 레이어링의 핵심 계약이라 골든을 복제하는 대신 관계로 고정한다:
-    /// **모션 매핑이 개선되면 Visual이 자동으로 따라온다**.
-    @Test("확장은 모션 매핑에 Shift만 얹은 것이다", arguments: visualExtendMotions)
+    /// Extension is pure reuse of the motion mapping — keycodes, count and order match the motion, only Shift differs.
+    /// This is the core contract of the layering, so it is pinned as a relation instead of duplicating the golden:
+    /// **when the motion mapping improves, Visual follows automatically**.
+    @Test("Extension is the motion mapping with only Shift added", arguments: visualExtendMotions)
     func extendMirrorsMotionMapping(_ motion: Motion) {
         let motionStrokes = MotionKeyMapper.keyStrokes(for: motion)
         let extended = VisualKeyMapper.keyStrokes(for: .extendSelection(motion), family: .textArea)
@@ -131,29 +131,29 @@ struct VisualKeyMapperTests {
             "\(motion)")
     }
 
-    /// 확장 골든이 Visual이 실제로 받는 모션 12종을 빠짐없이 덮는지.
-    @Test("확장 골든은 대상 모션 12종을 전부 덮는다")
+    /// Whether the extension golden covers all 12 motions Visual actually receives.
+    @Test("The extension golden covers all 12 target motions")
     func extendGoldenCoversTargetMotions() {
         let covered = visualExtendFixtures.compactMap { fixture -> Motion? in
             guard case .extendSelection(let motion) = fixture.action else { return nil }
             return motion
         }
         #expect(Set(covered) == Set(visualExtendMotions))
-        #expect(covered.count == visualExtendMotions.count, "중복 행 없음")
+        #expect(covered.count == visualExtendMotions.count, "No duplicate rows")
     }
 
-    /// v1 Visual 어휘 밖의 액션은 미지원으로 남는다 — `default:` 흡수가 살아 있는지의 확인이다.
-    @Test("Visual 어휘 밖 액션은 nil이다")
+    /// Actions outside the v1 Visual vocabulary stay unsupported — this checks that the `default:` catch-all is alive.
+    @Test("Actions outside the Visual vocabulary are nil")
     func nonVisualActionsAreUnsupported() {
         #expect(VisualKeyMapper.keyStrokes(for: .undo, family: .textArea) == nil)
         #expect(VisualKeyMapper.keyStrokes(for: .move(.charLeft), family: .textArea) == nil)
     }
 }
 
-// MARK: - 앵커 정확화 진입점 (M5 PR-C1)
+// MARK: - Anchor refinement entry point (M5 PR-C1)
 
-/// `v` 진입 캐럿 4 (문서 "ab\ncde"의 `d` — **열 1**이라 왼쪽이 있다) 의 charwise 상태 —
-/// 세션 컨텍스트 픽스처의 기본형. 열 0 앵커는 재앵커가 막히는 별도 케이스라 전용 테스트가 있다.
+/// The charwise state of a `v` entry at caret 4 (the `d` of document "ab\ncde" — **column 1**, so there is a left side) —
+/// the basic form of the session context fixture. A column-0 anchor is a separate case where re-anchoring is blocked, with its own test.
 private func charwiseSession(side: VisualAnchorState.Side = .left) -> VisualAnchorState {
     VisualAnchorState(
         anchor: 4, wise: .charwise, side: side, pinnedEnd: side == .left ? 4 : 5,
@@ -161,9 +161,9 @@ private func charwiseSession(side: VisualAnchorState.Side = .left) -> VisualAnch
 }
 
 struct VisualAnchorMappingTests {
-    /// **폴백 바이트 동일** — `.none`이면 무상태 매핑과 시퀀스도 `nil`성도 같아야 한다.
-    /// 상태 부재·읽기 실패·검증 실패(Slack·VS Code 상시)가 전부 이 경로다.
-    @Test("anchor .none은 무상태 매핑과 바이트 동일이다", arguments: visualMappingFixtures)
+    /// **Fallback byte-identical** — with `.none`, both the sequence and its `nil`-ness must match the stateless mapping.
+    /// No state, read failure and verification failure (always the case in Slack and VS Code) all take this path.
+    @Test("anchor .none is byte-identical to the stateless mapping", arguments: visualMappingFixtures)
     func noneContextMatchesStatelessMapping(_ fixture: VisualMappingFixture) {
         let stateless = VisualKeyMapper.keyStrokes(for: fixture.action, family: .textArea)
         let refined = VisualKeyMapper.keyStrokes(
@@ -173,9 +173,9 @@ struct VisualAnchorMappingTests {
         #expect((refined == nil) == (stateless == nil), "\(fixture.vim)")
     }
 
-    // MARK: 수립
+    // MARK: Establishing
 
-    @Test("v 진입은 캐럿을 앵커로 수립한다 — side .left, pinnedEnd = 캐럿")
+    @Test("v entry establishes the caret as the anchor — side .left, pinnedEnd = caret")
     func charwiseEntryEstablishesCaretAnchor() {
         let entry = focusedText("ab\ncd", caret: 3)
 
@@ -192,10 +192,10 @@ struct VisualAnchorMappingTests {
                         originalCaret: nil, focusLineDistance: nil)))
     }
 
-    /// `V`는 앵커가 줄 시작이고, 진입 시퀀스가 파괴하기 전의 원래 캐럿을 함께 보관한다.
-    @Test("V 진입은 줄 시작을 앵커로, 원래 캐럿을 별도 보관한다")
+    /// For `V` the anchor is the line start, and it also keeps the original caret from before the entry sequence destroys it.
+    @Test("V entry anchors at the line start and keeps the original caret separately")
     func linewiseEntryEstablishesLineStartAnchor() {
-        let entry = focusedText("ab\ncd", caret: 4)  // 둘째 줄 "cd"의 c와 d 사이
+        let entry = focusedText("ab\ncd", caret: 4)  // between c and d of the second line "cd"
 
         let result = VisualKeyMapper.keyStrokes(
             for: .beginSelection(linewise: true), family: .textArea, profile: .empty,
@@ -210,9 +210,9 @@ struct VisualAnchorMappingTests {
                         originalCaret: 4, focusLineDistance: 0)))
     }
 
-    /// 창이 줄 시작에 못 닿으면 `V`의 앵커를 증명할 수 없다 — 근사 수립은 "잘못된 앵커를
-    /// 정확하게"라 수립하지 않는다. 진입 시퀀스는 그대로 나간다(무상태 폴백).
-    @Test("줄 시작을 증명 못 한 V 진입은 수립하지 않는다")
+    /// If the window does not reach the line start, the anchor of `V` cannot be proven — an approximate establishment is "the wrong anchor,
+    /// precisely", so nothing is established. The entry sequence goes out as is (stateless fallback).
+    @Test("A V entry that cannot prove the line start establishes nothing")
     func linewiseEntryWithoutProvableLineStartDiscards() {
         let truncated = FocusedText(
             selection: NSRange(location: 11, length: 0), characterCount: 20,
@@ -226,9 +226,9 @@ struct VisualAnchorMappingTests {
         #expect(result?.anchor == .discard)
     }
 
-    /// 살아 있는 선택 위의 진입은 캐럿을 증명하지 못한다 — 수용 편차의 자리(charwise `P`
-    /// 접두 없음과 같은 뿌리)라 수립 없이 폴백이다.
-    @Test("선택이 살아 있는 진입은 수립하지 않는다")
+    /// An entry over a live selection cannot prove the caret — the spot of an accepted deviation (the same root as charwise `P`
+    /// having no prefix), so it falls back without establishing.
+    @Test("An entry with a live selection establishes nothing")
     func entryOnLiveSelectionDiscards() {
         let live = focusedText("ab\ncd", caret: 1, length: 2)
 
@@ -240,9 +240,9 @@ struct VisualAnchorMappingTests {
         #expect(result?.anchor == .discard)
     }
 
-    /// 읽기가 실패한 진입도 `.discard`다 — 새 세션이 화면에 생기는데 옛 상태가 남으면
-    /// 다음 검증이 우연히 통과할 수 있다. 새 진입은 옛 세션을 절대 남기지 않는다.
-    @Test("읽기 없는 진입은 옛 상태를 폐기한다")
+    /// An entry whose read failed is `.discard` too — a new session appears on screen, and if the old state remained
+    /// the next verification could pass by chance. A new entry never leaves the old session behind.
+    @Test("An entry without a read discards the old state")
     func entryWithoutReadDiscards() {
         let result = VisualKeyMapper.keyStrokes(
             for: .beginSelection(linewise: false), family: .textArea, profile: .empty,
@@ -251,9 +251,9 @@ struct VisualAnchorMappingTests {
         #expect(result?.anchor == .discard)
     }
 
-    // MARK: 폴백 경로의 상태 계약
+    // MARK: State contract of the fallback path
 
-    @Test("charwise 세션의 폴백 확장은 상태를 건드리지 않는다")
+    @Test("A fallback extension in a charwise session does not touch the state")
     func charwiseFallbackExtendLeavesStateUnchanged() {
         let result = VisualKeyMapper.keyStrokes(
             for: .extendSelection(.wordForward), family: .textArea, profile: .empty,
@@ -262,9 +262,9 @@ struct VisualAnchorMappingTests {
         #expect(result?.anchor == .unchanged)
     }
 
-    /// linewise 세션의 폴백 확장 뒤에는 포커스 줄 거리를 아는 척할 수 없다 — 착지는 앱만
-    /// 안다. 알던 값을 두면 `V`→`v`가 낡은 거리로 잘못 재선택하므로 미상으로 좁힌다.
-    @Test("linewise 세션의 폴백 확장은 포커스 줄 거리를 미상으로 만든다")
+    /// After a fallback extension in a linewise session, the focus line distance cannot be claimed as known — only the app knows
+    /// where it landed. Keeping the old value would make `V`→`v` reselect with a stale distance, so it is narrowed to unknown.
+    @Test("A fallback extension in a linewise session makes the focus line distance unknown")
     func linewiseFallbackExtendUnknowsFocusLineDistance() {
         let state = VisualAnchorState(
             anchor: 3, wise: .linewise, side: .left, pinnedEnd: 3, processID: 42,
@@ -279,12 +279,12 @@ struct VisualAnchorMappingTests {
         #expect(result?.anchor == .set(expected))
     }
 
-    /// `v`→`V` 폴백은 포커스만 반올림해 wise·논리 앵커가 상태와 어긋나는데 앱 앵커는
-    /// 그대로라 자가 검증을 거짓 통과한다 — 정확화(⑥)가 증명하지 못하면 폐기가 유일하게
-    /// 정직하다. 창이 선택을 다 덮지 못하면 줄 거리를 셀 수 없어 이 폴백이다.
-    @Test("증명 못 한 v→V는 폴백 + 상태 폐기다")
+    /// The `v`→`V` fallback rounds only the focus, so the wise and logical anchor drift from the state while the app anchor
+    /// stays put and self-verification passes falsely — if refinement (⑥) cannot prove it, discarding is the only
+    /// honest choice. If the window does not cover the whole selection the line distance cannot be counted, so this is the fallback.
+    @Test("An unproven v→V is fallback + state discard")
     func switchToLinewiseFallbackDiscards() {
-        // 창이 선택 시작(4)에 못 닿는다 — `newlinesInsideSelection`이 증명 실패하는 자리.
+        // The window does not reach the selection start (4) — where `newlinesInsideSelection` fails to prove.
         let truncated = FocusedText(
             selection: NSRange(location: 4, length: 1), characterCount: 6,
             window: "e", windowRange: NSRange(location: 5, length: 1))
@@ -297,7 +297,7 @@ struct VisualAnchorMappingTests {
         #expect(result?.anchor == .discard)
     }
 
-    @Test("clearSelection은 상태를 폐기한다")
+    @Test("clearSelection discards the state")
     func clearSelectionDiscards() {
         let result = VisualKeyMapper.keyStrokes(
             for: .clearSelection, family: .textArea, profile: .empty, anchor: .none)
@@ -306,13 +306,13 @@ struct VisualAnchorMappingTests {
         #expect(result?.anchor == .discard)
     }
 
-    // MARK: `vh` 재앵커 (최소 소비자)
+    // MARK: `vh` re-anchor (minimal consumer)
 
-    /// 진입형 `[A, A+1)`의 `h` — 앱 앵커가 왼쪽 끝이라 `Shift-←`로는 왼쪽을 잡을 수 없다.
-    /// `→` 1타가 선택을 오른쪽 끝 A+1로 접고(선택이 존재하는 진입형에서 `←,→`와 동치인
-    /// 접두 단축), `Shift-←×2`가 `[A−1, A+1)`을 만든다 (side 반전). 정확화 다타 시퀀스라
-    /// 페이싱 대상이다.
-    @Test("진입형 h는 재앵커한다 — → 후 Shift-←×2, side .right")
+    /// `h` on the entry form `[A, A+1)` — the app anchor is the left end, so `Shift-←` cannot take the left side.
+    /// One `→` stroke collapses the selection to the right end A+1 (a prefix shortcut equivalent to `←,→` in the entry form,
+    /// where a selection exists), and `Shift-←×2` makes `[A−1, A+1)` (side flipped). It is a multi-stroke refinement sequence, so
+    /// it is subject to pacing.
+    @Test("h in the entry form re-anchors — → then Shift-←×2, side .right")
     func entryShapedCharLeftReanchors() {
         let result = VisualKeyMapper.keyStrokes(
             for: .extendSelection(.charLeft), family: .textArea, profile: .empty,
@@ -327,10 +327,10 @@ struct VisualAnchorMappingTests {
         #expect(result?.paced == true)
     }
 
-    /// 앵커가 줄 시작(열 0)이면 재앵커하지 않는다 — Vim의 `h`는 앞 줄로 넘어가지 않는데,
-    /// 재앵커하면 개행을 선택해 뒤따르는 `d`가 줄을 병합하는 파괴적 회귀가 된다. 폴백
-    /// `Shift-←`는 선택을 접을 뿐이라(현행 수용 동작) 다음 읽기의 빈 선택 검증이 정리한다.
-    @Test("줄 시작 앵커의 진입형 h는 재앵커하지 않는다")
+    /// If the anchor is at the line start (column 0) it does not re-anchor — Vim's `h` does not cross to the previous line, and
+    /// re-anchoring would select the newline, a destructive regression where the following `d` merges lines. The fallback
+    /// `Shift-←` only collapses the selection (the current accepted behavior), and the empty-selection check of the next read cleans it up.
+    @Test("h in the entry form with a line-start anchor does not re-anchor")
     func entryShapedCharLeftAtLineStartStaysStateless() {
         let atLineStart = VisualAnchorState(
             anchor: 3, wise: .charwise, side: .left, pinnedEnd: 3,
@@ -344,9 +344,9 @@ struct VisualAnchorMappingTests {
         #expect(result?.anchor == .unchanged)
     }
 
-    /// 이미 전진 확장된 선택(길이 ≥ 2)의 `h`는 축소다 — 현행 `Shift-←` 1타가 그대로 맞아
-    /// 재앵커하지 않는다.
-    @Test("전진 확장된 선택의 h는 축소 — 현행 1타 그대로")
+    /// `h` on a selection already extended forward (length ≥ 2) is a shrink — the current single `Shift-←` stroke is already right, so
+    /// it does not re-anchor.
+    @Test("h on a forward-extended selection shrinks — the current single stroke as is")
     func extendedSelectionCharLeftShrinksWithoutReanchor() {
         let result = VisualKeyMapper.keyStrokes(
             for: .extendSelection(.charLeft), family: .textArea, profile: .empty,
@@ -357,9 +357,9 @@ struct VisualAnchorMappingTests {
         #expect(result?.anchor == .unchanged)
     }
 
-    /// 후진형 `[F, A+1)`의 앱 포커스는 정확히 F — +1 원점 이동은 전진형에만 있어 연속
-    /// 후진은 무보정 1타다.
-    @Test("후진형 h는 무보정 Shift-← 1타다")
+    /// The app focus of the backward form `[F, A+1)` is exactly F — the +1 origin shift exists only in the forward form, so a continued
+    /// backward move is a single uncorrected stroke.
+    @Test("h in the backward form is a single uncorrected Shift-← stroke")
     func backwardShapedCharLeftIsExact() {
         let result = VisualKeyMapper.keyStrokes(
             for: .extendSelection(.charLeft), family: .textArea, profile: .empty,
@@ -371,16 +371,16 @@ struct VisualAnchorMappingTests {
     }
 }
 
-// MARK: - 정확화 본체 골든 (M5 PR-C1 세션 2 — ④~⑦)
+// MARK: - Refinement body golden (M5 PR-C1 session 2 — ④~⑦)
 
 private let down = KeyStroke(kVK_DownArrow)
 private let up = KeyStroke(kVK_UpArrow)
 
-/// 문서 `"ab\ncd\nef"` — 오프셋: a0 b1 \n2 c3 d4 \n5 e6 f7, 문서 끝 8. 둘째 줄("cd")이
-/// 앵커 줄인 linewise 픽스처의 기본형이다.
+/// Document `"ab\ncd\nef"` — offsets: a0 b1 \n2 c3 d4 \n5 e6 f7, document end 8. The basic form of the linewise fixture
+/// with the second line ("cd") as the anchor line.
 private let threeLines = "ab\ncd\nef"
 
-/// `V`로 둘째 줄(앵커 줄 시작 3)에 진입한 linewise 세션 — 원래 캐럿 4(`d` 앞), 거리 0.
+/// A linewise session entered with `V` on the second line (anchor line start 3) — original caret 4 (before `d`), distance 0.
 private func linewiseSession(
     side: VisualAnchorState.Side = .left, anchor: Int = 3, pinnedEnd: Int = 3,
     originalCaret: Int? = 4, distance: Int? = 0
@@ -390,11 +390,11 @@ private func linewiseSession(
         processID: 42, originalCaret: originalCaret, focusLineDistance: distance)
 }
 
-/// ④ — 후진 전체(`vb`)와 전진 대칭(`vl`). `vh`(위 최소 소비자)와 같은 자리의 거울상들이다.
+/// ④ — the full backward move (`vb`) and its forward counterpart (`vl`). Mirror images of the same spot as `vh` (the minimal consumer above).
 struct VisualBackwardRefinementTests {
-    /// `vhll`의 둘째 `l` — 후진형이 앵커에 정확히 닿은 뒤의 전진. `←`가 왼쪽 끝 A로 접고
-    /// `Shift-→×2`가 `[A, A+2)`를 만든다 (side 반전 — `h` 재앵커의 거울상).
-    @Test("앵커에 닿은 후진형의 l은 재앵커한다 — ← 후 Shift-→×2, side .left")
+    /// The second `l` of `vhll` — moving forward after the backward form has reached the anchor exactly. `←` collapses to the left end A
+    /// and `Shift-→×2` makes `[A, A+2)` (side flipped — the mirror image of the `h` re-anchor).
+    @Test("l in the backward form that reached the anchor re-anchors — ← then Shift-→×2, side .left")
     func anchorTouchingCharRightReanchors() {
         let result = VisualKeyMapper.keyStrokes(
             for: .extendSelection(.charRight), family: .textArea, profile: .empty,
@@ -409,9 +409,9 @@ struct VisualBackwardRefinementTests {
         #expect(result?.paced == true)
     }
 
-    /// 앵커가 줄 끝(마지막 글자)이면 재앵커하지 않는다 — Vim의 `l`은 줄을 넘지 않는데
-    /// 재앵커하면 개행을 선택한다 (`h`의 열 0 봉쇄와 대칭).
-    @Test("줄 끝 앵커의 후진형 l은 재앵커하지 않는다")
+    /// If the anchor is at the line end (last character) it does not re-anchor — Vim's `l` does not cross the line, and
+    /// re-anchoring would select the newline (symmetric to the column-0 block of `h`).
+    @Test("l in the backward form with a line-end anchor does not re-anchor")
     func anchorAtLineEndCharRightStaysStateless() {
         let atLineEnd = VisualAnchorState(
             anchor: 5, wise: .charwise, side: .right, pinnedEnd: 6,
@@ -425,8 +425,8 @@ struct VisualBackwardRefinementTests {
         #expect(result?.anchor == .unchanged)
     }
 
-    /// 진입형 `vb` — `h` 재앵커와 같은 접두에 재확장만 `Shift-Opt-←`다.
-    @Test("진입형 b는 재앵커한다 — 단어 중간이면 ×1")
+    /// `vb` in the entry form — the same prefix as the `h` re-anchor, only the re-extension is `Shift-Opt-←`.
+    @Test("b in the entry form re-anchors — ×1 when in the middle of a word")
     func entryShapedWordBackwardReanchors() {
         let result = VisualKeyMapper.keyStrokes(
             for: .extendSelection(.wordBackward), family: .textArea, profile: .empty,
@@ -441,9 +441,9 @@ struct VisualBackwardRefinementTests {
         #expect(result?.paced == true)
     }
 
-    /// 커서 글자가 단어 시작이면 Vim의 `b`는 **이전** 단어 시작으로 뛴다 — macOS 1타는
-    /// 제자리로 돌아올 뿐이라 ×2다 (PR-B 단어 술어 재사용).
-    @Test("단어 시작 위의 진입형 b는 ×2다")
+    /// When the cursor character is at a word start, Vim's `b` jumps to the start of the **previous** word — one macOS stroke
+    /// just returns to the same spot, so it is ×2 (reusing the PR-B word predicate).
+    @Test("b in the entry form on a word start is ×2")
     func wordStartEntryShapedWordBackwardDoubles() {
         let atWordStart = VisualAnchorState(
             anchor: 3, wise: .charwise, side: .left, pinnedEnd: 3,
@@ -456,8 +456,8 @@ struct VisualBackwardRefinementTests {
         #expect(result?.strokes == [right, selOptLeft, selOptLeft])
     }
 
-    /// 후진형의 `b`는 무보정 1타가 이미 정확하다 — 폴백과 바이트 동일이라 위임한다.
-    @Test("후진형 b는 무보정 Shift-Opt-← 1타다")
+    /// `b` in the backward form is already exact with a single uncorrected stroke — byte-identical to the fallback, so it delegates.
+    @Test("b in the backward form is a single uncorrected Shift-Opt-← stroke")
     func backwardShapedWordBackwardIsExact() {
         let result = VisualKeyMapper.keyStrokes(
             for: .extendSelection(.wordBackward), family: .textArea, profile: .empty,
@@ -469,11 +469,11 @@ struct VisualBackwardRefinementTests {
     }
 }
 
-/// ④ — linewise 후진(`Vk`·`Vgg`)과 전진 대칭(`Vj`), 그리고 거리 ±1 추적.
+/// ④ — linewise backward moves (`Vk`, `Vgg`) and the forward counterpart (`Vj`), plus tracking the distance ±1.
 struct VisualLinewiseRefinementTests {
-    /// `Vk` 방향 전환 — `→`가 오른쪽 끝(= 앵커 줄 끝 다음)으로 접고 `Shift-↑×2`가
-    /// 현재 줄 + 위 줄을 만든다. 결정 표의 `←,↓`와 동치인 1타 접두다.
-    @Test("d=0의 Vk는 재앵커한다 — → 후 Shift-↑×2, side .right")
+    /// `Vk` changing direction — `→` collapses to the right end (= after the anchor line end) and `Shift-↑×2`
+    /// makes the current line + the line above. A single-stroke prefix equivalent to `←,↓` in the decision table.
+    @Test("Vk with d=0 re-anchors — → then Shift-↑×2, side .right")
     func lineUpAtAnchorLineReanchors() {
         let result = VisualKeyMapper.keyStrokes(
             for: .extendSelection(.lineUp), family: .textArea, profile: .empty,
@@ -488,10 +488,10 @@ struct VisualLinewiseRefinementTests {
         #expect(result?.paced == true)
     }
 
-    /// 개행 없는 마지막 줄의 `Vk` — `→` collapse가 문서 끝(열 ≠ 0)에 서므로 `Shift-Cmd-←`로
-    /// 포커스를 앵커 줄 시작에 세운 뒤 위로 늘린다. 이 분기 없이는 폴백 `Shift-↑`가 앵커를
-    /// 넘어 위 줄만 선택하는 크로싱이 된다 (도그푸딩 실증 — 공백 윗줄에서 가장 눈에 띈다).
-    @Test("마지막 줄의 Vk는 →,Shift-Cmd-← 재앵커다")
+    /// `Vk` on a last line without a newline — the `→` collapse stops at the document end (column ≠ 0), so `Shift-Cmd-←`
+    /// sets the focus to the anchor line start before extending upward. Without this branch the fallback `Shift-↑` would cross
+    /// the anchor and select only the line above (proven in dogfooding — most visible with a blank line above).
+    @Test("Vk on the last line is a →,Shift-Cmd-← re-anchor")
     func lineUpAtLastLineReanchorsViaLineStart() {
         let lastLine = linewiseSession(anchor: 6, pinnedEnd: 6, originalCaret: 7)
 
@@ -508,12 +508,12 @@ struct VisualLinewiseRefinementTests {
         #expect(result?.paced == true)
     }
 
-    /// 문서 끝을 증명 못 하면(경계를 어긋나게 보고하는 앱) 마지막 줄 재앵커도 서지 않는다 —
-    /// 폴백은 현행 그대로이고 거리만 미상으로 좁힌다.
-    @Test("문서 끝 미증명의 마지막 줄 Vk는 폴백이다")
+    /// If the document end cannot be proven (apps that report the boundary inconsistently), the last-line re-anchor does not apply either —
+    /// the fallback stays as is and only the distance is narrowed to unknown.
+    @Test("Vk on the last line with an unproven document end is the fallback")
     func lineUpAtUnprovenLastLineStaysStateless() {
         let lastLine = linewiseSession(anchor: 6, pinnedEnd: 6, originalCaret: 7)
-        // characterCount가 창과 어긋난다 — `isAtDocumentEnd`가 서지 않는 Chromium형 보고.
+        // characterCount disagrees with the window — a Chromium-style report where `isAtDocumentEnd` does not hold.
         let mismatched = FocusedText(
             selection: NSRange(location: 6, length: 2), characterCount: 99,
             window: threeLines, windowRange: NSRange(location: 0, length: 8))
@@ -528,9 +528,9 @@ struct VisualLinewiseRefinementTests {
         #expect(result?.anchor == .set(narrowed))
     }
 
-    /// 첫 줄의 `Vk`는 Vim no-op다 — 증명이 절대적(오프셋 0 = 문서 시작)이라 무게시가
-    /// 정확 동작이고, 매퍼 `nil`을 어댑터의 상태 프로브가 `.skipped`로 가른다.
-    @Test("첫 줄의 Vk는 무게시 nil이다")
+    /// `Vk` on the first line is a Vim no-op — the proof is absolute (offset 0 = document start), so no-post is
+    /// the exact behavior, and the adapter's state probe sorts the mapper's `nil` into `.skipped`.
+    @Test("Vk on the first line is a no-post nil")
     func lineUpAtFirstLineIsInvalid() {
         let firstLine = linewiseSession(anchor: 0, pinnedEnd: 0, originalCaret: 1)
 
@@ -541,9 +541,9 @@ struct VisualLinewiseRefinementTests {
         #expect(result == nil)
     }
 
-    /// 아래로 확장된 선택의 `k`는 축소다 — 스트로크는 폴백과 같고 거리만 −1로 유지한다
-    /// (폴백은 미상으로 좁힌다 — 그 차이가 `V`→`v` 조건부 지원의 생명선이다).
-    @Test("확장된 선택의 Vk는 축소 — 거리만 -1")
+    /// `k` on a selection extended downward is a shrink — the strokes match the fallback, and only the distance is kept at −1
+    /// (the fallback narrows it to unknown — that difference is the lifeline of the conditional support for `V`→`v`).
+    @Test("Vk on an extended selection shrinks — distance only -1")
     func lineUpOnExtendedSelectionShrinksAndNarrowsDistance() {
         let extended = linewiseSession(distance: 1)
 
@@ -557,9 +557,9 @@ struct VisualLinewiseRefinementTests {
         #expect(result?.anchor == .set(expected))
     }
 
-    /// 후진형의 연속 `k`는 무보정 1타다 — 포커스가 줄 시작(열 0)임이 증명될 때만 거리를
-    /// 좁힌다 (위 줄 존재 증명을 겸한다).
-    @Test("후진형 Vk는 무보정 1타 + 거리 -1")
+    /// A continued `k` in the backward form is a single uncorrected stroke — the distance is narrowed only when the focus is proven
+    /// to be at the line start (column 0) (which doubles as proof that a line above exists).
+    @Test("Vk in the backward form is a single uncorrected stroke + distance -1")
     func backwardLineUpIsExactAndTracksDistance() {
         let fourLines = "ab\ncd\nef\ngh"  // a0 b1 \n2 c3 d4 \n5 e6 f7 \n8 g9 h10
         let backward = linewiseSession(
@@ -575,8 +575,8 @@ struct VisualLinewiseRefinementTests {
         #expect(result?.anchor == .set(expected))
     }
 
-    /// `Vj` 확장 — 선택 끝 다음 문자의 실재가 증명될 때만 거리를 +1로 넓힌다.
-    @Test("Vj 확장은 거리 +1 — 문서 끝이 증명 안 되면 폴백이 미상으로 좁힌다")
+    /// `Vj` extension — the distance widens by +1 only when the character after the selection end is proven to exist.
+    @Test("Vj extension is distance +1 — if the document end is not proven, the fallback narrows it to unknown")
     func lineDownWidensDistanceOnlyWhenProven() {
         let proven = VisualKeyMapper.keyStrokes(
             for: .extendSelection(.lineDown), family: .textArea, profile: .empty,
@@ -586,7 +586,7 @@ struct VisualLinewiseRefinementTests {
         expected.focusLineDistance = 1
         #expect(proven?.anchor == .set(expected))
 
-        // 선택 끝이 문서 끝 — `Shift-↓`는 포화한다. 증명 실패라 폴백이 거리를 좁힌다.
+        // The selection end is the document end — `Shift-↓` saturates. The proof fails, so the fallback narrows the distance.
         let saturated = VisualKeyMapper.keyStrokes(
             for: .extendSelection(.lineDown), family: .textArea, profile: .empty,
             anchor: .session(
@@ -597,9 +597,9 @@ struct VisualLinewiseRefinementTests {
         #expect(saturated?.anchor == .set(narrowed))
     }
 
-    /// `Vkjj`의 둘째 `j` — 후진형이 앵커 줄로 돌아온 뒤(d = 0)의 전진. `←`가 왼쪽 끝
-    /// (= 앵커 줄 시작)으로 접고 `Shift-↓×2`가 앵커 줄 + 아래 줄을 만든다 (`Vk`의 거울상).
-    @Test("d=0의 후진형 Vj는 재앵커한다 — ← 후 Shift-↓×2, side .left")
+    /// The second `j` of `Vkjj` — moving forward after the backward form has returned to the anchor line (d = 0). `←` collapses
+    /// to the left end (= the anchor line start) and `Shift-↓×2` makes the anchor line + the line below (the mirror image of `Vk`).
+    @Test("Vj in the backward form with d=0 re-anchors — ← then Shift-↓×2, side .left")
     func lineDownAtAnchorLineReanchors() {
         let returned = linewiseSession(side: .right, pinnedEnd: 6, distance: 0)
 
@@ -616,8 +616,8 @@ struct VisualLinewiseRefinementTests {
         #expect(result?.paced == true)
     }
 
-    /// 후진형의 `j`는 축소다 — 아래에 앵커 줄이 있어 포화가 없고, 거리만 +1로 좁힌다.
-    @Test("후진형 Vj는 축소 — 거리 +1")
+    /// `j` in the backward form is a shrink — the anchor line is below, so there is no saturation; only the distance narrows by +1.
+    @Test("Vj in the backward form shrinks — distance +1")
     func backwardLineDownShrinks() {
         let backward = linewiseSession(side: .right, pinnedEnd: 6, distance: -1)
 
@@ -631,9 +631,9 @@ struct VisualLinewiseRefinementTests {
         #expect(result?.anchor == .set(expected))
     }
 
-    /// `Vgg` 전진형 — `←`(앵커 줄 시작으로 collapse), `↓`(앵커 줄 끝 다음 착지) 뒤
-    /// `Shift-Cmd-↑` 1타(상수). 거리와 무관하게 성립해 `G` 경유 뒤(d 미상)에도 선다.
-    @Test("전진형 Vgg는 재앵커한다 — ←,↓ 후 Shift-Cmd-↑, side .right")
+    /// `Vgg` in the forward form — `←` (collapse to the anchor line start), `↓` (landing after the anchor line end), then
+    /// one `Shift-Cmd-↑` stroke (constant). It holds regardless of distance, so it also works after going through `G` (d unknown).
+    @Test("Vgg in the forward form re-anchors — ←,↓ then Shift-Cmd-↑, side .right")
     func documentStartOnForwardReanchors() {
         let unknownDistance = linewiseSession(distance: nil)
 
@@ -650,9 +650,9 @@ struct VisualLinewiseRefinementTests {
         #expect(result?.paced == true)
     }
 
-    /// 개행 없는 마지막 줄의 `Vgg` — `↓` 착지가 없어 `Vk`의 마지막 줄 재앵커와 같은 접두를
-    /// 쓴다: 앵커를 문서 끝에 남기고 문서 시작까지 통째로.
-    @Test("마지막 줄 앵커의 Vgg는 →,Shift-Cmd-← 재앵커다")
+    /// `Vgg` on a last line without a newline — there is no `↓` landing, so it uses the same prefix as the last-line
+    /// re-anchor of `Vk`: leave the anchor at the document end and take everything up to the document start.
+    @Test("Vgg with a last-line anchor is a →,Shift-Cmd-← re-anchor")
     func documentStartOnLastLineAnchorReanchorsViaLineStart() {
         let lastLine = linewiseSession(anchor: 6, pinnedEnd: 6, originalCaret: 7)
 
@@ -668,9 +668,9 @@ struct VisualLinewiseRefinementTests {
         #expect(result?.anchor == .set(expected))
     }
 
-    /// 후진형 `Vgg` — 앱 앵커가 이미 앵커 줄 끝 다음이라 1타다. 착지 줄 수는 알 수 없어
-    /// 거리만 미상으로 좁힌다 (폴백과 바이트 동일하되 상태 갱신이 다르다).
-    @Test("후진형 Vgg는 1타 + 거리 미상")
+    /// `Vgg` in the backward form — the app anchor is already after the anchor line end, so it is one stroke. How many lines it lands on
+    /// is unknown, so only the distance is narrowed to unknown (byte-identical to the fallback, but the state update differs).
+    @Test("Vgg in the backward form is one stroke + distance unknown")
     func documentStartOnBackwardIsSingleStroke() {
         let backward = linewiseSession(side: .right, pinnedEnd: 6, distance: -1)
 
@@ -685,8 +685,8 @@ struct VisualLinewiseRefinementTests {
     }
 }
 
-/// ⑤ — `V` 세션의 charwise 모션은 Vim에서 범위를 바꾸지 않는다. 무게시(`nil`)가 곧 정확
-/// 동작이고, desync 실패 모드는 무해한 no-op다
+/// ⑤ — charwise motions in a `V` session do not change the range in Vim. No-post (`nil`) is the exact
+/// behavior, and the desync failure mode is a harmless no-op
 /// (`20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md`).
 struct VisualLinewiseMotionSkipTests {
     private static let charwiseMotions: [Motion] = [
@@ -694,7 +694,7 @@ struct VisualLinewiseMotionSkipTests {
         .lineStart, .lineFirstNonBlank, .lineEnd,
     ]
 
-    @Test("V 세션의 charwise 모션 8종은 무게시 nil이다", arguments: Self.charwiseMotions)
+    @Test("The 8 charwise motions in a V session are no-post nil", arguments: Self.charwiseMotions)
     func linewiseSessionSkipsCharwiseMotions(_ motion: Motion) {
         let result = VisualKeyMapper.keyStrokes(
             for: .extendSelection(motion), family: .textArea, profile: .empty,
@@ -703,8 +703,8 @@ struct VisualLinewiseMotionSkipTests {
         #expect(result == nil, "\(motion)")
     }
 
-    /// 무상태 폴백에서는 종전 그대로 게시된다 — 스킵은 검증된 상태가 있을 때만이다.
-    @Test("같은 모션도 상태가 없으면 종전 시퀀스다")
+    /// In the stateless fallback they are posted as before — the skip only applies when there is a verified state.
+    @Test("The same motion without state is the previous sequence")
     func statelessFallbackStillPublishes() {
         let result = VisualKeyMapper.keyStrokes(
             for: .extendSelection(.lineEnd), family: .textArea, profile: .empty, anchor: .none)
@@ -713,14 +713,14 @@ struct VisualLinewiseMotionSkipTests {
     }
 }
 
-/// ⑥·⑦ — wise 전환 양방향. `v`→`V`는 재앵커로 앵커 쪽도 줄 반올림하고(폴백 `.discard`의
-/// 해소), `V`→`v`는 보관된 원래 캐럿과 줄 거리로 재선택한다.
+/// ⑥ and ⑦ — wise switching in both directions. `v`→`V` re-anchors and rounds the anchor side to lines too (resolving the fallback's
+/// `.discard`), and `V`→`v` reselects with the kept original caret and line distance.
 struct VisualSwitchWiseRefinementTests {
-    /// 같은 줄 안의 `v`→`V` — `←`(A로 collapse), `Cmd-←`(줄 시작), `Shift-↓`(줄 통째).
-    /// `originalCaret`은 보관하지 않는다 — ⑦의 열 근사는 `V` 진입 세션에서만 성립하므로
-    /// (charwise를 거친 세션의 Vim 커서는 포커스에 있다), 넣으면 ⑦이 잘못된 범위를
-    /// 정확하게 만든다.
-    @Test("v→V는 앵커 줄을 재수립한다 — 같은 줄, 원래 캐럿은 미보관")
+    /// `v`→`V` within the same line — `←` (collapse to A), `Cmd-←` (line start), `Shift-↓` (the whole line).
+    /// `originalCaret` is not kept — the column approximation of ⑦ only holds for sessions entered with `V`
+    /// (in a session that went through charwise, Vim's cursor is at the focus), so keeping it would make ⑦ produce the wrong range
+    /// precisely.
+    @Test("v→V re-establishes the anchor line — same line, original caret not kept")
     func roundToLinewiseSameLine() {
         let result = VisualKeyMapper.keyStrokes(
             for: .switchSelectionWise(linewise: true), family: .textArea, profile: .empty,
@@ -736,9 +736,9 @@ struct VisualSwitchWiseRefinementTests {
         #expect(result?.paced == true)
     }
 
-    /// 여러 줄에 걸친 전진형 — 줄 거리(k)는 선택 내부의 개행 수로 증명하고, `Shift-↓`가
-    /// k+1회 나가 포커스 줄까지 통째로 잡는다.
-    @Test("여러 줄 v→V는 줄 거리만큼 재확장한다")
+    /// The forward form across several lines — the line distance (k) is proven by the number of newlines inside the selection, and `Shift-↓`
+    /// goes out k+1 times to take everything through the focus line.
+    @Test("Multi-line v→V re-extends by the line distance")
     func roundToLinewiseAcrossLines() {
         let spanning = VisualAnchorState(
             anchor: 3, wise: .charwise, side: .left, pinnedEnd: 3,
@@ -757,9 +757,9 @@ struct VisualSwitchWiseRefinementTests {
                         originalCaret: nil, focusLineDistance: 1)))
     }
 
-    /// 후진형 — `→`(A+1로 collapse), `↓, Cmd-←`(앵커 줄 끝 다음) 뒤 `Shift-↑ ×(k+1)`.
-    /// 앵커 줄의 개행과 줄 시작을 창에서 증명해야 한다.
-    @Test("후진형 v→V는 앵커 줄 끝 다음에 재수립한다")
+    /// The backward form — `→` (collapse to A+1), `↓, Cmd-←` (after the anchor line end), then `Shift-↑ ×(k+1)`.
+    /// The newline and line start of the anchor line must be proven from the window.
+    @Test("v→V in the backward form re-establishes after the anchor line end")
     func roundToLinewiseBackward() {
         let backward = VisualAnchorState(
             anchor: 4, wise: .charwise, side: .right, pinnedEnd: 5,
@@ -778,9 +778,9 @@ struct VisualSwitchWiseRefinementTests {
                         originalCaret: nil, focusLineDistance: -1)))
     }
 
-    /// ⑦ 전진형 — `←`(앵커 줄 시작), `→ ×열`(P로), `Shift-↓ ×d`(열 보존), `Shift-→`
-    /// (inclusive). 원래 캐럿과 줄 거리를 둘 다 알 때만이다.
-    @Test("V→v는 원래 캐럿에서 재선택한다 — 전진형")
+    /// ⑦ forward form — `←` (anchor line start), `→ ×column` (to P), `Shift-↓ ×d` (keeps the column), `Shift-→`
+    /// (inclusive). Only when both the original caret and the line distance are known.
+    @Test("V→v reselects from the original caret — forward form")
     func restoreToCharwiseForward() {
         let result = VisualKeyMapper.keyStrokes(
             for: .switchSelectionWise(linewise: false), family: .textArea, profile: .empty,
@@ -797,9 +797,9 @@ struct VisualSwitchWiseRefinementTests {
         #expect(result?.paced == true)
     }
 
-    /// ⑦ 후진형 — `→`(앵커 줄 끝 다음), `↑`(열 0 보존 — 앵커 줄 시작), `→ ×(열+1)`(P+1),
-    /// `Shift-↑ ×|d|`, `Shift-←`(inclusive 보정).
-    @Test("V→v는 원래 캐럿에서 재선택한다 — 후진형")
+    /// ⑦ backward form — `→` (after the anchor line end), `↑` (keeps column 0 — the anchor line start), `→ ×(column+1)` (P+1),
+    /// `Shift-↑ ×|d|`, `Shift-←` (inclusive correction).
+    @Test("V→v reselects from the original caret — backward form")
     func restoreToCharwiseBackward() {
         let backward = linewiseSession(side: .right, pinnedEnd: 6, distance: -1)
 
@@ -816,17 +816,17 @@ struct VisualSwitchWiseRefinementTests {
                         originalCaret: nil, focusLineDistance: nil)))
     }
 
-    /// 조건 불충족은 현행 `nil`(정직한 스킵) 그대로다 — 근사 재선택은 "잘못된 범위를
-    /// 정확하게"라 파괴적 오퍼레이터 앞에서 스킵보다 나쁘다.
-    @Test("원래 캐럿·줄 거리·상한 — 하나라도 어긋나면 V→v는 nil이다")
+    /// When a condition is not met it stays the current `nil` (honest skip) — an approximate reselection is "the wrong range,
+    /// precisely", which is worse than a skip before a destructive operator.
+    @Test("Original caret, line distance, cap — if any one is off, V→v is nil")
     func restoreToCharwiseRequiresBothInputs() {
         let text = focusedText(threeLines, caret: 3, length: 3)
         let noCaret = linewiseSession(originalCaret: nil)
         let noDistance = linewiseSession(distance: nil)
-        // 열 33 — 상한(32) 초과. 위치 접두 폭주를 자르는 클램프다 (실측으로 확정할 조절값).
+        // Column 33 — over the cap (32). A clamp that cuts runaway position prefixes (a tuning value to be settled by measurement).
         let farColumn = linewiseSession(originalCaret: 36)
-        // 줄 거리도 같은 상한이다 — 페이싱 그룹은 원자라 내부 중단이 없어, `V` 뒤 수백 `j`의
-        // `v`가 무제한이면 중단 불가한 초 단위 버스트가 된다.
+        // The line distance has the same cap — a pacing group is atomic with no abort inside, so if `v` after hundreds of `j`
+        // following `V` were unbounded, it would become an unabortable burst lasting seconds.
         let farDistance = linewiseSession(distance: 33)
 
         for state in [noCaret, noDistance, farColumn, farDistance] {
@@ -837,12 +837,12 @@ struct VisualSwitchWiseRefinementTests {
         }
     }
 
-    /// 포커스 줄에 목표 열의 문자가 없으면 재선택하지 않는다 — Vim 커서는 마지막 글자 *위*로,
-    /// macOS 캐럿은 마지막 글자 *뒤*(개행)로 클램프가 갈려, inclusive 1타가 개행을 집으면
-    /// 뒤따르는 `d`가 줄을 병합하는 초집합이 된다.
-    @Test("짧은 포커스 줄의 V→v는 nil이다 — 개행 포획 봉쇄")
+    /// If the focus line has no character at the target column it does not reselect — Vim's cursor clamps *onto* the last character,
+    /// the macOS caret clamps *after* the last character (the newline), so if the inclusive single stroke caught the newline the
+    /// following `d` would act on a superset that merges lines.
+    @Test("V→v on a short focus line is nil — blocks catching the newline")
     func restoreToCharwiseRequiresColumnOnFocusLine() {
-        // "abcdef\nxy\nzzzz" — V(캐럿 4, 열 4) 후 j: 포커스 줄 "xy"는 열 4가 없다.
+        // "abcdef\nxy\nzzzz" — V (caret 4, column 4) then j: the focus line "xy" has no column 4.
         let shortFocus = VisualAnchorState(
             anchor: 0, wise: .linewise, side: .left, pinnedEnd: 0, processID: 42,
             originalCaret: 4, focusLineDistance: 1)
@@ -851,14 +851,14 @@ struct VisualSwitchWiseRefinementTests {
             anchor: .session(shortFocus, focusedText("abcdef\nxy\nzzzz", caret: 0, length: 10)))
         #expect(forward == nil)
 
-        // 진입 캐럿이 줄 끝(열 = 줄 길이)이어도 같다 — 그 열의 문자가 없다.
-        let atLineEnd = linewiseSession(originalCaret: 5)  // "cd" 줄 끝 (열 2, 줄 길이 2)
+        // The same holds if the entry caret is at the line end (column = line length) — there is no character at that column.
+        let atLineEnd = linewiseSession(originalCaret: 5)  // end of the "cd" line (column 2, line length 2)
         let lineEnd = VisualKeyMapper.keyStrokes(
             for: .switchSelectionWise(linewise: false), family: .textArea, profile: .empty,
             anchor: .session(atLineEnd, focusedText(threeLines, caret: 3, length: 3)))
         #expect(lineEnd == nil)
 
-        // 후진형 — 포커스 줄이 빈 줄이면(길이 0) 어느 열도 실재하지 않는다.
+        // Backward form — if the focus line is empty (length 0), no column exists.
         let emptyFocus = VisualAnchorState(
             anchor: 4, wise: .linewise, side: .right, pinnedEnd: 7, processID: 42,
             originalCaret: 5, focusLineDistance: -1)

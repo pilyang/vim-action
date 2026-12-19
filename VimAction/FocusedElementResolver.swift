@@ -8,109 +8,108 @@ import ApplicationServices
 import Foundation
 import os
 
-/// 리졸버가 보고하는 요소 계열 — 어댑터가 이 값으로 **걸러낼지**를 정한다.
+/// The element family the resolver reports — the adapter uses it to decide **whether to filter**.
 ///
-/// 계열이 시퀀스를 다변화하지는 않는다: `.textField`는 `.textArea`와 **같은 시퀀스**를 쓴다
-/// (단일행 필드에서 TextArea 시퀀스가 자연 수렴하고, 전용 분기는 role 오보고 시 여러 줄
-/// 검색창의 `dd`를 전체 삭제로 개악한다).
-/// 계열이 실제로 가르는 것은 둘뿐이다: `.textField`의 `o`/`O`(Return=submit 회피)와
-/// `.nonText`의 편집·Visual·명령 위임.
+/// The family does not diversify sequences: `.textField` uses **the same sequences** as `.textArea`
+/// (TextArea sequences converge naturally in single-line fields, and a dedicated branch would worsen `dd`
+/// in a multi-line search field into deleting everything whenever the role is misreported).
+/// The family actually separates only two things: `o`/`O` for `.textField` (avoiding Return = submit) and
+/// editing, Visual and command delegation for `.nonText`.
 nonisolated enum ElementFamily: Sendable, CaseIterable {
-    /// 여러 줄 텍스트. 모든 시퀀스가 설계된 기준 계열이자 **폴백**이다.
+    /// Multi-line text. The reference family every sequence was designed for, and the **fallback**.
     case textArea
-    /// 단일행 필드. 편집은 `.textArea`와 같고 `o`/`O`만 걸러낸다.
+    /// Single-line field. Editing is the same as `.textArea`; only `o`/`O` are filtered.
     case textField
-    /// 확실히 비텍스트로 보고된 요소 (Finder 리스트 등).
+    /// An element reported as definitely non-text (a Finder list, etc.).
     case nonText
-    /// 앱 전환 직후, 새 앱의 첫 읽기가 아직 착지하지 않은 상태.
+    /// Right after an app switch, while the new app's first read has not landed yet.
     ///
-    /// **폴백(`.textArea`)과 구분되는 별개 상태다**: 폴백은 "읽었는데 텍스트로 볼 근거밖에
-    /// 없다"이고 이쪽은 "아직 아무것도 모른다"다. 걸러내기는 `.nonText`와 같게 걸리며,
-    /// 그 대가는 전환 직후 ~20ms 안의 첫 편집 1회가 조용히 떨어지는 것이다
-    /// (`20260801_element-family-resolution.md`).
+    /// **A separate state, distinct from the fallback (`.textArea`)**: the fallback means "read it, and
+    /// there is only evidence to treat it as text", while this one means "nothing is known yet". Filtering
+    /// applies as for `.nonText`, at the cost of silently dropping one first edit within ~20ms after the
+    /// switch (`20260801_element-family-resolution.md`).
     case unresolved
 }
 
-/// 포커스 요소 계열 캐시 — 키 입력마다 AX를 재탐지하지 않기 위한 리졸버.
+/// Focused element family cache — a resolver so that AX is not re-detected on every key press.
 ///
-/// `FrontmostAppGate`와 같은 형태다: `@MainActor` 캐시를 알림이 갱신하고, **탭 콜백은
-/// 캐시만 읽는다**(콜백 경량 불변식, `20260725_tap-main-runloop-and-callback-light.md`).
+/// Same shape as `FrontmostAppGate`: notifications update a `@MainActor` cache, and **the tap callback
+/// only reads the cache** (the light-callback invariant, `20260725_tap-main-runloop-and-callback-light.md`).
 ///
-/// 다만 앱 게이트와 달리 갱신에 **AX 호출**이 든다. 그래서 읽기는 메인이 아니라 전용 직렬
-/// 큐에서 한다 — 메인 스레드는 AX 호출을 아예 하지 않으므로 콜백 경량 불변식보다 강한
-/// 보장이다. 실측이 근거다: 앱과의 **최초 접촉**에서 focusedRole 읽기는 ~20ms가 걸리고
-/// (앱 6종 전부), 3ms 캡으로는 6종 모두 `kAXErrorCannotComplete`로 실패한다. 웜 상태에서는
-/// 0.3~1.7ms다. 즉 3ms를 메인에서 지키면 **앱을 바꿀 때마다 첫 판정이 반드시 폴백**이 되어
-/// 리졸버가 겨냥한 Finder 위험이 그대로 남는다 (`20260802_ax-reads-off-main-50ms-timeout.md`).
+/// Unlike the app gate, though, updating involves **AX calls**. So reads happen on a dedicated serial queue,
+/// not on main — the main thread makes no AX calls at all, a stronger guarantee than the light-callback
+/// invariant. Measurements are the basis: on **first contact** with an app, reading focusedRole takes ~20ms
+/// (all 6 apps), and with a 3ms cap all 6 fail with `kAXErrorCannotComplete`. Warm, it is 0.3–1.7ms. So
+/// holding 3ms on main would make **the first check after every app switch a fallback**, leaving the Finder
+/// risk the resolver targets in place (`20260802_ax-reads-off-main-50ms-timeout.md`).
 @MainActor
 final class FocusedElementResolver {
-    /// AX 읽기 전용 직렬 큐. 직렬인 이유는 순서가 아니라 **동시 AX 호출을 만들지 않기**
-    /// 위해서다 — 앱 전환이 연타되면 읽기가 겹친다.
+    /// Serial queue for AX reads only. It is serial not for ordering but **to avoid concurrent AX calls** —
+    /// rapid app switches make reads overlap.
     private nonisolated static let readQueue = DispatchQueue(
         label: "dev.pilyang.VimAction.focusedElement", qos: .userInitiated)
 
-    /// 프로덕션 리졸버 생성. 단위 테스트(TEST_HOST=앱 프로세스)에서는 **AX도 알림도 건드리지
-    /// 않는다** — 격리된 `NotificationCenter`와 `nil` pid면 옵저버가 붙지 않아 캐시가
-    /// 폴백에 머문다. 분류·캐시 동작을 검증하는 테스트는 `update(family:)`를 직접 부른다
-    /// (`FrontmostAppGate.forCurrentEnvironment()`와 같은 규칙).
+    /// Creates the production resolver. Under unit tests (TEST_HOST = the app process) it **touches neither
+    /// AX nor notifications** — with an isolated `NotificationCenter` and a `nil` pid no observer attaches
+    /// and the cache stays at the fallback. Tests that verify classification and cache behavior call
+    /// `update(family:)` directly (same rule as `FrontmostAppGate.forCurrentEnvironment()`).
     static func forCurrentEnvironment() -> FocusedElementResolver {
         isRunningUnderXCTest()
             ? FocusedElementResolver(notificationCenter: NotificationCenter(), frontmostProcessID: nil)
             : FocusedElementResolver()
     }
 
-    /// 포커스 요소 계열 캐시. 읽기는 콜백과 테스트가 함께 쓴다.
+    /// Focused element family cache. Read by both the callback and tests.
     ///
-    /// 초기값이 `.textArea`인 것은 계약이다 — 걸러내기는 "확실히 비텍스트/TextField로
-    /// **보고된** 경우"에만 발동한다 (`20260801_element-family-resolution.md`).
+    /// The initial value `.textArea` is a contract — filtering fires only "when definitely **reported** as
+    /// non-text/TextField" (`20260801_element-family-resolution.md`).
     private(set) var family: ElementFamily = .textArea
 
-    /// 늦게 도착한 읽기를 버리기 위한 토큰. 앱 전환이 연타되면 먼저 건 읽기가 나중에
-    /// 착지해 **낡은 계열로 캐시를 덮을 수 있다**.
+    /// Token for discarding reads that arrive late. With rapid app switches, an earlier read can land later
+    /// and **overwrite the cache with a stale family**.
     private var refreshToken = 0
 
     private let notificationCenter: NotificationCenter
-    /// 옵저버 해제를 nonisolated `deinit`에서 하므로 격리 밖에서 읽혀야 한다
-    /// (`FrontmostAppGate`와 같은 이유·같은 단언: 접근이 init/deinit/전환 세 곳뿐이다).
+    /// The observer is removed in the nonisolated `deinit`, so it must be readable outside isolation
+    /// (same reason and same assertion as `FrontmostAppGate`: it is accessed only in init, deinit and the switch).
     private nonisolated(unsafe) var observerToken: NSObjectProtocol?
     private nonisolated(unsafe) var axObserver: AXObserver?
-    /// 관측 중인 앱. 읽기 요청이 이 pid로만 나가므로 전환 시 함께 갈아탄다.
+    /// The observed app. Read requests go out only with this pid, so it is swapped along on a switch.
     ///
-    /// 읽기를 여는 것은 **디스패치 경로 리더의 대상**이기 때문이다: 콜백이 이 값을
-    /// `DispatchContext`에 실어 보내고 게시 큐가 그 pid로 포커스 요소를 잡는다. 같은 곳에서
-    /// 나온 `family`와 짝이라 둘이 서로 다른 앱을 가리킬 수 없다.
+    /// Reading is open because it is **the target of the dispatch path reader**: the callback carries this
+    /// value in `DispatchContext`, and the post queue grabs the focused element with that pid. It pairs with
+    /// the `family` from the same place, so the two can never point at different apps.
     private(set) var observedProcessID: pid_t?
 
-    /// 포커스 요소·앱·창이 움직였을 수 있다 — 온스크린 인디케이터의 재앵커 트리거다.
-    /// **메인에서만 불린다**(워크스페이스 알림은 `queue: .main`, AX 런루프 소스는 메인).
+    /// The focused element, app or window may have moved — the re-anchor trigger for the on-screen indicator.
+    /// **Called only on main** (workspace notifications use `queue: .main`, the AX run loop source is on main).
     ///
-    /// 리졸버가 인디케이터를 모르는 채로 남는 것이 요점이다: 여기서 하는 일은 "기하가 변했다"를
-    /// 알리는 것뿐이고, 무엇을 어떻게 그릴지는 전부 소비자 몫이다 (`onModeChange`와 같은 배선).
+    /// The resolver staying unaware of the indicator is the point: all it does here is announce "the
+    /// geometry changed", and what to draw and how is entirely the consumer's job (wired like `onModeChange`).
     var onFocusGeometryChanged: (() -> Void)?
 
-    /// `frontmostProcessID`가 `@autoclosure`인 것은 `FrontmostAppGate`와 같다 — 테스트가
-    /// `NSWorkspace` 조회 없이 값을 넣는다. 격리된 `NotificationCenter`를 함께 주입하면
-    /// 라이브 구독도 피한다.
+    /// `frontmostProcessID` is an `@autoclosure` as in `FrontmostAppGate` — tests supply the value without an
+    /// `NSWorkspace` lookup. Injecting an isolated `NotificationCenter` as well avoids the live subscription.
     init(
         notificationCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
         frontmostProcessID: @autoclosure () -> pid_t? = NSWorkspace.shared.frontmostApplication?
             .processIdentifier
     ) {
         self.notificationCenter = notificationCenter
-        // 등록이 시드보다 **먼저인 것이 계약이다** (앱 게이트와 같다): 순서가 뒤집히면 그
-        // 사이의 앱 전환 알림이 유실돼 옵저버가 낡은 앱에 붙은 채 굳는다.
+        // **Registering before seeding is the contract** (as in the app gate): reversed, an app switch
+        // notification in between would be lost and the observer would stay stuck on the stale app.
         observerToken = notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] notification in
             let app =
                 notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            // queue: .main 배달이라 항상 메인 스레드다 — assumeIsolated의 근거.
+            // Delivered with queue: .main, so always on the main thread — the basis for assumeIsolated.
             MainActor.assumeIsolated {
                 self?.attach(to: app?.processIdentifier)
-                // `attach` **안이 아니라 여기서** 무조건 알린다: `attach`는 pid가 같으면
-                // 조기 반환하므로, 같은 앱으로 돌아왔는데 그동안 창이 움직인 경우에 훅이
-                // 걸리지 않는다. 이 자리면 pid가 nil이 되는 경로(대상 앱 종료)까지 한 번에
-                // 덮인다 — 그때 인디케이터는 붙을 곳이 없어 스스로 감춘다.
+                // Announce unconditionally **here, not inside** `attach`: `attach` returns early when the pid
+                // is the same, so the hook would not fire when returning to the same app after its window
+                // moved meanwhile. Here it also covers the path where the pid becomes nil (the target app
+                // quit) — the indicator then has nowhere to attach and hides itself.
                 self?.onFocusGeometryChanged?()
             }
         }
@@ -119,71 +118,72 @@ final class FocusedElementResolver {
 
     deinit {
         if let observerToken { notificationCenter.removeObserver(observerToken) }
-        // 옵저버를 남긴 채 해제되면 런루프 소스가 죽은 refcon을 들고 남는다.
+        // If released with the observer still attached, the run loop source is left holding a dead refcon.
         Self.teardown(axObserver)
     }
 
-    // MARK: - 분류 (순수)
+    // MARK: - Classification (pure)
 
-    /// 포커스 요소의 AX 보고 → 계열. **어떤 AX 호출도 하지 않는 순수 함수**라 표로 검증한다.
+    /// The focused element's AX report → family. **A pure function that makes no AX call**, so it is
+    /// verified with tables.
     ///
-    /// 텍스트/비텍스트를 가르는 것은 role이 아니라 **`AXSelectedTextRange` 노출 여부**다.
-    /// role 화이트리스트가 실측에서 무너졌기 때문이다: Finder는 리스트에 포커스가 있어도
-    /// `AXGroup`을 보고하는데, `AXGroup`은 Chromium·Electron이 편집 가능한 영역에도 붙이는
-    /// 대표적인 애매한 role이라 비텍스트로 분류할 수 없다. 반면 속성 노출은 갈렸다 —
-    /// Finder의 `AXGroup`은 속성 13개에 `AXSelectedTextRange`가 **없고**, TextEdit·Notion·
-    /// Slack·Chrome 주소창은 전부 **있다**. (값 조회는 판별자가 못 된다: Finder도 `.success`를
-    /// 돌려준다. 이름 목록만이 갈린다 — `20260801_element-family-resolution.md`.)
+    /// What separates text from non-text is not the role but **whether `AXSelectedTextRange` is exposed**,
+    /// because a role whitelist broke down under measurement: Finder reports `AXGroup` even with focus in a
+    /// list, and `AXGroup` is the typical ambiguous role that Chromium and Electron also put on editable areas,
+    /// so it cannot be classified as non-text. Attribute exposure, on the other hand, did separate them —
+    /// Finder's `AXGroup` has 13 attributes **without** `AXSelectedTextRange`, while TextEdit, Notion, Slack
+    /// and the Chrome address bar all **have** it. (Querying the value is no discriminator: Finder returns
+    /// `.success` too. Only the name list separates them — `20260801_element-family-resolution.md`.)
     ///
-    /// `exposesSelectedTextRange`가 참일 때만 role이 쓰이고, 그때 role이 하는 일은
-    /// TextArea/TextField를 가르는 것뿐이다.
+    /// The role is used only when `exposesSelectedTextRange` is true, and then all it does is separate
+    /// TextArea from TextField.
     nonisolated static func family(
         role: String?, subrole: String?, exposesSelectedTextRange: Bool
     ) -> ElementFamily {
         guard exposesSelectedTextRange else { return .nonText }
         guard let role else { return .textArea }
         if role == (kAXTextFieldRole as String) { return .textField }
-        // 검색창·비밀번호 필드는 role이 아니라 subrole로 오는 앱이 있다.
+        // Some apps report search and password fields through the subrole rather than the role.
         if let subrole,
             subrole == (kAXSearchFieldSubrole as String)
                 || subrole == (kAXSecureTextFieldSubrole as String)
         {
             return .textField
         }
-        // 모르는 role은 전부 폴백이다 — 걸러내기는 확실한 보고에만 발동한다.
+        // Every unknown role is the fallback — filtering fires only on a definite report.
         return .textArea
     }
 
-    // MARK: - 캐시 갱신
+    // MARK: - Cache update
 
-    /// 캐시 갱신 지점 — 읽기 결과와 테스트가 함께 쓴다. 실제 AX 알림 배선은 유닛 테스트에서
-    /// 만들 수 없어 실기기 검증 몫이고, 단위 테스트는 이 진입점을 직접 부른다
-    /// (`FrontmostAppGate.update`와 같은 분리).
+    /// The cache update point — shared by read results and tests. Real AX notification wiring cannot be built
+    /// in unit tests, so it is left to real-device verification, and unit tests call this entry point directly
+    /// (the same split as `FrontmostAppGate.update`).
     func update(family: ElementFamily) {
         guard family != self.family else { return }
         self.family = family
         #if DEBUG
-        // 전이 시점만 남긴다 — 포커스 변경은 사용자 페이스라 스팸이 아니고, 세션 2의
-        // "앱별 실보고 vs 실측표 대조"가 정확히 이 로그를 읽는다.
-        Logger.eventTap.debug("포커스 요소 계열 → \(String(describing: family), privacy: .public)")
+        // Logs only transitions — focus changes happen at the user's pace, so this is not spam, and session 2's
+        // "per-app real reports vs. the measurement table" comparison reads exactly this log.
+        Logger.eventTap.debug("focused element family → \(String(describing: family), privacy: .public)")
         #endif
     }
 
-    /// 앱 전환 — 옵저버를 새 앱으로 갈아타고 현재 포커스를 다시 읽는다.
+    /// App switch — moves the observer to the new app and re-reads the current focus.
     private func attach(to processID: pid_t?) {
         guard processID != observedProcessID else { return }
         Self.teardown(axObserver)
         axObserver = nil
         observedProcessID = processID
 
-        // 이전 앱의 계열을 즉시 버리는 것이 계약이다 — 들고 있으면 Finder(`.nonText`)에서
-        // 편집기로 넘어온 직후 편집 어휘가 통째로 죽는다.
+        // Dropping the previous app's family immediately is the contract — holding it would kill the whole
+        // editing vocabulary right after moving from Finder (`.nonText`) to an editor.
         //
-        // 다만 그 자리를 폴백이 아니라 `.unresolved`로 메운다. 읽기가 착지하기 전(콜드 ~20ms)에
-        // 도착한 첫 키를 폴백으로 판정하면 **반대 방향으로 틀린다**: 실측에서 TextEdit→Finder
-        // 전환 직후의 `u`가 그 창을 타고 나가 `Cmd-Z`가 Finder에 도달했다(3회 중 2회꼴).
-        // 읽을 대상이 없으면(pid nil) 읽기 자체가 없으므로 그때는 폴백이 곧 최종 판정이다
-        // (`20260801_element-family-resolution.md`).
+        // But the gap is filled with `.unresolved`, not the fallback. Judging the first key that arrives
+        // before the read lands (cold, ~20ms) as the fallback **errs in the opposite direction**: in
+        // measurement, a `u` right after a TextEdit → Finder switch slipped through that window and `Cmd-Z`
+        // reached Finder (about 2 times in 3). With nothing to read (pid nil) there is no read at all, so the
+        // fallback is then the final verdict (`20260801_element-family-resolution.md`).
         guard let processID else {
             update(family: .textArea)
             return
@@ -193,7 +193,7 @@ final class FocusedElementResolver {
         refresh()
     }
 
-    /// 포커스 요소를 다시 읽어 캐시에 반영한다. **AX 호출은 전부 읽기 큐 위**다.
+    /// Re-reads the focused element and applies it to the cache. **Every AX call is on the read queue.**
     fileprivate func refresh() {
         guard let processID = observedProcessID else { return }
         refreshToken &+= 1
@@ -209,14 +209,14 @@ final class FocusedElementResolver {
         }
     }
 
-    // MARK: - AX (읽기 큐 위에서만 호출된다)
+    // MARK: - AX (called only on the read queue)
 
-    /// 앱의 현재 포커스 요소를 읽어 계열을 정한다. 어느 단계에서 실패하든 **폴백은
-    /// `.textArea`** 다 — 걸러내기는 확실한 보고에만 발동한다.
+    /// Reads the app's current focused element and decides the family. Whichever step fails, **the fallback
+    /// is `.textArea`** — filtering fires only on a definite report.
     ///
-    /// pid만 받는 것이 요점이다: `AXUIElement`를 큐 경계로 넘기지 않으므로 비-`Sendable`
-    /// 값이 격리를 건너는 일이 애초에 없다 (`ActionExecutor`의 CGEvent 계약과 같은 규칙).
-    /// 요소 조회와 타임아웃은 디스패치 경로 리더와 같은 상수를 쓰도록 `AXRead`가 맡는다.
+    /// Taking only a pid is the point: no `AXUIElement` crosses the queue boundary, so no non-`Sendable` value
+    /// ever crosses isolation (same rule as `ActionExecutor`'s CGEvent contract). Element lookup and timeout
+    /// are handled by `AXRead`, so they use the same constants as the dispatch path reader.
     private nonisolated static func readFamily(processID: pid_t) -> ElementFamily {
         guard let element = AXRead.focusedElement(ofProcess: processID) else {
             return .textArea
@@ -240,10 +240,10 @@ final class FocusedElementResolver {
         AXRead.copyValue(element, attribute) as? String
     }
 
-    /// 앱에 `kAXFocusedUIElementChanged` 옵저버를 걸고 메인 런루프에 붙인다.
+    /// Installs a `kAXFocusedUIElementChanged` observer on the app and attaches it to the main run loop.
     ///
-    /// 소스가 메인 런루프인데도 콜백이 가벼운 이유는 콜백이 **AX를 읽지 않기** 때문이다 —
-    /// `refresh()`로 읽기 큐에 넘길 뿐이다.
+    /// The callback stays light despite running on the main run loop because it **does not read AX** — it
+    /// only hands off to the read queue through `refresh()`.
     private static func makeObserver(
         processID: pid_t, resolver: FocusedElementResolver
     ) -> AXObserver? {
@@ -251,9 +251,9 @@ final class FocusedElementResolver {
         guard AXObserverCreate(processID, focusedElementChanged, &observer) == .success,
             let observer
         else {
-            // 조용히 실패하면 세션 2에서 "왜 안 걸러지지"를 진단할 수 없다.
+            // A silent failure would make "why isn't it filtering?" undiagnosable in session 2.
             Logger.eventTap.notice(
-                "AXObserver 생성 실패 (pid \(processID, privacy: .public)) — 계열은 폴백에 머문다")
+                "AXObserver creation failed (pid \(processID, privacy: .public)) — family stays at fallback")
             return nil
         }
         let application = AXUIElementCreateApplication(processID)
@@ -262,21 +262,22 @@ final class FocusedElementResolver {
             Unmanaged.passUnretained(resolver).toOpaque())
         guard status == .success else {
             Logger.eventTap.notice(
-                "AXObserver 등록 실패 (pid \(processID, privacy: .public), AXError \(status.rawValue, privacy: .public)) — 계열은 폴백에 머문다"
+                "AXObserver registration failed (pid \(processID, privacy: .public), AXError \(status.rawValue, privacy: .public)) — family stays at fallback"
             )
             return nil
         }
-        // 창 이동·리사이즈는 **온스크린 인디케이터 전용**이다 (계열 캐시는 창이 움직여도
-        // 그대로다). 앱 요소에 걸면 그 앱의 모든 창에 대해 배달되므로 창마다 재등록할 필요가
-        // 없다. **포커스 요소 등록 뒤이고 실패해도 계속하는 것이 계약이다** — 계열 등록은 키
-        // 디스패치가 의존하는 것이라, 장식용 배지 때문에 그것을 잃으면 안 된다.
+        // Window move and resize are **for the on-screen indicator only** (the family cache is unchanged when
+        // a window moves). Registered on the app element, they are delivered for every window of that app,
+        // so there is no need to re-register per window. **Coming after the focused element registration and
+        // continuing on failure is the contract** — key dispatch depends on the family registration, and it
+        // must not be lost over a decorative badge.
         for notification in [kAXWindowMovedNotification, kAXWindowResizedNotification] {
             let windowStatus = AXObserverAddNotification(
                 observer, application, notification as CFString,
                 Unmanaged.passUnretained(resolver).toOpaque())
             if windowStatus != .success {
                 Logger.eventTap.notice(
-                    "AXObserver 창 알림 등록 실패 (pid \(processID, privacy: .public), \(notification as String, privacy: .public), AXError \(windowStatus.rawValue, privacy: .public)) — 인디케이터가 창 이동을 못 따라간다"
+                    "AXObserver window notification registration failed (pid \(processID, privacy: .public), \(notification as String, privacy: .public), AXError \(windowStatus.rawValue, privacy: .public)) — indicator cannot follow window moves"
                 )
             }
         }
@@ -292,17 +293,19 @@ final class FocusedElementResolver {
     }
 }
 
-/// `AXObserver` C 콜백 — 포커스 요소·창이 바뀌었다는 신호를 받는다.
+/// `AXObserver` C callback — receives the signal that the focused element or window changed.
 ///
-/// 넘어온 `element`를 쓰지 않고 pid로 다시 읽는 것이 의도다: 비-`Sendable` 값을 큐로 넘기지
-/// 않아도 되고, 웜 상태의 재조회는 실측 1ms 미만이라 왕복 한 번의 값이 그 대가보다 작다.
-/// `nonisolated`는 필수다 — 프로젝트 기본 격리가 MainActor라 그냥 두면 이 함수가 MainActor에
-/// 묶이고, 격리된 함수는 C 함수 포인터로 변환되지 않는다 (`eventTapCallback`과 같은 이유).
+/// Ignoring the passed `element` and re-reading by pid is intended: no non-`Sendable` value has to be
+/// passed to the queue, and a warm re-lookup measures under 1ms, so one round trip costs less than the
+/// alternative. `nonisolated` is required — the project's default isolation is MainActor, so left alone this
+/// function would be bound to MainActor, and an isolated function cannot be converted to a C function
+/// pointer (same reason as `eventTapCallback`).
 ///
-/// **알림 이름으로 갈린다**: 창 이동·리사이즈는 기하만 바꾸므로 인디케이터 훅만 부르고
-/// 계열은 다시 읽지 않는다 — 창 드래그마다 리졸버 읽기 큐에 AX 왕복이 얹히면 그 큐가 먹이는
-/// 포커스 계열 캐시가 밀린다. **모르는 이름의 기본값이 "둘 다"인 것이 계약이다**: 나중에
-/// 알림을 추가한 사람이 계열 갱신을 조용히 잃지 않는다.
+/// **It branches on the notification name**: window move and resize change only geometry, so only the
+/// indicator hook is called and the family is not re-read — adding an AX round trip to the resolver's read
+/// queue on every window drag would delay the focus family cache that queue feeds. **The default for an
+/// unknown name being "both" is the contract**: whoever adds a notification later will not silently lose
+/// family updates.
 private nonisolated func focusedElementChanged(
     _ observer: AXObserver, _ element: AXUIElement, _ notification: CFString,
     _ refcon: UnsafeMutableRawPointer?
@@ -313,8 +316,8 @@ private nonisolated func focusedElementChanged(
     let isWindowGeometry =
         name == (kAXWindowMovedNotification as String)
         || name == (kAXWindowResizedNotification as String)
-    // 런루프 소스를 메인에 붙였으므로 항상 메인 스레드다 — assumeIsolated의 근거
-    // (`eventTapCallback`과 같은 패턴).
+    // The run loop source is attached to main, so this is always the main thread — the basis for
+    // assumeIsolated (same pattern as `eventTapCallback`).
     MainActor.assumeIsolated {
         if !isWindowGeometry { resolver.refresh() }
         resolver.onFocusGeometryChanged?()

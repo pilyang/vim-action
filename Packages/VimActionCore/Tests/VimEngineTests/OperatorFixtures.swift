@@ -2,11 +2,11 @@ import Testing
 
 @testable import VimEngine
 
-/// c/y 오퍼레이터 픽스처 — 오퍼레이터 배관 일반화의 커버.
-/// d 계열은 `EditFixtures.swift`가 담당하고, 여기는 change/yank 고유 동작
-/// (change의 Insert 전이, yank의 Normal 유지)과 혼합 오퍼레이터 invalid를 편다.
+/// c/y operator fixtures — covers the generalized operator plumbing.
+/// The d family is covered by `EditFixtures.swift`; this file pins change/yank-specific behavior
+/// (change's transition to Insert, yank keeping Normal) and mixed-operator invalids.
 
-// 오퍼레이터 뒤 모션 화이트리스트 — d와 같은 charwise-safe 집합 8종.
+// The whitelist of motions after an operator — the same eight charwise-safe ones as d.
 private let operatorMotionKeys: [(Character, Motion)] = [
     ("w", .wordForward),
     ("b", .wordBackward),
@@ -18,12 +18,12 @@ private let operatorMotionKeys: [(Character, Motion)] = [
     ("$", .lineEnd),
 ]
 
-// change는 완결과 함께 Insert로 전이한다. cw 특례(Vim의 ce 동작)는 엔진이
-// 흉내내지 않는다 — 특례 조건(커서가 공백 위인지)은 버퍼 문맥이 필요해 엔진이
-// 판단 불가. literal 출력을 내고 의미 복원은 어댑터 몫이다.
+// change transitions to Insert along with completion. The engine does not imitate the cw special case
+// (Vim's ce behavior) — the condition (whether the cursor is on whitespace) needs buffer context the engine
+// cannot judge. It emits the literal output, and restoring the meaning is the adapter's job.
 let changeMotionFixtures: [KeySequenceFixture] = operatorMotionKeys.map { key, motion in
     KeySequenceFixture(
-        "c\(key) → change over \(motion), Insert 전이",
+        "c\(key) → change over \(motion), transition to Insert",
         startMode: .normal,
         steps: [
             step(.char("c"), .swallow),
@@ -40,7 +40,7 @@ func changeMotions(_ fixture: KeySequenceFixture) {
 
 let yankMotionFixtures: [KeySequenceFixture] = operatorMotionKeys.map { key, motion in
     KeySequenceFixture(
-        "y\(key) → yank over \(motion), Normal 유지",
+        "y\(key) → yank over \(motion), Normal kept",
         startMode: .normal,
         steps: [
             step(.char("y"), .swallow),
@@ -55,10 +55,10 @@ func yankMotions(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// 오퍼레이터 키 반복(cc/yy)은 dd와 같은 줄 단위 범위 — 카운트도 같은 곱 규칙.
+// A repeated operator key (cc/yy) is the same linewise range as dd — the count follows the same product rule too.
 let operatorLineFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
-        "cc → 현재 줄 change, Insert 전이 — 이후 키는 Insert 통과",
+        "cc → change the current line, transition to Insert — the following key passes through in Insert",
         startMode: .normal,
         steps: [
             step(.char("c"), .swallow),
@@ -68,7 +68,7 @@ let operatorLineFixtures: [KeySequenceFixture] = [
         finalMode: .insert
     ),
     KeySequenceFixture(
-        "yy → 현재 줄 yank, Normal 유지 — 이후 j는 단일 모션",
+        "yy → yank the current line, Normal kept — the following j is a single motion",
         startMode: .normal,
         steps: [
             step(.char("y"), .swallow),
@@ -78,7 +78,7 @@ let operatorLineFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "2cc → 2줄 change (선행 카운트)",
+        "2cc → change 2 lines (leading count)",
         startMode: .normal,
         steps: [
             step(.char("2"), .swallow),
@@ -88,7 +88,7 @@ let operatorLineFixtures: [KeySequenceFixture] = [
         finalMode: .insert
     ),
     KeySequenceFixture(
-        "c2c → 2줄 change (opCount)",
+        "c2c → change 2 lines (opCount)",
         startMode: .normal,
         steps: [
             step(.char("c"), .swallow),
@@ -98,7 +98,7 @@ let operatorLineFixtures: [KeySequenceFixture] = [
         finalMode: .insert
     ),
     KeySequenceFixture(
-        "2y3y → 카운트 곱 6줄 yank",
+        "2y3y → yank 6 lines, the count product",
         startMode: .normal,
         steps: [
             step(.char("2"), .swallow),
@@ -115,10 +115,10 @@ func operatorLines(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// 텍스트 오브젝트 조합 — 스코프 접두(i/a) 경로는 오퍼레이터 공용이다.
+// Text object combinations — the scope prefix (i/a) path is shared by all operators.
 let operatorTextObjectFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
-        "ciw → change inner word, Insert 전이",
+        "ciw → change inner word, transition to Insert",
         startMode: .normal,
         steps: [
             step(.char("c"), .swallow),
@@ -128,7 +128,7 @@ let operatorTextObjectFixtures: [KeySequenceFixture] = [
         finalMode: .insert
     ),
     KeySequenceFixture(
-        "caw → change around word, Insert 전이",
+        "caw → change around word, transition to Insert",
         startMode: .normal,
         steps: [
             step(.char("c"), .swallow),
@@ -138,7 +138,7 @@ let operatorTextObjectFixtures: [KeySequenceFixture] = [
         finalMode: .insert
     ),
     KeySequenceFixture(
-        "yiw → yank inner word, Normal 유지",
+        "yiw → yank inner word, Normal kept",
         startMode: .normal,
         steps: [
             step(.char("y"), .swallow),
@@ -148,7 +148,7 @@ let operatorTextObjectFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "yaw → yank around word, Normal 유지",
+        "yaw → yank around word, Normal kept",
         startMode: .normal,
         steps: [
             step(.char("y"), .swallow),
@@ -164,8 +164,8 @@ func operatorTextObjects(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// 혼합 오퍼레이터(dc, yd 등)는 문법에 없다 — pending과 키를 함께 버리는
-// invalid no-op. change가 무효로 끝나면 Insert 전이도 없다.
+// Mixed operators (dc, yd, etc.) are not in the grammar — an invalid no-op discarding pending
+// together with the key. When change ends invalid, there is no Insert transition either.
 private let mixedOperatorPairs: [(Character, Character)] = [
     ("d", "c"), ("d", "y"),
     ("c", "d"), ("c", "y"),
@@ -174,7 +174,7 @@ private let mixedOperatorPairs: [(Character, Character)] = [
 
 let mixedOperatorFixtures: [KeySequenceFixture] = mixedOperatorPairs.map { first, second in
     KeySequenceFixture(
-        "\(first)\(second) → no-op (혼합 오퍼레이터) — 이후 w는 단일 모션",
+        "\(first)\(second) → no-op (mixed operators) — the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char(first), .swallow),
@@ -190,11 +190,11 @@ func mixedOperators(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// c 뒤 무효 키 핀 — dq 핀(EditFixtures)의 change 대응. change가 무효로
-// 끝나면 Insert 전이도 없다. cj(linewise 완결)는 LinewiseFixtures가 담당한다.
+// Invalid key after c pin — the change counterpart of the dq pin (EditFixtures). When change ends
+// invalid, there is no Insert transition either. cj (linewise completion) is covered by LinewiseFixtures.
 let changeInvalidFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
-        "cq → no-op (무효 키) — 이후 w는 단일 모션, Insert 진입 없음",
+        "cq → no-op (invalid key) — the following w is a single motion, no Insert entry",
         startMode: .normal,
         steps: [
             step(.char("c"), .swallow),
@@ -204,7 +204,7 @@ let changeInvalidFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "cg는 extend — 무효 완결 키(w)에 폐기, Insert 진입 없이 그다음 w는 단일 모션",
+        "cg is an extend — discarded on an invalid completing key (w); with no Insert entry, the next w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("c"), .swallow),

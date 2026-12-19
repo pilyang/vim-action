@@ -2,23 +2,23 @@ import Testing
 
 @testable import VimActionConfig
 
-/// 파서 테스트가 쓰는 가짜 파일 경로. 실제 `~/.config`는 어떤 테스트도 건드리지 않는다.
+/// A fake file path used by parser tests. No test ever touches the real `~/.config`.
 let testFile = "config.yaml"
 
 func warning(_ path: String, _ kind: ConfigWarning.Kind, file: String = testFile) -> ConfigWarning {
     ConfigWarning(file: file, path: path, kind: kind)
 }
 
-/// 로더·시더 테스트가 주입하는 인메모리 파일시스템.
+/// The in-memory file system injected by loader and seeder tests.
 ///
-/// 테스트는 이것만 쓴다 — `FileManager`도 실제 `~/.config`도 등장하지 않는다.
-/// (테스트는 단일 스레드에서 돌고 seam 클로저가 `@Sendable`이라 `@unchecked`로 둔다.)
+/// Tests use only this — neither `FileManager` nor the real `~/.config` ever appears.
+/// (Tests run on a single thread and the seam closures are `@Sendable`, hence `@unchecked`.)
 final class InMemoryFileSystem: @unchecked Sendable {
-    /// 절대 경로 → 내용.
+    /// Absolute path → contents.
     var files: [String: String]
-    /// 존재하는 디렉터리 경로. 시더가 만든 것도 여기 쌓인다.
+    /// Existing directory paths. Directories the seeder creates accumulate here too.
     var directories: Set<String>
-    /// 쓰기를 실패시킬 경로 (쓰기 실패 경로 테스트용).
+    /// Paths whose writes are made to fail (for testing the write-failure path).
     var unwritablePaths: Set<String> = []
 
     init(files: [String: String] = [:], directories: Set<String> = []) {

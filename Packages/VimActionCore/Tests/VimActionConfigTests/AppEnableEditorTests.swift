@@ -2,8 +2,8 @@ import Testing
 
 @testable import VimActionConfig
 
-/// 번들 `VimAction/BundledConfig/config.yaml`의 실물 — 헤더 주석·섹션 주석·후행 주석이
-/// 전부 들어 있어, 편집이 사용자 파일의 서식을 건드리지 않는지를 실전 형태로 검증한다.
+/// The real bundled `VimAction/BundledConfig/config.yaml` — it has header comments, section comments and trailing
+/// comments, so it checks in a real-world shape that editing never touches the formatting of the user's file.
 private let bundledConfig = """
     # VimAction — per-app on/off (bundle id -> bool map).
     # Apps not listed here are on by default. To find an app's bundle id:
@@ -17,9 +17,9 @@ private let bundledConfig = """
 
     """
 
-/// 값 토큰만 갈아 끼우는 경로 — 나머지 바이트가 한 글자도 바뀌면 안 된다.
+/// The path that swaps only the value token — not a single other byte may change.
 struct AppEnableValueReplacementTests {
-    @Test("기존 항목은 값 토큰만 바뀐다")
+    @Test("an existing entry changes only its value token")
     func replacesValueToken() {
         let yaml = """
             apps:
@@ -37,7 +37,7 @@ struct AppEnableValueReplacementTests {
                 """)
     }
 
-    @Test("후행 주석·들여쓰기·파일 안의 다른 주석이 전부 보존된다")
+    @Test("trailing comments, indentation and other comments in the file are all preserved")
     func preservesCommentsAndIndentation() {
         let edited = settingAppEnabled(
             in: bundledConfig, bundleID: "com.todesktop.230313mzl4w4u92", enabled: true)
@@ -49,14 +49,14 @@ struct AppEnableValueReplacementTests {
                     with: "  com.todesktop.230313mzl4w4u92: true # Cursor"))
     }
 
-    @Test("값 앞뒤 공백도 원문 그대로 둔다")
+    @Test("whitespace around the value is also left as in the original")
     func preservesSpacingAroundValue() {
         #expect(
             settingAppEnabled(in: "apps:\n  com.a:   false   # note\n", bundleID: "com.a", enabled: true)
                 == "apps:\n  com.a:   true   # note\n")
     }
 
-    @Test("값이 비어 있던 줄은 값이 채워진다")
+    @Test("a line with an empty value gets the value filled in")
     func fillsInMissingValue() {
         #expect(
             settingAppEnabled(in: "apps:\n  com.a:\n", bundleID: "com.a", enabled: false)
@@ -66,15 +66,15 @@ struct AppEnableValueReplacementTests {
                 == "apps:\n  com.a: false # note\n")
     }
 
-    @Test("이미 같은 값이면 텍스트가 한 글자도 바뀌지 않는다")
+    @Test("if the value is already the same, the text does not change by a single character")
     func isIdempotent() {
         #expect(settingAppEnabled(in: bundledConfig, bundleID: "com.microsoft.VSCode", enabled: false) == bundledConfig)
     }
 }
 
-/// 항목이 없을 때의 삽입 경로.
+/// The insertion path for when the entry is missing.
 struct AppEnableInsertionTests {
-    @Test("블록의 마지막 항목 뒤에 삽입하고 들여쓰기를 상속한다")
+    @Test("inserts after the block's last entry and inherits its indentation")
     func insertsAfterLastEntry() {
         let yaml = """
             apps:
@@ -91,22 +91,22 @@ struct AppEnableInsertionTests {
                 """)
     }
 
-    @Test("블록이 비어 있으면 2칸 들여쓰기로 첫 항목이 된다")
+    @Test("if the block is empty, the entry becomes the first with 2-space indentation")
     func insertsIntoEmptyBlock() {
         #expect(
             settingAppEnabled(in: "apps:\n", bundleID: "com.a", enabled: false)
                 == "apps:\n  com.a: false\n")
     }
 
-    @Test("빈 줄·주석 줄은 블록을 끊지 않는다 — 삽입은 마지막 항목 뒤다")
+    @Test("blank lines and comment lines do not end the block — insertion goes after the last entry")
     func blankAndCommentLinesDoNotEndTheBlock() {
         let yaml = """
             apps:
               com.a: false
 
-              # 다음 앱은 나중에
+              # next app later
               com.b: true
-            # 파일 끝 주석
+            # end-of-file comment
             """
 
         #expect(
@@ -114,14 +114,14 @@ struct AppEnableInsertionTests {
                 apps:
                   com.a: false
 
-                  # 다음 앱은 나중에
+                  # next app later
                   com.b: true
                   com.new: false
-                # 파일 끝 주석
+                # end-of-file comment
                 """)
     }
 
-    @Test("주석 안의 유사 항목 줄은 매칭되지 않는다")
+    @Test("an entry-like line inside a comment does not match")
     func commentedOutEntryIsNotAMatch() {
         let yaml = """
             apps:
@@ -140,7 +140,7 @@ struct AppEnableInsertionTests {
                 """)
     }
 
-    @Test("apps 뒤에 다른 최상위 키가 있어도 블록 안에 삽입한다")
+    @Test("inserts inside the block even when another top-level key follows apps")
     func insertsBeforeNextTopLevelKey() {
         let yaml = """
             apps:
@@ -162,19 +162,19 @@ struct AppEnableInsertionTests {
     }
 }
 
-/// `apps:` 키 자체가 없을 때 — 파일 끝에 블록을 추가한다.
+/// When the `apps:` key itself is missing — a block is appended at the end of the file.
 struct AppEnableBlockAppendTests {
-    @Test("apps 키가 없으면 파일 끝에 블록을 추가한다 — 기존 내용은 그대로")
+    @Test("if there is no apps key, a block is appended at the end of the file — existing content unchanged")
     func appendsBlockWhenAppsIsMissing() {
         let yaml = """
-            # 내 설정
+            # my settings
             other: 1
 
             """
 
         #expect(
             settingAppEnabled(in: yaml, bundleID: "com.a", enabled: false) == """
-                # 내 설정
+                # my settings
                 other: 1
 
                 apps:
@@ -183,23 +183,23 @@ struct AppEnableBlockAppendTests {
                 """)
     }
 
-    @Test("빈 파일이면 블록만 남는다")
+    @Test("an empty file is left with only the block")
     func appendsBlockToEmptyFile() {
         #expect(settingAppEnabled(in: "", bundleID: "com.a", enabled: false) == "apps:\n  com.a: false")
         #expect(settingAppEnabled(in: "\n", bundleID: "com.a", enabled: false) == "apps:\n  com.a: false\n")
     }
 
-    @Test("주석뿐인 파일 뒤에도 블록이 붙는다")
+    @Test("a block is appended even after a comment-only file")
     func appendsAfterCommentOnlyFile() {
         #expect(
-            settingAppEnabled(in: "# 아직 아무것도 없음\n", bundleID: "com.a", enabled: true)
-                == "# 아직 아무것도 없음\n\napps:\n  com.a: true\n")
+            settingAppEnabled(in: "# nothing here yet\n", bundleID: "com.a", enabled: true)
+                == "# nothing here yet\n\napps:\n  com.a: true\n")
     }
 }
 
-/// `nil` = "안전하게 손대지 않음". 호출자는 파일 열기로 폴백한다.
+/// `nil` = "safely left untouched". The caller falls back to opening the file.
 struct AppEnableRefusalTests {
-    @Test("중복 키가 있는 파일은 손대지 않는다")
+    @Test("a file with duplicate keys is left untouched")
     func refusesDuplicateKeys() {
         #expect(
             settingAppEnabled(in: "apps:\n  com.a: false\n  com.a: true\n", bundleID: "com.b", enabled: false)
@@ -209,28 +209,28 @@ struct AppEnableRefusalTests {
                 == nil)
     }
 
-    @Test("인용이 필요한 bundle id는 손대지 않는다", arguments: [
+    @Test("a bundle id that needs quoting is left untouched", arguments: [
         "com.a b", "has:colon", "#hash", "", "- dash", "id#note", "\"quoted\"",
     ])
     func refusesBundleIDsNeedingQuotes(_ bundleID: String) {
         #expect(settingAppEnabled(in: "apps:\n  com.a: false\n", bundleID: bundleID, enabled: false) == nil)
     }
 
-    @Test("flow 형태 apps는 손대지 않는다 — 줄을 끼워 넣을 수 없다")
+    @Test("flow-style apps is left untouched — a line cannot be slipped in")
     func refusesFlowMapping() {
         #expect(settingAppEnabled(in: "apps: {}\n", bundleID: "com.a", enabled: false) == nil)
         #expect(
             settingAppEnabled(in: "apps: {com.a: false}\n", bundleID: "com.a", enabled: true) == nil)
     }
 
-    @Test("이미 무효한 파일은 손대지 않는다 — 고칠 대상이 아니라 사용자가 열어 봐야 할 파일이다")
+    @Test("an already invalid file is left untouched — it is not ours to fix; the user has to open it")
     func refusesAlreadyBrokenFile() {
         #expect(settingAppEnabled(in: "apps: [broken\n", bundleID: "com.a", enabled: false) == nil)
     }
 }
 
-/// 편집 결과를 실제 파서로 되읽어 의미를 단언한다 — 순수 함수의 자가검증과 같은 계약이지만
-/// 여기서는 **의도한 값이 나오는지**(자가검증은 "의도와 다르면 nil인지")를 본다.
+/// Reads the edit result back with the real parser and asserts its meaning — the same contract as the pure function's
+/// self-verification, but here it checks that **the intended value comes out** (self-verification checks "nil if not as intended").
 struct AppEnableRoundTripTests {
     struct Case: Sendable, CustomTestStringConvertible {
         let name: String
@@ -242,16 +242,16 @@ struct AppEnableRoundTripTests {
     }
 
     static let cases: [Case] = [
-        Case(name: "기존 항목 교체", yaml: "apps:\n  com.a: true\n", bundleID: "com.a", enabled: false),
-        Case(name: "형제 옆에 신규 삽입", yaml: "apps:\n  com.a: true\n", bundleID: "com.b", enabled: false),
-        Case(name: "빈 블록", yaml: "apps:\n", bundleID: "com.a", enabled: false),
-        Case(name: "apps 키 부재", yaml: "other: 1\n", bundleID: "com.a", enabled: false),
-        Case(name: "빈 파일", yaml: "", bundleID: "com.a", enabled: true),
-        Case(name: "번들 config 교체", yaml: bundledConfig, bundleID: "com.microsoft.VSCode", enabled: true),
-        Case(name: "번들 config 삽입", yaml: bundledConfig, bundleID: "com.tinyspeck.slackmacgap", enabled: false),
+        Case(name: "replace existing entry", yaml: "apps:\n  com.a: true\n", bundleID: "com.a", enabled: false),
+        Case(name: "insert new entry next to a sibling", yaml: "apps:\n  com.a: true\n", bundleID: "com.b", enabled: false),
+        Case(name: "empty block", yaml: "apps:\n", bundleID: "com.a", enabled: false),
+        Case(name: "apps key missing", yaml: "other: 1\n", bundleID: "com.a", enabled: false),
+        Case(name: "empty file", yaml: "", bundleID: "com.a", enabled: true),
+        Case(name: "bundled config replace", yaml: bundledConfig, bundleID: "com.microsoft.VSCode", enabled: true),
+        Case(name: "bundled config insert", yaml: bundledConfig, bundleID: "com.tinyspeck.slackmacgap", enabled: false),
     ]
 
-    @Test("편집 결과는 GlobalConfigParser로 의도대로 읽힌다", arguments: cases)
+    @Test("the edit result reads as intended through GlobalConfigParser", arguments: cases)
     func roundTripsThroughTheParser(_ testCase: Case) throws {
         let edited = try #require(
             settingAppEnabled(in: testCase.yaml, bundleID: testCase.bundleID, enabled: testCase.enabled))
@@ -259,31 +259,31 @@ struct AppEnableRoundTripTests {
         let after = GlobalConfigParser.parse(edited, file: testFile)
 
         #expect(after.error == nil)
-        // 형제 항목은 하나도 바뀌지 않고, 대상만 의도한 값이 된다.
+        // Not a single sibling entry changes; only the target gets the intended value.
         var expected = before.value?.apps ?? [:]
         expected[testCase.bundleID] = testCase.enabled
         #expect(after.value?.apps == expected)
     }
 
-    @Test("후행 개행 유무가 보존된다 — 교체·삽입·블록 추가 전부")
+    @Test("presence or absence of a trailing newline is preserved — for replace, insert and block append alike")
     func preservesTrailingNewline() {
         for (yaml, bundleID) in [
-            ("apps:\n  com.a: true", "com.a"),  // 값 교체
-            ("apps:\n  com.a: true", "com.b"),  // 마지막 항목 뒤 삽입
-            ("other: 1", "com.a"),  // 파일 끝 블록 추가
+            ("apps:\n  com.a: true", "com.a"),  // value replacement
+            ("apps:\n  com.a: true", "com.b"),  // insert after the last entry
+            ("other: 1", "com.a"),  // block append at end of file
         ] {
             #expect(
                 settingAppEnabled(in: yaml, bundleID: bundleID, enabled: false)?.hasSuffix("\n")
-                    == false, "원문에 후행 개행이 없으면 결과에도 없다")
+                    == false, "no trailing newline in the original means none in the result")
             #expect(
                 settingAppEnabled(in: yaml + "\n", bundleID: bundleID, enabled: false)?
-                    .hasSuffix("\n") == true, "있으면 그대로 있다")
+                    .hasSuffix("\n") == true, "if there is one, it stays")
         }
     }
 }
 
 extension String {
-    /// 픽스처 단언용 — 딱 한 줄만 바뀌었음을 표현한다.
+    /// For fixture assertions — expresses that exactly one line changed.
     fileprivate func replacingLine(_ line: String, with replacement: String) -> String {
         split(separator: "\n", omittingEmptySubsequences: false)
             .map { String($0) == line ? replacement : String($0) }

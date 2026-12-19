@@ -5,34 +5,41 @@
 
 import CoreGraphics
 
-/// 모드 인디케이터 오버레이의 배치 계산 — **순수 계층**이다. AppKit도 AX도 부르지 않고
-/// `CGRect`/`CGSize`만 주고받으며, 화면 구성은 호출자가 frame 배열로 넘긴다.
+/// Placement computation for the mode indicator overlay — a **pure layer**. It calls neither
+/// AppKit nor AX and exchanges only `CGRect`/`CGSize`; the caller passes the screen configuration
+/// as an array of frames.
 ///
-/// 분리한 이유는 테스트 가능성이다: 사다리·배치·클램프·좌표 변환은 실기기 디스플레이
-/// 구성과 AX 응답에 의존하지 않는 표 검증 대상인데, `NSScreen`을 직접 읽으면 테스트가
-/// 그것을 돌린 머신의 디스플레이 배치에 묶인다 (`MenuBarIndicator.resolve`·
-/// `AXTrustVerdict.extentIsVisible`와 같은 부류의 순수 함수).
+/// It is separated for testability: the ladder, placement, clamping and coordinate conversion are
+/// table-verification targets that do not depend on the real device's display configuration or AX
+/// responses, but reading `NSScreen` directly would tie tests to the display arrangement of the
+/// machine running them (pure functions of the same kind as `MenuBarIndicator.resolve` and
+/// `AXTrustVerdict.extentIsVisible`).
 nonisolated enum ModeIndicatorLayout {
-    /// 캐럿 단 알약이 캐럿 아래에 뜰 때의 간격 (스파이크 값).
+    /// Gap when a caret-rung pill appears below the caret (spike value).
     private static let caretGap: CGFloat = 4
-    /// 요소 단 배지가 요소 위쪽 바깥에 뜰 때의 간격.
+    /// Gap when an element-rung badge appears outside above the element.
     private static let elementGap: CGFloat = 4
-    /// 창 단 배지가 창 안쪽 오른쪽 위에 붙을 때의 인셋 (오른쪽, 위).
+    /// Inset when a window-rung badge attaches inside the window's top-right (right, top).
     private static let windowInset = (horizontal: CGFloat(12), vertical: CGFloat(6))
-    /// 테두리(창·화면)의 선 굵기. 패널이 그릴 때도 이 값을 읽는다 — 라벨 인셋이 선 굵기에서
-    /// 파생되므로 두 값이 따로 살면 라벨이 선에 겹친다.
+    /// Stroke width of the border (window, screen). The panel reads this value when drawing too —
+    /// the label inset derives from the stroke width, so if the two values lived separately the
+    /// label would overlap the stroke.
     static let borderStrokeWidth: CGFloat = 4
-    /// 테두리의 모서리 라벨이 테두리 안쪽 모서리에서 떨어지는 거리 (선 굵기 + 여백).
+    /// Distance of the border's corner label from the border's inner corner (stroke width +
+    /// margin).
     private static let borderLabelInset: CGFloat = borderStrokeWidth + 8
 
-    /// 화면 하나 (전부 AppKit 좌표). **고르는 축과 놓는 축이 다르다**: `frame`은 앵커가 어느
-    /// 디스플레이에 속하는지 판정하고, `visibleFrame`은 알약을 실제로 놓을 수 있는 범위다.
+    /// One screen (all AppKit coordinates). **The axis for choosing and the axis for placing
+    /// differ**: `frame` decides which display an anchor belongs to, and `visibleFrame` is the
+    /// range where the pill can actually be placed.
     ///
-    /// 두 축을 가른 이유는 메뉴바 띠다. 텍스트 뷰가 창 전체인 앱(TextEdit)을 최대화하면
-    /// "요소 위쪽 바깥" 규칙이 알약을 화면 맨 위, 즉 **메뉴바·노치 뒤**로 보낸다 — 그래서
-    /// 앉히는 범위는 `visibleFrame`이어야 한다. 반대로 포함 판정까지 `visibleFrame`으로 하면
-    /// 메뉴바 띠 안에 있는 앵커가 자기 디스플레이를 못 찾고 주 화면으로 떨어져 알약이 화면
-    /// 하나만큼 튄다. 호출자가 메인에서 `NSScreen`을 읽어 채운다.
+    /// The two axes are split because of the menu bar strip. When an app whose text view is the
+    /// whole window (TextEdit) is maximized, the "outside above the element" rule sends the pill to
+    /// the very top of the screen, that is, **behind the menu bar and the notch** — so the placing
+    /// range must be `visibleFrame`. Conversely, if containment were also checked with
+    /// `visibleFrame`, an anchor inside the menu bar strip would not find its own display and would
+    /// fall back to the main screen, making the pill jump by a whole screen. The caller fills it by
+    /// reading `NSScreen` on main.
     struct Screen: Sendable, Equatable {
         var frame: CGRect
         var visibleFrame: CGRect
@@ -43,9 +50,10 @@ nonisolated enum ModeIndicatorLayout {
         }
     }
 
-    /// 기하 리더가 읽어 오는 것 — **AX 좌표계**(좌상단 원점, y는 아래로 증가)의 rect들이다.
-    /// `caret`은 flash가 있는 요청에서만 읽힌다 — 배지만 다시 놓는 앵커 이벤트는 `nil`로 온다.
-    /// `window`는 요소가 쓸 만하지 않을 때, 그리고 창 테두리 스타일의 요청에서 읽힌다.
+    /// What the geometry reader reads — rects in the **AX coordinate system** (top-left origin, y
+    /// growing downward). `caret` is read only for requests with a flash — anchor events that only
+    /// re-place the badge come with `nil`. `window` is read when the element is not usable, and for
+    /// window-border-style requests.
     struct Anchors: Sendable, Equatable {
         var element: CGRect?
         var window: CGRect?
@@ -58,8 +66,8 @@ nonisolated enum ModeIndicatorLayout {
         }
     }
 
-    /// 사다리가 고른 한 단. 배치 규칙이 단마다 다르기 때문에 rect만이 아니라 **어느 단인지**가
-    /// 결과에 남아야 한다.
+    /// One rung chosen by the ladder. The placement rule differs per rung, so the result must keep
+    /// **which rung** it is, not just the rect.
     enum Anchor: Equatable {
         case caret(CGRect)
         case element(CGRect)
@@ -72,25 +80,29 @@ nonisolated enum ModeIndicatorLayout {
         }
     }
 
-    /// 사다리의 첫 단 — **묻는 알약에 따라 다르다.** flash는 `caretFirst`(캐럿 → 요소 → 창),
-    /// 상시 배지는 `elementFirst`(요소 → 창)다.
+    /// The first rung of the ladder — **depends on which pill is asking.** The flash uses
+    /// `caretFirst` (caret → element → window), the persistent badge `elementFirst` (element →
+    /// window).
     ///
-    /// 배지가 캐럿을 따라다니지 않는 것이 결정이다: 따라다니려면 키마다(그리고 관측되지 않는
-    /// 마우스 스크롤마다) AX를 다시 읽어야 하고, 안 읽으면 배지가 엉뚱한 자리에 남는다. 1초 뒤
-    /// 사라지는 flash에는 그 드리프트가 없어 캐럿을 쓸 수 있다
-    /// (`20260906_mode-indicator-anchor-ladder.md`). 알약 이름(flash/badge)이
-    /// 아니라 첫 단 이름인 것은 `ModeIndicatorStyle`과 케이스 이름이 겹치지 않게 하기 위해서다.
+    /// The badge not following the caret is a decision: following it would mean re-reading AX on
+    /// every key (and on every unobserved mouse scroll), and without re-reading the badge stays in
+    /// the wrong place. A flash that disappears after 1 second has no such drift, so it can use the
+    /// caret (`20260906_mode-indicator-anchor-ladder.md`). The cases are named after the first rung
+    /// rather than the pill (flash/badge) so the case names do not collide with
+    /// `ModeIndicatorStyle`.
     enum Ladder {
         case caretFirst
         case elementFirst
     }
 
-    /// 앵커 사다리 — 위 단이 실패하면 다음 단으로 내려간다. 마지막은 "없음"이다.
+    /// The anchor ladder — when a rung fails, go down to the next. The last one is "none".
     ///
-    /// **면적이 있는 rect만 한 단으로 인정한다**: 요소가 0×0(또는 음수)을 보고하는 앱이 있고,
-    /// 그런 rect에 배지를 붙이면 화면 구석에 떠 있는 것처럼 보인다. 이 판정을 리더가 아니라
-    /// 여기 두는 것이 계약이다 — 리더는 AX가 답한 것을 그대로 옮기고, 무엇이 쓸 만한
-    /// 앵커인지는 순수 계층이 정해야 표로 검증된다. 캐럿 단의 유효성(`isUsableCaret`)도 같다.
+    /// **Only rects with area count as a rung**: some apps report the element as 0×0 (or
+    /// negative), and a badge attached to such a rect looks like it floats in a corner of the
+    /// screen. Keeping this check here rather than in the reader is the contract — the reader
+    /// passes on what AX answered as is, and only if the pure layer decides what is a usable
+    /// anchor can it be verified as a table. The caret rung's validity (`isUsableCaret`) is the
+    /// same.
     static func anchor(_ anchors: Anchors, for ladder: Ladder) -> Anchor? {
         if case .caretFirst = ladder, let caret = anchors.caret,
             isUsableCaret(caret, element: anchors.element)
@@ -102,37 +114,42 @@ nonisolated enum ModeIndicatorLayout {
         return nil
     }
 
-    /// 배지를 붙일 만한 rect인가. **이 규칙의 유일한 소유자다** — 기하 리더도 이것으로
-    /// "요소가 답했으니 창은 안 읽어도 된다"를 판정하므로, 두 벌이 되면 리더가 건너뛴 읽기를
-    /// 사다리가 필요로 하는 어긋남이 생긴다.
+    /// Whether a rect is fit to attach a badge to. **The only owner of this rule** — the geometry
+    /// reader also uses it to decide "the element answered, so the window need not be read", so if
+    /// it existed twice, the ladder could need a read the reader skipped.
     static func isUsable(_ rect: CGRect) -> Bool {
         rect.width > 0 && rect.height > 0
     }
 
-    /// 캐럿 rect를 한 단으로 인정하는가. `isUsable`과 같은 계약이다 — 리더가 캐럿 변형
-    /// 셋(`(loc,1)` → `(loc-1,1)` → 텍스트 마커)을 차례로 시도하며 다음 변형으로 넘어갈지를
-    /// 이것으로 판정하므로, 규칙은 여기 한 벌이다.
+    /// Whether a caret rect counts as a rung. The same contract as `isUsable` — the reader tries
+    /// three caret variants in turn (`(loc,1)` → `(loc-1,1)` → text marker) and uses this to decide
+    /// whether to move on to the next variant, so there is one copy of the rule, here.
     ///
-    /// - **높이만 있으면 된다** — Slack 컴포저는 캐럿을 0×18로 보고하고 그것이 정확한 캐럿이다.
-    /// - **요소 rect와 같으면 아니다** — 마커 경로는 선택이 내용 끝에 있으면 캐럿 대신 요소
-    ///   전체 rect로 퇴화한다 (Chromium 실측).
-    /// - **요소 rect가 쓸 만하면 그 안에 걸쳐야 한다** — 스크롤로 시야 밖에 나간 캐럿이나
-    ///   쓰레기값이 입력칸 밖에 떠 있으면 안 된다. `CGRect.intersects`는 폭 0 rect에도
-    ///   참을 돌려준다 (이 플랫폼에서 확인).
+    /// - **Height alone is enough** — Slack's composer reports the caret as 0×18, and that is the
+    ///   exact caret.
+    /// - **Not if it equals the element rect** — when the selection is at the end of the content,
+    ///   the marker path degenerates to the whole element rect instead of the caret (measured on
+    ///   Chromium).
+    /// - **If the element rect is usable, it must lie within it** — a caret scrolled out of view or
+    ///   a garbage value must not float outside the input field. `CGRect.intersects` returns true
+    ///   even for a zero-width rect (confirmed on this platform).
     static func isUsableCaret(_ caret: CGRect, element: CGRect?) -> Bool {
         guard caret.height > 0, caret != element else { return false }
         guard let element, isUsable(element) else { return true }
         return caret.intersects(element)
     }
 
-    /// 단별 배지 배치 (AX 좌표계).
+    /// Badge placement per rung (AX coordinate system).
     ///
-    /// - 캐럿 단: 캐럿 **바로 아래**, 왼쪽 정렬 — macOS가 입력 소스 전환 때 캐럿 아래에 띄우는
-    ///   인디케이터와 같은 자리다. 줄 첫머리에서는 `(loc-1,1)`이 개행 문자라 rect가 이전 줄
-    ///   끝에 있어 알약도 거기 뜬다 — 실측에서 수용한 quirk이고 특별 취급하지 않는다.
-    /// - 요소 단: 요소 **바깥 오른쪽 위** — 오른쪽 모서리에 맞추고 요소 top 위로 띄운다.
-    ///   텍스트 영역 안에 겹치면 사용자가 쓰고 있는 글자를 가린다.
-    /// - 창 단: 창 **안쪽 오른쪽 위** — 창 밖으로 나가면 어느 창의 상태인지 읽히지 않는다.
+    /// - Caret rung: **right below** the caret, left-aligned — the same spot as the indicator macOS
+    ///   shows below the caret when switching input sources. At the start of a line, `(loc-1,1)`
+    ///   is the newline character, so the rect is at the end of the previous line and the pill
+    ///   appears there too — a quirk accepted after measurement, not special-cased.
+    /// - Element rung: **outside, top-right** of the element — aligned to the right edge and lifted
+    ///   above the element's top. Overlapping the text area would cover the characters the user is
+    ///   typing.
+    /// - Window rung: **inside, top-right** of the window — outside the window it would be
+    ///   unreadable which window's state it is.
     static func badgeFrameInAXSpace(anchor: Anchor, size: CGSize) -> CGRect {
         switch anchor {
         case .caret(let caret):
@@ -152,42 +169,47 @@ nonisolated enum ModeIndicatorLayout {
         }
     }
 
-    /// AX(좌상단 원점) → AppKit(좌하단 원점). **주 화면 높이 하나로 뒤집는 전역 변환**이며,
-    /// 주 디스플레이 왼쪽에 붙은 보조 디스플레이(AX x 음수)에서도 픽셀 정렬이 맞음이
-    /// 실측됐다 — 디스플레이별 개별 변환은 필요 없다
-    /// (`20260906_mode-indicator-anchor-ladder.md`).
+    /// AX (top-left origin) → AppKit (bottom-left origin). **A global conversion that flips by the
+    /// main screen's height alone**, measured to be pixel-aligned even on a secondary display
+    /// attached to the left of the main display (negative AX x) — no per-display conversion is
+    /// needed (`20260906_mode-indicator-anchor-ladder.md`).
     static func flip(_ rect: CGRect, primaryScreenMaxY: CGFloat) -> CGRect {
         CGRect(
             x: rect.minX, y: primaryScreenMaxY - rect.maxY,
             width: rect.width, height: rect.height)
     }
 
-    /// 앵커가 속한 화면 — 판정 축은 `frame`이다 (`Screen` 주석의 메뉴바 띠 사유). 클램프와
-    /// 화면 테두리가 같은 규칙으로 화면을 고르도록 한 자리에 둔다.
+    /// The screen the anchor belongs to — the check axis is `frame` (the menu bar strip reason in
+    /// the `Screen` comment). Kept in one place so the clamp and the screen border choose the
+    /// screen by the same rule.
     private static func screen(near anchor: CGRect, in screens: [Screen]) -> Screen? {
         screens.first { $0.frame.intersects(anchor) }
     }
 
-    /// 알약을 **앵커가 있는 화면의 `visibleFrame`** 안으로 민다 (전부 AppKit 좌표).
+    /// Pushes the pill into **the `visibleFrame` of the screen the anchor is on** (all AppKit
+    /// coordinates).
     ///
-    /// 주 화면 기준이 아닌 것이 요점이다: 보조 디스플레이의 창 모서리에 있는 앵커를 주 화면으로
-    /// 클램프하면 알약이 앵커에서 화면 하나만큼 떨어진 곳에 뜬다. 앵커와 겹치는 화면이 없으면
-    /// (앵커가 화면 밖) 알약과 겹치는 화면, 그것도 없으면 주 화면으로 내려간다.
+    /// Not using the main screen is the point: clamping an anchor at a window corner on a secondary
+    /// display to the main screen would make the pill appear a whole screen away from the anchor.
+    /// If no screen overlaps the anchor (the anchor is off screen), it falls back to the screen
+    /// overlapping the pill, and failing that, the main screen.
     ///
-    /// **화면 선택은 세 단 전부 `frame` 축이고, 미는 범위만 `visibleFrame`이다** —
-    /// `Screen` 주석의 메뉴바 띠 사유 참고.
+    /// **Screen selection is on the `frame` axis in all three rungs; only the pushing range is
+    /// `visibleFrame`** — see the menu bar strip reason in the `Screen` comment.
     static func clamp(_ frame: CGRect, nearAnchor anchor: CGRect, screens: [Screen]) -> CGRect {
         guard
             let screen = screen(near: anchor, in: screens)
                 ?? screens.first(where: { $0.frame.intersects(frame) }) ?? screens.first
         else {
-            // 화면 목록이 비는 것은 실기기에서 일어나지 않지만, 순수 함수라 답이 정의돼야 한다.
+            // An empty screen list does not happen on a real device, but this is a pure function,
+            // so the answer must be defined.
             return frame
         }
         return clamp(frame, into: screen.visibleFrame)
     }
 
-    /// rect를 `bounds` 안으로 민다 — `bounds`가 rect보다 작으면 왼쪽·아래 변에 맞춘다.
+    /// Pushes the rect into `bounds` — when `bounds` is smaller than the rect, aligns to the left
+    /// and bottom edges.
     private static func clamp(_ rect: CGRect, into bounds: CGRect) -> CGRect {
         CGRect(
             x: min(max(rect.minX, bounds.minX), max(bounds.maxX - rect.width, bounds.minX)),
@@ -195,12 +217,14 @@ nonisolated enum ModeIndicatorLayout {
             width: rect.width, height: rect.height)
     }
 
-    /// 컨트롤러가 부르는 알약 배치의 단일 진입점 — 사다리 → 배치 → 좌표 변환 → 클램프.
-    /// 앵커가 없으면 `nil`이고, 그때 오버레이는 표시하지 않는다 (사다리의 마지막 단 "없음").
+    /// The single entry point for pill placement called by the controller — ladder → placement →
+    /// coordinate conversion → clamp. `nil` when there is no anchor, and then the overlay is not
+    /// shown (the ladder's last rung, "none").
     ///
-    /// `screens`·`primaryScreenMaxY`는 호출자가 메인에서 `NSScreen`을 읽어 넘긴다.
-    /// `primaryScreenMaxY`는 **`frame`의 maxY**다 — 좌표계를 뒤집는 기준이지 배치 범위가
-    /// 아니라서, 여기에 `visibleFrame`을 넣으면 전 좌표가 메뉴바 높이만큼 밀린다.
+    /// The caller reads `NSScreen` on main and passes `screens` and `primaryScreenMaxY`.
+    /// `primaryScreenMaxY` is **`frame`'s maxY** — it is the reference for flipping the coordinate
+    /// system, not a placement range, so passing `visibleFrame` here would shift every coordinate
+    /// by the menu bar height.
     static func panelFrame(
         anchors: Anchors, ladder: Ladder, size: CGSize, screens: [Screen],
         primaryScreenMaxY: CGFloat
@@ -214,14 +238,16 @@ nonisolated enum ModeIndicatorLayout {
             screens: screens)
     }
 
-    /// 테두리 스타일(창·화면)의 배치 (전부 AppKit 화면 좌표). `frame`이 테두리 패널이 덮는
-    /// 범위이고 `labelFrame`이 그 안 오른쪽 위 모서리의 라벨 알약이다.
+    /// Placement of the border styles (window, screen) (all AppKit screen coordinates). `frame` is
+    /// the range the border panel covers, and `labelFrame` is the label pill in its inner top-right
+    /// corner.
     struct BorderLayout: Equatable {
         var frame: CGRect
         var labelFrame: CGRect
     }
 
-    /// 테두리 안쪽 오른쪽 위 모서리의 라벨 자리 — 창·화면 테두리가 같은 규칙이다.
+    /// The label spot in the border's inner top-right corner — the same rule for window and screen
+    /// borders.
     private static func borderLabelFrame(in frame: CGRect, labelSize: CGSize) -> CGRect {
         CGRect(
             x: frame.maxX - borderLabelInset - labelSize.width,
@@ -229,15 +255,18 @@ nonisolated enum ModeIndicatorLayout {
             width: labelSize.width, height: labelSize.height)
     }
 
-    /// 화면 테두리 배치 — 상시 배지의 사다리(요소 → 창)로 앵커를 고르고, **그 앵커가 속한
-    /// 디스플레이의 `visibleFrame`**을 두른다. 앵커가 없으면 배지와 마찬가지로 아무것도 없다.
+    /// Screen border placement — chooses the anchor with the persistent badge's ladder (element →
+    /// window) and surrounds **the `visibleFrame` of the display that anchor belongs to**. Without
+    /// an anchor there is nothing, as with the badge.
     ///
-    /// 화면은 앵커 rect로만 고른다 — AX를 더 읽지 않는다. 요소는 창 안에 있으므로 요소 단이든
-    /// 창 단이든 같은 디스플레이다. 겹치는 화면이 없으면 첫 화면으로 내려간다(클램프의 가운데
-    /// 단 "알약과 겹치는 화면"은 여기서 뜻이 없다 — 테두리 프레임이 곧 화면이다).
+    /// The screen is chosen by the anchor rect alone — no further AX reads. The element is inside
+    /// the window, so the element rung and the window rung are on the same display. If no screen
+    /// overlaps, it falls back to the first screen (the clamp's middle rung, "the screen
+    /// overlapping the pill", means nothing here — the border frame is the screen).
     ///
-    /// `frame`이 아니라 `visibleFrame`인 이유: `frame`을 두르면 위 변이 메뉴바 뒤에, 아래 변이
-    /// Dock 뒤에 숨어 테두리가 세 변짜리로 보인다. 라벨은 인셋만큼 안쪽이라 메뉴바와 겹치지 않는다.
+    /// Why `visibleFrame` and not `frame`: surrounding `frame` would hide the top edge behind the
+    /// menu bar and the bottom edge behind the Dock, making the border look three-sided. The label
+    /// sits inside by the inset, so it does not overlap the menu bar.
     static func screenBorderLayout(
         anchors: Anchors, labelSize: CGSize, screens: [Screen], primaryScreenMaxY: CGFloat
     ) -> BorderLayout? {
@@ -250,14 +279,17 @@ nonisolated enum ModeIndicatorLayout {
         return BorderLayout(frame: frame, labelFrame: borderLabelFrame(in: frame, labelSize: labelSize))
     }
 
-    /// 창 테두리 배치 — 사다리를 타지 않고 **포커스 창 rect 자체**를 두른다. 창이 없거나 면적이
-    /// 없으면 아무것도 없다. 폴백이 없는 것이 계약이다: "창 테두리"인데 요소나 화면을 두르면
-    /// 사용자가 고른 스타일이 아니다 (배지가 앵커 없을 때와 같은 답 "없음").
+    /// Window border placement — does not use the ladder and surrounds **the focused window's rect
+    /// itself**. With no window or no area, there is nothing. Having no fallback is the contract:
+    /// surrounding the element or the screen for a "window border" is not the style the user
+    /// picked (the same answer, "none", as the badge without an anchor).
     ///
-    /// 창 frame은 클램프하지 않는다 — 화면 밖으로 나간 창은 나간 만큼 테두리도 잘리는 것이
-    /// 맞다. 라벨은 두 번 민다: 앵커 화면의 `visibleFrame` 안으로(창의 오른쪽 위가 메뉴바 뒤나
-    /// 화면 밖이어도 라벨은 보이게), 그 다음 창 frame 안으로(라벨 폭에 인셋을 더한 것보다 좁은
-    /// 창에서 라벨이 패널 밖으로 나가면 패널 경계에서 잘린다 — 화면 클램프는 이것을 못 막는다).
+    /// The window frame is not clamped — a window that goes off screen should have its border cut
+    /// off by as much. The label is pushed twice: into the `visibleFrame` of the anchor's screen
+    /// (so the label stays visible even when the window's top-right is behind the menu bar or off
+    /// screen), and then into the window frame (in a window narrower than the label width plus the
+    /// inset, a label that goes outside the panel is cut at the panel's edge — the screen clamp
+    /// cannot prevent that).
     static func windowBorderLayout(
         anchors: Anchors, labelSize: CGSize, screens: [Screen], primaryScreenMaxY: CGFloat
     ) -> BorderLayout? {

@@ -6,15 +6,17 @@
 import Foundation
 import os
 
-/// 번들에 동봉된 기본 설정 파일 읽기 — `ConfigSeeder`는 `Bundle`을 모르므로 앱이
-/// 문자열로 꺼내 넘긴다. 원본은 `VimAction/BundledConfig/` 하위 yaml 3개다.
+/// Reads the default config files bundled with the app — `ConfigSeeder` does not know `Bundle`,
+/// so the app takes them out as strings and passes them in. The sources are the 3 yaml files
+/// under `VimAction/BundledConfig/`.
 ///
-/// 번들 기본값은 병합 계층이 아니라 **첫 실행 시딩용 초기 내용**이다
-/// (`20260802_config-files-user-owned-yaml.md`) — 런타임 동작은 항상
-/// `~/.config/vim-action/`의 사용자 파일만 읽는다.
+/// The bundled defaults are not a merge layer but **initial contents for first-launch seeding**
+/// (`20260802_config-files-user-owned-yaml.md`) — runtime behavior always reads only the user's
+/// files in `~/.config/vim-action/`.
 nonisolated enum BundledConfig {
-    /// 동봉 프로파일 대상 앱 — 설치 즉시 위험 해소(Slack의 Return=전송) + 프로파일
-    /// 작성 시의 실물 예시 문서 역할 (`20260802_config-files-user-owned-yaml.md`).
+    /// Apps with a bundled profile — removes a risk right after install (Slack's Return = send) +
+    /// serves as a real example document when writing a profile
+    /// (`20260802_config-files-user-owned-yaml.md`).
     static let profileBundleIDs = ["com.tinyspeck.slackmacgap", "notion.id"]
 
     static func config() -> String? {
@@ -31,13 +33,14 @@ nonisolated enum BundledConfig {
         return profiles
     }
 
-    /// 누락은 사용자 조건이 아니라 **패키징 버그**다 — 시딩이 조용히 빠지면 첫 실행
-    /// 기본 동작(off 목록·Slack 보호)이 통째로 사라지므로 error로 남긴다.
+    /// A missing resource is not a user condition but a **packaging bug** — if seeding silently
+    /// drops out, the first-launch default behavior (the off list, Slack protection) disappears
+    /// entirely, so it is logged as an error.
     private static func read(resource name: String) -> String? {
         guard let url = Bundle.main.url(forResource: name, withExtension: "yaml"),
             let contents = try? String(contentsOf: url, encoding: .utf8)
         else {
-            Logger.config.error("번들 기본 리소스 누락 — \(name, privacy: .public).yaml (패키징 버그)")
+            Logger.config.error("Bundled default resource missing — \(name, privacy: .public).yaml (packaging bug)")
             return nil
         }
         return contents

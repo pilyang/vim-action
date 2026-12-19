@@ -6,48 +6,50 @@
 import ApplicationServices
 import CoreGraphics
 
-/// 모드 인디케이터가 붙을 앵커의 AX 읽기. **컨트롤러의 전용 기하 큐 위에서만 불린다** —
-/// 메인·탭 콜백에서 AX를 부르지 않는다는 불변식은 이 경로에도 예외가 없다.
+/// AX reads of the anchors the mode indicator attaches to. **Called only on the controller's dedicated
+/// geometry queue** — the invariant that AX is never called from main or the tap callback has no
+/// exception on this path either.
 ///
-/// `pid`만 받는 것이 규칙이다: `AXUIElement`를 큐 경계로 넘기지 않으므로 비-`Sendable` 값이
-/// 격리를 건너는 일이 애초에 없고, 요소는 이 큐 위에서 만들어져 여기서만 쓰인다
-/// (`FocusedElementResolver.readFamily`와 같은 계약). 돌려주는 것은 rect뿐이다.
+/// Taking only a `pid` is the rule: no `AXUIElement` crosses the queue boundary, so no non-`Sendable`
+/// value ever crosses isolation, and elements are created on this queue and used only here (the same
+/// contract as `FocusedElementResolver.readFamily`). Only rects are returned.
 ///
-/// 타임아웃은 새로 정하지 않는다 — 요소·앱 요소 양쪽을 `AXRead`에서 받으므로 50ms 단일
-/// 상수가 그대로 상속된다.
+/// No new timeout is set — both the element and the application element come from `AXRead`, so the
+/// single 50ms constant is inherited as is.
 ///
-/// **비용**: 요소 rect(포커스 요소 조회·position·size)에, 요소가 쓸 만하지 않거나 창 테두리가
-/// 물었을 때 창(창 조회·position·size)이 더해진다. 캐럿은 `includesCaret`일 때만 읽고 최대
-/// 다섯 번(선택 범위·bounds 두 변형·마커 범위·마커 bounds)이라, 콜드 앱의 flash 한 번이 AX
-/// 왕복 최대 열한 번이다 — 창은 한 번만 읽으므로 이 최악치는 창 테두리 스타일에서도 같고, 그
-/// 스타일이 더하는 것은 요소가 쓸 만한 **정상 경로**의 창 왕복 셋이다.
+/// **Cost**: the element rect (focused element lookup, position, size), plus the window (window lookup,
+/// position, size) when the element is not usable or the window border asked. The caret is read only
+/// with `includesCaret`, at most five times (selection range, two bounds variants, marker range, marker
+/// bounds), so one flash in a cold app is at most eleven AX round trips — the window is read only once,
+/// so this worst case is the same with the window border style too; what that style adds is the three
+/// window round trips on the **normal path** where the element is usable.
 nonisolated enum ModeIndicatorGeometryReader {
-    /// 포커스 요소 rect·(필요하면) 포커스 창 rect·(flash면) 캐럿 rect를 한 번에 읽는다 (AX 좌표계).
+    /// Reads the focused element rect, the focused window rect (if needed) and the caret rect (for a
+    /// flash) in one go (AX coordinate space).
     ///
-    /// 어느 단이 실패하든 그 단만 `nil`이 되고 나머지는 그대로 살아 있다 — 사다리가 아래
-    /// 단으로 내려가는 것은 순수 계층(`ModeIndicatorLayout.anchor`)의 몫이라, 여기서는
-    /// "읽힌 것만 담는다".
+    /// Whichever rung fails, only that rung becomes `nil` and the rest stay intact — stepping down the
+    /// ladder is the pure layer's job (`ModeIndicatorLayout.anchor`), so here it "holds only what was read".
     ///
-    /// `includesCaret`은 **요청에 flash가 있을 때만** 참이다 — 캐럿은 flash만 쓰고(상시 배지는
-    /// 캐럿을 따라다니지 않는다), 앵커·사다리 이벤트의 배지 재배치는 캐럿 왕복 없이 오늘의
-    /// 비용에 머문다. 컨트롤러가 명시적으로 넘긴다 — 전역 상태로 두면 어느 읽기가 캐럿을
-    /// 물었는지 코드에서 보이지 않는다.
+    /// `includesCaret` is true **only when the request has a flash** — only the flash uses the caret (the
+    /// persistent badge does not follow the caret), and badge relocation on anchor and ladder events stays
+    /// at today's cost with no caret round trips. The controller passes it explicitly — as global state,
+    /// the code would not show which read asked for the caret.
     ///
-    /// `includesWindow`는 **창 테두리 스타일의 상시 표시가 있을 때만** 참이다 — 그 스타일은
-    /// 사다리가 아니라 창 rect 자체를 두르므로 요소가 쓸 만해도 창을 읽어야 한다. 캐럿과 같은
-    /// 이유로 컨트롤러가 명시적으로 넘긴다.
+    /// `includesWindow` is true **only when the window border style's persistent display is on** — that
+    /// style wraps the window rect itself rather than a ladder rung, so the window must be read even when
+    /// the element is usable. The controller passes it explicitly for the same reason as the caret.
     static func read(processID: pid_t, includesCaret: Bool, includesWindow: Bool)
         -> ModeIndicatorLayout.Anchors
     {
         let focused = AXRead.focusedElement(ofProcess: processID)
         let element = focused.flatMap(rect(of:))
-        // 요소 rect 다음이어야 한다 — 캐럿 유효성 판정이 요소 rect를 본다.
+        // Must come after the element rect — the caret validity check looks at the element rect.
         let caret = includesCaret ? focused.flatMap { caretRect(of: $0, within: element) } : nil
-        // 창은 한 번만, 창 테두리가 물었거나 요소가 쓸 만하지 않을 때만 읽는다. 요소가 답했으면
-        // 사다리가 어차피 요소를 고르므로 창을 안 읽어도 결과는 같고, 콜드 앱에서 AX 왕복
-        // 셋(창 조회·position·size)이 통째로 빠진다 — 요소가 쓸 만한 것이 실측표의 모든 앱에서
-        // 정상 경로다. 그래서 `window`가 `nil`인 것은 "읽기 실패"만이 아니라 "필요 없었다"일
-        // 수도 있다.
+        // The window is read once, and only when the window border asked or the element is not usable.
+        // If the element answered, the ladder picks the element anyway, so skipping the window gives the
+        // same result and saves all three AX round trips (window lookup, position, size) in a cold app —
+        // a usable element is the normal path for every app in the measurement table. So a `nil` `window`
+        // can mean "not needed", not only "read failed".
         let elementIsUsable = element.map(ModeIndicatorLayout.isUsable) ?? false
         let window =
             includesWindow || !elementIsUsable ? focusedWindowRect(processID: processID) : nil
@@ -64,19 +66,20 @@ nonisolated enum ModeIndicatorGeometryReader {
         return rect(of: value as! AXUIElement)
     }
 
-    /// 캐럿 rect — 아래 순서대로 시도하고 **첫 쓸 만한 것**에서 멈춘다
-    /// (`20260906_mode-indicator-anchor-ladder.md`). 쓸 만한지는 순수 계층의
-    /// `isUsableCaret`이 정한다 — 사다리와 같은 규칙이라야 리더가 넘긴 것을 사다리가 버리는
-    /// 어긋남이 없다.
+    /// Caret rect — tries the steps below in order and stops at **the first usable one**
+    /// (`20260906_mode-indicator-anchor-ladder.md`). Usability is decided by the pure layer's
+    /// `isUsableCaret` — only the same rule as the ladder avoids the mismatch of the ladder discarding
+    /// what the reader handed over.
     ///
-    /// 1. `AXSelectedTextRange`의 위치 `loc`에 `AXBoundsForRange (loc, 1)`.
-    /// 2. 안 되면 `(loc-1, 1)` — 문서 끝이다. **길이 0 범위는 쓰지 않는다**: AppKit이 한 줄 위
-    ///    rect를 돌려준다.
-    /// 3. 텍스트 마커 경로 — Electron contenteditable(Slack 컴포저)의 유일한 답이라 마지막이다.
+    /// 1. `AXBoundsForRange (loc, 1)` at the location `loc` of `AXSelectedTextRange`.
+    /// 2. Failing that, `(loc-1, 1)` — the document end. **Zero-length ranges are not used**: AppKit
+    ///    returns the rect one line up.
+    /// 3. The text marker path — the only answer for Electron contenteditable (the Slack composer), so it is last.
     ///
-    /// 문서 끝인지 미리 묻지 않는다(`AXNumberOfCharacters`) — "해 보고 물러나는" 편이 왕복
-    /// 하나가 적다. Chromium 브라우저(Chrome·Arc)는 셋 다 빈 값이라 조용히 `nil`이고, 사다리가
-    /// 요소 단으로 내려간다 (`AXEnhancedUserInterface`를 세우지 않는다 — 같은 결정 문서).
+    /// It does not ask in advance whether this is the document end (`AXNumberOfCharacters`) — "try, then
+    /// back off" costs one round trip less. Chromium browsers (Chrome, Arc) return empty values for all
+    /// three, so it is quietly `nil` and the ladder steps down to the element rung (`AXEnhancedUserInterface`
+    /// is not set — same decision document).
     private static func caretRect(of element: AXUIElement, within elementRect: CGRect?) -> CGRect? {
         func usable(_ rect: CGRect?) -> CGRect? {
             guard let rect, ModeIndicatorLayout.isUsableCaret(rect, element: elementRect) else {
@@ -98,8 +101,8 @@ nonisolated enum ModeIndicatorGeometryReader {
         return usable(boundsForTextMarkerRange(element))
     }
 
-    /// `AXBoundsForRange`는 **파라미터화 속성**이다 (`FocusedTextReader`의 `AXStringForRange`와
-    /// 같은 형태).
+    /// `AXBoundsForRange` is a **parameterized attribute** (same shape as `FocusedTextReader`'s
+    /// `AXStringForRange`).
     private static func boundsForRange(_ element: AXUIElement, location: Int, length: Int)
         -> CGRect?
     {
@@ -110,8 +113,8 @@ nonisolated enum ModeIndicatorGeometryReader {
                 element, kAXBoundsForRangeParameterizedAttribute as String, parameter))
     }
 
-    /// 텍스트 마커 경로. 마커 범위는 **불투명 CFType**이라 형 검사도 변환도 없이 그대로
-    /// 파라미터로 넘긴다 — 우리가 아는 것은 "이 앱이 준 값을 이 앱에 되돌려 준다"뿐이다.
+    /// The text marker path. The marker range is an **opaque CFType**, so it is passed as the parameter
+    /// as is, with no type check or conversion — all we know is "hand this app back the value it gave".
     private static func boundsForTextMarkerRange(_ element: AXUIElement) -> CGRect? {
         guard let marker = AXRead.copyValue(element, "AXSelectedTextMarkerRange") else {
             return nil
@@ -132,7 +135,7 @@ nonisolated enum ModeIndicatorGeometryReader {
         return axValue(value)
     }
 
-    /// `AXPosition` + `AXSize` → rect. 둘 중 하나라도 없으면 rect가 없다.
+    /// `AXPosition` + `AXSize` → rect. If either is missing there is no rect.
     private static func rect(of element: AXUIElement) -> CGRect? {
         guard let origin = copyPoint(element, kAXPositionAttribute as String),
             let size = copySize(element, kAXSizeAttribute as String)
@@ -142,11 +145,11 @@ nonisolated enum ModeIndicatorGeometryReader {
         return CGRect(origin: origin, size: size)
     }
 
-    /// `AXValue` 언랩 — 레포의 기존 세 곳(`AXTrustProber`의 `.cgSize`,
-    /// `FocusedTextReader`·`ViewportReader`의 `.cfRange`)과 같은 형태다. 실패는 전부 `nil`
-    /// 하나로 접는다: 소비자의 폴백이 "이 단을 건너뛴다" 하나뿐이라 에러코드로 갈라 봐야 쓸
-    /// 데가 없다 (`AXRead.copyValue`와 같은 규칙). 제네릭으로 묶지 않은 것은 `AXValueGetValue`가
-    /// 임의 `T`의 포인터를 받으면 경고가 나서다 — 네 벌이지만 각각 세 줄이다.
+    /// `AXValue` unwrapping — same shape as the three existing places in the repo (`AXTrustProber`'s
+    /// `.cgSize`, the `.cfRange` of `FocusedTextReader` and `ViewportReader`). Every failure folds into a
+    /// single `nil`: the consumer's only fallback is "skip this rung", so splitting by error code would
+    /// serve nothing (same rule as `AXRead.copyValue`). They are not merged into a generic because
+    /// `AXValueGetValue` warns when given a pointer to an arbitrary `T` — four copies, but three lines each.
     private static func copyPoint(_ element: AXUIElement, _ attribute: String) -> CGPoint? {
         guard let value = axValue(AXRead.copyValue(element, attribute)) else { return nil }
         var point = CGPoint.zero
@@ -175,8 +178,8 @@ nonisolated enum ModeIndicatorGeometryReader {
         return rect
     }
 
-    /// 속성 값이든 파라미터화 속성 값이든 `AXValue`인지 확인하고 캐스팅한다 — 형 검사 없이
-    /// 강제 캐스팅하면 엉뚱한 타입을 돌려주는 앱에서 크래시다.
+    /// Checks that an attribute value or parameterized attribute value is an `AXValue`, then casts — a
+    /// forced cast without the type check crashes on an app that returns the wrong type.
     private static func axValue(_ value: CFTypeRef?) -> AXValue? {
         guard let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
         return (value as! AXValue)

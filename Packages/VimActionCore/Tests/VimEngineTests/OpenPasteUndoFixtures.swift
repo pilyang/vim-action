@@ -2,48 +2,48 @@ import Testing
 
 @testable import VimEngine
 
-/// Normal 모드 `o`/`O`(새 줄 열고 Insert), `p`/`P`(붙여넣기), `u`(네이티브 undo 위임) 픽스처.
+/// Fixtures for Normal mode `o`/`O` (open a new line and enter Insert), `p`/`P` (paste) and `u` (delegated to native undo).
 ///
-/// 출력 계약: 세 키의 카운트 정책이 서로 다르다 — `3o`는 무시(표현 불가, 3i 원칙),
-/// `3p`는 단일 액션의 count(한 편집 단위, 3x 규칙), `3u`는 반복 출력(`.move` 규칙).
+/// Output contract: the three keys have different count policies — `3o` ignores it (cannot be expressed, the 3i principle),
+/// `3p` is the count of a single action (one edit unit, the 3x rule), `3u` is repeated output (the `.move` rule).
 /// (decisions: 20260902_count-policy-expressibility.md)
 
 let openPasteUndoFixtures: [KeySequenceFixture] = [
-    // 기본 동작
+    // Basic behavior
     KeySequenceFixture(
-        "o → 아래 새 줄 열며 Insert 진입",
+        "o → open a new line below and enter Insert",
         startMode: .normal,
         steps: [step(.char("o"), .replace([.openLine(above: false)]))],
         finalMode: .insert
     ),
     KeySequenceFixture(
-        "O → 위 새 줄 열며 Insert 진입",
+        "O → open a new line above and enter Insert",
         startMode: .normal,
         steps: [step(.char("O"), .replace([.openLine(above: true)]))],
         finalMode: .insert
     ),
     KeySequenceFixture(
-        "p → 커서 뒤 붙여넣기",
+        "p → paste after the cursor",
         startMode: .normal,
         steps: [step(.char("p"), .replace([.paste(before: false, count: 1)]))],
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "P → 커서 앞 붙여넣기",
+        "P → paste before the cursor",
         startMode: .normal,
         steps: [step(.char("P"), .replace([.paste(before: true, count: 1)]))],
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "u → 네이티브 undo 위임 1회",
+        "u → delegate to native undo once",
         startMode: .normal,
         steps: [step(.char("u"), .replace([.undo]))],
         finalMode: .normal
     ),
 
-    // 카운트 3정책 — 키마다 다른 규칙이 나란히 고정된다
+    // The three count policies — a different rule per key, pinned side by side
     KeySequenceFixture(
-        "3o → 카운트 무시하고 o와 동일 출력 (3i 원칙)",
+        "3o → count ignored, same output as o (the 3i principle)",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -52,7 +52,7 @@ let openPasteUndoFixtures: [KeySequenceFixture] = [
         finalMode: .insert
     ),
     KeySequenceFixture(
-        "3O → 대문자도 동일하게 카운트 무시 (별도 케이스라 대칭을 픽스처로 고정)",
+        "3O → the uppercase ignores the count the same way (a separate case, so the symmetry is pinned by a fixture)",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -61,7 +61,7 @@ let openPasteUndoFixtures: [KeySequenceFixture] = [
         finalMode: .insert
     ),
     KeySequenceFixture(
-        "3p → 단일 액션에 count 3 (한 편집 단위, 3x 규칙)",
+        "3p → count 3 on a single action (one edit unit, the 3x rule)",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -70,7 +70,7 @@ let openPasteUndoFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "3P → 대문자도 동일하게 count 3 (별도 케이스라 대칭을 픽스처로 고정)",
+        "3P → the uppercase likewise gets count 3 (a separate case, so the symmetry is pinned by a fixture)",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -79,7 +79,7 @@ let openPasteUndoFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "12p → 두 자리 카운트 누적 후 count 12",
+        "12p → two-digit count accumulated, count 12",
         startMode: .normal,
         steps: [
             step(.char("1"), .swallow),
@@ -89,7 +89,7 @@ let openPasteUndoFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "3u → undo 반복 출력 ×3 (.move 규칙)",
+        "3u → undo repeated output ×3 (the .move rule)",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -98,9 +98,9 @@ let openPasteUndoFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
 
-    // 오퍼레이터 대기 중 invalid — 기존 opMotions 화이트리스트가 처리, 여기서 고정만
+    // Invalid while an operator is pending — handled by the existing opMotions whitelist, only pinned here
     KeySequenceFixture(
-        "do → invalid no-op, 잔류 없음 (후속 모션 정상)",
+        "do → invalid no-op, nothing left over (the following motion is normal)",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),
@@ -110,7 +110,7 @@ let openPasteUndoFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "dp → invalid no-op, 잔류 없음",
+        "dp → invalid no-op, nothing left over",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),
@@ -120,7 +120,7 @@ let openPasteUndoFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "du → invalid no-op, 잔류 없음",
+        "du → invalid no-op, nothing left over",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),
@@ -130,42 +130,42 @@ let openPasteUndoFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
 
-    // Visual 미매핑 swallow — PRD v1 Visual 어휘 밖 (o=앵커 스왑, p=선택 대체,
-    // u=소문자화는 범위 밖 이연), 매핑 없는 맨 키는 삼킨다
+    // Unmapped swallow in Visual — outside the PRD v1 Visual vocabulary (o = anchor swap, p = replace selection,
+    // u = lowercase are deferred as out of scope); bare keys with no mapping are swallowed
     KeySequenceFixture(
-        "Visual에서 o는 미매핑 — 삼킴, 모드 유지",
+        "o in Visual is unmapped — swallowed, mode kept",
         startMode: .visualChar,
         steps: [step(.char("o"), .swallow)],
         finalMode: .visualChar
     ),
     KeySequenceFixture(
-        "Visual에서 O는 미매핑 — 삼킴, 모드 유지",
+        "O in Visual is unmapped — swallowed, mode kept",
         startMode: .visualChar,
         steps: [step(.char("O"), .swallow)],
         finalMode: .visualChar
     ),
     KeySequenceFixture(
-        "Visual에서 p는 미매핑 — 삼킴, 모드 유지",
+        "p in Visual is unmapped — swallowed, mode kept",
         startMode: .visualChar,
         steps: [step(.char("p"), .swallow)],
         finalMode: .visualChar
     ),
     KeySequenceFixture(
-        "Visual에서 P는 미매핑 — 삼킴, 모드 유지",
+        "P in Visual is unmapped — swallowed, mode kept",
         startMode: .visualChar,
         steps: [step(.char("P"), .swallow)],
         finalMode: .visualChar
     ),
     KeySequenceFixture(
-        "Visual에서 u는 미매핑 — 삼킴, 모드 유지",
+        "u in Visual is unmapped — swallowed, mode kept",
         startMode: .visualChar,
         steps: [step(.char("u"), .swallow)],
         finalMode: .visualChar
     ),
 
-    // Esc 취소 상호작용 — 카운트 누적 중 Esc는 pending 폐기
+    // Esc cancel interaction — Esc while accumulating a count discards pending
     KeySequenceFixture(
-        "카운트 누적 중 Esc 후 p → count 1 단일 출력",
+        "Esc while accumulating a count, then p → single output with count 1",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),
@@ -175,7 +175,7 @@ let openPasteUndoFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "카운트 누적 중 Esc 후 u → 단일 출력",
+        "Esc while accumulating a count, then u → single output",
         startMode: .normal,
         steps: [
             step(.char("3"), .swallow),

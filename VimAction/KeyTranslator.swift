@@ -9,24 +9,24 @@ import Foundation
 import os
 import VimEngine
 
-/// `CGEvent`를 엔진 입력 계약인 `Key`로 정규화하는 번역기.
+/// Translator that normalizes a `CGEvent` into `Key`, the engine's input contract.
 ///
-/// 계약: 번역 불가(`nil`)면 호출측은 이벤트를 무조건 통과시킨다.
-/// keyDown만 번역 가능하며, 그 외 타입은 번역 불가로 정의한다 —
-/// 임의의 `CGEvent`에 대해 답이 정의된 total function이다.
-/// TIS API가 메인 스레드를 요구하므로 `@MainActor`에 고정한다 —
-/// 탭 콜백은 메인 런루프에서 돌므로 런타임 제약 변화는 없다.
+/// Contract: when translation is impossible (`nil`), the caller passes the event through unconditionally.
+/// Only keyDown is translatable; every other type is defined as untranslatable —
+/// a total function with a defined answer for any `CGEvent`.
+/// The TIS API requires the main thread, so it is pinned to `@MainActor` —
+/// the tap callback runs on the main run loop, so the runtime constraints do not change.
 ///
-/// 문자 키는 현재 입력 소스가 아니라 ASCII-capable 레이아웃으로 번역한다 — 한글 입력 소스에서
-/// `keyboardGetUnicodeString`을 쓰면 `w`가 `ㅈ`이 되어 Normal 키가 전부 죽는다. keycode→문자
-/// 고정표는 Dvorak 사용자를 깨뜨려 기각했다. ASCII-capable 번역은 대체 ASCII 레이아웃을
-/// 존중하고 테스트를 로컬 입력 소스와 무관하게 만든다.
+/// Character keys are translated with the ASCII-capable layout, not the current input source — using
+/// `keyboardGetUnicodeString` under the Korean input source turns `w` into `ㅈ` and kills every Normal key.
+/// A fixed keycode → character table was rejected because it breaks Dvorak users. ASCII-capable
+/// translation respects alternative ASCII layouts and makes tests independent of the local input source.
 @MainActor
 enum KeyTranslator {
     static func translate(_ event: CGEvent) -> Key? {
         registerLayoutChangeObserverIfNeeded()
 
-        // keyDown 외 타입은 keycode 필드 오독(비키보드 이벤트는 0 → "a") 여지가 있다.
+        // Types other than keyDown risk misreading the keycode field (non-keyboard events give 0 → "a").
         guard event.type == .keyDown else { return nil }
 
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
@@ -36,8 +36,8 @@ enum KeyTranslator {
             return Key(special, modifiers)
         }
 
-        // 탭에는 다른 프로세스가 합성한 이벤트도 흘러들어온다 — keycode 필드가
-        // UInt16 범위를 벗어나면 크래시 대신 번역 불가(통과)로 처리한다.
+        // Events synthesized by other processes also flow into the tap — if the keycode field is
+        // outside the UInt16 range, treat it as untranslatable (pass-through) instead of crashing.
         guard let virtualKey = UInt16(exactly: keyCode) else { return nil }
         guard let character = character(
             for: virtualKey,
@@ -48,7 +48,7 @@ enum KeyTranslator {
         return Key(.char(character), modifiers)
     }
 
-    /// 문자로 표현되지 않는 특수키는 keycode로 먼저 판별한다.
+    /// Special keys that have no character representation are identified by keycode first.
     private static func specialBase(for keyCode: Int64) -> Key.Base? {
         switch Int(keyCode) {
         case kVK_Escape: return .escape
@@ -59,7 +59,7 @@ enum KeyTranslator {
         }
     }
 
-    /// shift/capsLock/fn은 무시한다 — shift는 문자에 흡수되는 정규화 규칙 참고.
+    /// shift/capsLock/fn are ignored — see the normalization rule that shift is absorbed into the character.
     private static func modifiers(from flags: CGEventFlags) -> Set<Key.Modifier> {
         var result: Set<Key.Modifier> = []
         if flags.contains(.maskControl) { result.insert(.control) }
@@ -68,24 +68,25 @@ enum KeyTranslator {
         return result
     }
 
-    /// 현재 ASCII-capable 레이아웃 데이터의 캐시. 키 입력마다 TIS 조회를 반복하지 않기 위한
-    /// 것으로, 입력 소스 변경 노티피케이션이 무효화한다(클리어 → 다음 키에서 재조회).
-    /// 조회 실패는 캐시하지 않는다 — 다음 키에서 재시도한다. 읽기는 테스트 검증용으로 연다.
+    /// Cache of the current ASCII-capable layout data. It avoids repeating the TIS lookup on every key
+    /// press, and input source change notifications invalidate it (clear → look up again on the next key).
+    /// Lookup failures are not cached — the next key retries. Reading is open for test verification.
     private(set) static var cachedLayoutData: Data?
 
-    /// 입력 소스 변경 노티피케이션의 무효화 경로 — 옵저버 콜백과 테스트가 함께 쓴다.
+    /// Invalidation path for input source change notifications — shared by the observer callback and tests.
     static func invalidateLayoutCache() {
         cachedLayoutData = nil
     }
 
-    /// 레이아웃 캐시 무효화 옵저버를 최초 translate 시 1회 등록한다 (`@MainActor`라 경합 없음).
-    /// 앱 수명 동안 유지되므로 해제하지 않는다.
+    /// Registers the layout cache invalidation observer once, on the first translate (`@MainActor`, so no
+    /// race). It lives for the app's lifetime and is never removed.
     ///
-    /// selector 기반 등록 + `.deliverImmediately`가 필수다: block 기반 API는
-    /// suspensionBehavior를 지정할 수 없고, 기본(coalesce) 동작은 앱이 비활성인 동안
-    /// 배달을 유예한다 — LSUIElement 메뉴바 앱은 사실상 항상 비활성이라 노티가 오지 않아
-    /// 캐시가 조용히 낡는다. 선택 소스 변경 외에 enabled 소스 목록 변경도 관찰한다 —
-    /// 캐시 대상(ASCII-capable 레이아웃)은 선택 소스가 그대로여도 목록 변경으로 바뀔 수 있다.
+    /// Selector-based registration + `.deliverImmediately` is required: the block-based API cannot
+    /// specify suspensionBehavior, and the default (coalesce) behavior defers delivery while the app is
+    /// inactive — an LSUIElement menu-bar app is effectively always inactive, so notifications never
+    /// arrive and the cache quietly goes stale. Besides selected-source changes it also observes changes
+    /// to the enabled source list — the cached target (the ASCII-capable layout) can change through a list
+    /// change even when the selected source stays the same.
     private static var observerRegistered = false
     private static func registerLayoutChangeObserverIfNeeded() {
         guard !observerRegistered else { return }
@@ -105,7 +106,7 @@ enum KeyTranslator {
         }
     }
 
-    /// 현재 ASCII-capable 레이아웃 데이터 — 캐시 우선, 없으면 TIS 조회 후 적재.
+    /// Current ASCII-capable layout data — cache first; otherwise look up via TIS and store.
     private static func currentLayoutData() -> Data? {
         if let cached = cachedLayoutData { return cached }
         guard
@@ -115,7 +116,7 @@ enum KeyTranslator {
                 inputSource, kTISPropertyUnicodeKeyLayoutData
             )
         else {
-            logSetupFailureOnce("ASCII-capable 키보드 레이아웃 데이터 획득 실패 — 문자 키 번역 불가")
+            logSetupFailureOnce("failed to get ASCII-capable keyboard layout data — cannot translate character keys")
             return nil
         }
         let data = Unmanaged<CFData>.fromOpaque(layoutDataRef).takeUnretainedValue() as Data
@@ -124,27 +125,28 @@ enum KeyTranslator {
         return data
     }
 
-    /// 합성 명령 키(`Cmd-Z/X/C/V`)의 물리 위치가 QWERTY와 일치하는가 — **출력 쪽** 치환
-    /// 생략의 판별값이다. 입력 번역의 ASCII-capable 방어는 출력을 덮지 못한다: 매퍼는 ANSI
-    /// 키코드를 논리 키코드로 내고 대상 앱이 활성 레이아웃으로 재해석하므로, 치환 없이는
-    /// AZERTY에서 `u`의 `Cmd-Z`가 `Cmd-W`(창 닫기)가 된다
-    /// (`20260806_non-qwerty-command-key-handling.md`). true면 어댑터가 치환을 생략한다 —
-    /// 현행 바이트 동일이 증명이고, 비-QWERTY에서만 `commandKeyCodes` 치환이 활성이다.
+    /// Whether the physical positions of the synthetic command keys (`Cmd-Z/X/C/V`) match QWERTY — the
+    /// check for skipping substitution **on the output side**. The ASCII-capable defense of input
+    /// translation does not cover output: the mapper emits ANSI keycodes as logical keycodes and the target
+    /// app reinterprets them with the active layout, so without substitution `u`'s `Cmd-Z` becomes `Cmd-W`
+    /// (close window) on AZERTY (`20260806_non-qwerty-command-key-handling.md`). When true the adapter skips
+    /// substitution — being byte-identical to the current behavior is the proof, and `commandKeyCodes`
+    /// substitution is active only on non-QWERTY.
     ///
-    /// 게시 큐의 어댑터가 읽으므로 잠금 상자다. 초기값 true인 이유: 값은 translate 경로(메인)가
-    /// 레이아웃 캐시를 채울 때마다 갱신되고, 액션은 항상 translate를 거친 키에서만 나오므로
-    /// 어댑터가 읽는 시점에는 그 키 기준 최신이다.
+    /// The adapter on the post queue reads it, so it is a lock box. Why the initial value is true: the value
+    /// is updated whenever the translate path (main) fills the layout cache, and actions only ever come from
+    /// keys that went through translate, so when the adapter reads it, it is current for that key.
     private nonisolated static let qwertyCommandKeysBox = OSAllocatedUnfairLock(initialState: true)
     nonisolated static var hasQwertyCommandKeys: Bool { qwertyCommandKeysBox.withLock { $0 } }
 
-    /// 판별은 레이아웃 ID 화이트리스트가 아니라 **행동 검사**다 — 우리가 합성하는 키코드가
-    /// 현재 레이아웃에서 기대 문자를 내는지 직접 번역해 본다. QWERTY 변형(ABC·British·
-    /// Canadian 등)을 목록으로 다 세는 것은 불가능하고, 위험의 실체가 "그 위치에 다른
-    /// 문자가 있다"이므로 검사도 그것이어야 한다.
+    /// The check is a **behavior check**, not a whitelist of layout IDs — it actually translates the
+    /// keycodes we synthesize to see whether they produce the expected characters in the current layout.
+    /// Enumerating every QWERTY variant (ABC, British, Canadian, ...) is impossible, and the real risk is
+    /// "a different character sits at that position", so that is what the check must test.
     private static var isRefreshingQwertyCommandKeys = false
     private static func refreshQwertyCommandKeys() {
-        // 재진입 가드 — 검사 중 UCKeyTranslate 실패가 캐시를 비우면 다음 pair의
-        // `character`가 `currentLayoutData` 재조회를 타고 이 함수로 되돌아온다.
+        // Reentrancy guard — if a UCKeyTranslate failure during the check clears the cache, the next
+        // pair's `character` re-queries `currentLayoutData` and comes back into this function.
         guard !isRefreshingQwertyCommandKeys else { return }
         isRefreshingQwertyCommandKeys = true
         defer { isRefreshingQwertyCommandKeys = false }
@@ -154,16 +156,18 @@ enum KeyTranslator {
         ]
         let matches = expected.allSatisfy { character(for: $0.0, shifted: false) == $0.1 }
         qwertyCommandKeysBox.withLock { $0 = matches }
-        // 역조회는 같은 트리거에서 함께 갱신한다 — 판별과 표의 생명주기가 같아야 어긋날
-        // 창이 없다. 위 행동 검사가 캐시를 비웠다면(번역 실패) 표도 비운다 — 빈 표는
-        // 어댑터 게이트에서 전부 보류라 보수 방향이다.
+        // The reverse lookup is refreshed on the same trigger — the check and the table must share a
+        // lifecycle to leave no window for divergence. If the behavior check above cleared the cache
+        // (translation failure), the table is cleared too — an empty table holds everything back at the
+        // adapter gate, which is the conservative direction.
         let codes = cachedLayoutData.map(commandKeyCodes(in:)) ?? [:]
         commandKeyCodesBox.withLock { $0 = codes }
     }
 
-    /// 현재 레이아웃에서 합성 명령 키 문자(`z/x/c/v`)를 내는 키코드의 역조회 표 —
-    /// 비-QWERTY에서 어댑터가 게시 직전 논리 ANSI 키코드(6/7/8/9)를 치환하는 입력이다.
-    /// 잠금 상자·갱신 시점·초기값의 논리는 전부 `hasQwertyCommandKeys`와 같다
+    /// Reverse lookup table of the keycodes that produce the synthetic command key characters (`z/x/c/v`)
+    /// in the current layout — the input with which, on non-QWERTY, the adapter substitutes the logical
+    /// ANSI keycodes (6/7/8/9) right before posting. The lock box, refresh timing and initial value all
+    /// follow the same logic as `hasQwertyCommandKeys`
     /// (`20260806_non-qwerty-command-key-handling.md`).
     private nonisolated static let commandKeyCodesBox = OSAllocatedUnfairLock<
         [Character: CGKeyCode]
@@ -175,13 +179,14 @@ enum KeyTranslator {
         commandKeyCodesBox.withLock { $0 }
     }
 
-    /// 레이아웃 데이터에서 `z/x/c/v`를 내는 키코드를 찾는다 — 키코드 0~50(ANSI 문자 구역)
-    /// 단일 패스, 문자당 첫 키코드, 4개를 다 찾으면 조기 종료(QWERTY는 키코드 9에서 끝난다).
-    /// 못 찾은 문자는 항목이 없다 — 어댑터는 그 문자가 필요한 액션만 보류한다.
-    /// shifted는 보지 않는다 — redo(`Shift-Cmd-Z`)는 z 키코드에 Shift 플래그를 얹으면 된다.
+    /// Finds the keycodes that produce `z/x/c/v` in the layout data — a single pass over keycodes 0–50
+    /// (the ANSI character area), the first keycode per character, stopping early once all 4 are found
+    /// (QWERTY finishes at keycode 9). A character that is not found has no entry — the adapter holds back
+    /// only the actions that need that character. Shifted output is not checked — redo (`Shift-Cmd-Z`) just
+    /// adds the Shift flag to the z keycode.
     ///
-    /// `layoutData`를 받는 이유는 테스트 seam이다 — 실 레이아웃 데이터(TIS 목록에서 전환
-    /// 없이 획득한 French·Dvorak)로 역조회를 단언한다.
+    /// `layoutData` is taken as a test seam — the reverse lookup is asserted on real layout data (French
+    /// and Dvorak, obtained from the TIS list without switching).
     static func commandKeyCodes(in layoutData: Data) -> [Character: CGKeyCode] {
         let wanted: Set<Character> = ["z", "x", "c", "v"]
         var codes: [Character: CGKeyCode] = [:]
@@ -196,34 +201,35 @@ enum KeyTranslator {
         return codes
     }
 
-    /// 현재 ASCII-capable 레이아웃으로 keycode → 문자 번역.
+    /// keycode → character translation with the current ASCII-capable layout.
     private static func character(for keyCode: UInt16, shifted: Bool) -> Character? {
         guard let layoutData = currentLayoutData() else { return nil }
         do {
             return try character(for: keyCode, shifted: shifted, layoutData: layoutData)
         } catch let error as TranslationFailure {
-            // API 실패는 셋업 문제 — 캐시된 데이터가 원인일 수 있다. 유지하면 영구
-            // 무번역이 되므로 버려서 다음 키가 새로 조회하게 한다 (캐시 도입 전의
-            // 키마다 재조회 자가 치유 복원).
+            // An API failure is a setup problem — the cached data may be the cause. Keeping it would mean
+            // never translating again, so drop it and let the next key look it up fresh (restoring the
+            // per-key re-lookup self-healing from before the cache was introduced).
             cachedLayoutData = nil
-            logSetupFailureOnce("UCKeyTranslate 실패 status=\(error.status)")
+            logSetupFailureOnce("UCKeyTranslate failed status=\(error.status)")
             return nil
         } catch {
-            return nil  // 도달 불가 — 던지는 에러는 TranslationFailure뿐이다.
+            return nil  // Unreachable — the only error thrown is TranslationFailure.
         }
     }
 
-    /// UCKeyTranslate의 API 수준 실패 — 정상적인 번역 불가(`nil`)와 구분해 던진다.
-    /// 라이브 경로만 캐시 폐기 자가 치유를 해야 해서다 (주입 데이터는 캐시와 무관).
+    /// An API-level failure of UCKeyTranslate — thrown to distinguish it from a normal untranslatable
+    /// result (`nil`), because only the live path should self-heal by dropping the cache (injected data has
+    /// nothing to do with the cache).
     private struct TranslationFailure: Error {
         let status: OSStatus
     }
 
-    /// 주어진 레이아웃 데이터로 keycode → 문자 번역 — 라이브 경로와 역조회·테스트가
-    /// 같은 번역 본체를 쓴다.
+    /// keycode → character translation with the given layout data — the live path, the reverse lookup and
+    /// tests share the same translation body.
     ///
-    /// base 문자 유도에는 shift만 반영한다 — ctrl/opt/cmd/capsLock를 섞으면
-    /// `Ctrl-d` 같은 조합에서 제어 문자가 나와 base를 잃기 때문이다.
+    /// Only shift is applied when deriving the base character — mixing in ctrl/opt/cmd/capsLock yields a
+    /// control character for combinations like `Ctrl-d` and loses the base.
     private static func character(
         for keyCode: UInt16, shifted: Bool, layoutData: Data
     ) throws -> Character? {
@@ -242,7 +248,7 @@ enum KeyTranslator {
                 UInt16(kUCKeyActionDown),
                 modifierKeyState,
                 UInt32(LMGetKbdType()),
-                0,  // dead key 상태를 실제로 추적한다 (NoDeadKeys 아님)
+                0,  // actually tracks dead key state (not NoDeadKeys)
                 &deadKeyState,
                 chars.count,
                 &length,
@@ -250,7 +256,7 @@ enum KeyTranslator {
             )
         }
 
-        // API 실패는 셋업 문제(호출측에서 1회 기록), dead key 진행·빈 출력은 정상적인 번역 불가.
+        // API failure is a setup problem (logged once by the caller); a dead key in progress or empty output is a normal untranslatable result.
         guard status == noErr else { throw TranslationFailure(status: status) }
         guard deadKeyState == 0, length > 0 else { return nil }
 
@@ -260,9 +266,9 @@ enum KeyTranslator {
         return character
     }
 
-    /// 셋업 실패(레이아웃 데이터 없음, UCKeyTranslate 에러)는 모든 문자 키를 조용히
-    /// 통과시키는 실패 모드라 진단이 필요하지만, 키 입력마다 반복되므로 최초 1회만
-    /// 기록한다 — 이후 비용은 boolean 체크뿐이다.
+    /// A setup failure (no layout data, a UCKeyTranslate error) is a failure mode that quietly passes every
+    /// character key through, so it needs diagnosis, but it repeats on every key press, so only the first
+    /// occurrence is logged — the cost after that is just a boolean check.
     private static var didLogSetupFailure = false
     private static func logSetupFailureOnce(_ message: String) {
         guard !didLogSetupFailure else { return }
@@ -270,7 +276,7 @@ enum KeyTranslator {
         Logger.eventTap.fault("\(message, privacy: .public)")
     }
 
-    /// 제어 문자·비출력 문자(화살표/펑션 키가 만드는 PUA 포함)는 거부한다.
+    /// Rejects control and non-printing characters (including the PUA characters arrow and function keys produce).
     private static func isPrintable(_ character: Character) -> Bool {
         for scalar in character.unicodeScalars {
             let value = scalar.value
@@ -281,14 +287,15 @@ enum KeyTranslator {
     }
 }
 
-/// 분산 노티 옵저버 셔틀 — suspensionBehavior를 받는 API가 selector 기반뿐이라
-/// NSObject가 필요하다 (`KeyTranslator`는 enum). 등록 이유는 등록 지점 주석 참고.
+/// Distributed notification observer shuttle — the only API that takes suspensionBehavior is
+/// selector-based, so an NSObject is needed (`KeyTranslator` is an enum). For why it registers, see the
+/// comment at the registration site.
 private final class LayoutCacheInvalidator: NSObject {
     static let shared = LayoutCacheInvalidator()
 
-    /// 배달 스레드는 문서상 보장이 없다 — 가정 대신 메인 액터로 홉해 무효화한다.
-    /// 홉의 지연은 무해하다: 그 사이 키는 이전 캐시로 번역되고, 이는 노티 기반
-    /// 무효화에 원래 내재한 창이다.
+    /// The delivery thread is not documented — instead of assuming, hop to the main actor to invalidate.
+    /// The hop's delay is harmless: keys in between are translated with the previous cache, a window
+    /// inherent to notification-based invalidation anyway.
     @objc nonisolated func inputSourcesChanged(_: Notification) {
         Task { @MainActor in
             KeyTranslator.invalidateLayoutCache()

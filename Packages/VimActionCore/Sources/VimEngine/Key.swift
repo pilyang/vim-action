@@ -1,13 +1,13 @@
-/// 이벤트 탭 계층이 `CGEvent`를 정규화해 엔진에 넘기는 입력 값.
+/// The input value the event tap layer hands to the engine after normalizing a `CGEvent`.
 ///
-/// 엔진은 macOS 의존성이 없으므로 `CGKeyCode`나 `CGEventFlags`를 알지 못한다.
-/// 탭 계층이 그것들을 이 표현으로 번역하는 것이 두 세계의 계약이다.
+/// The engine has no macOS dependencies, so it knows nothing of `CGKeyCode` or `CGEventFlags`.
+/// The tap layer translating those into this representation is the contract between the two worlds.
 ///
-/// 문자는 `Character`로 일반화하고 수식은 `Set`으로 분리한다. 순수 enum(`.h`, `.dollar`…)은
-/// 키셋마다 케이스가 늘고, 수식 조합은 케이스 폭발을 일으키며, 임의 문자(`f{char}`)를 담지 못한다.
+/// Characters are generalized as `Character` and modifiers are split into a `Set`. A pure enum (`.h`, `.dollar`…)
+/// grows a case per key set, modifier combinations explode the cases, and it cannot hold arbitrary characters (`f{char}`).
 public struct Key: Hashable, Sendable {
-    /// 물리 키의 정규화된 본체. 문자 키는 하나의 `Character`로 일반화하고,
-    /// 문자로 표현되지 않는 키만 개별 케이스로 둔다.
+    /// The normalized body of a physical key. Character keys are generalized into one `Character`,
+    /// and only keys that cannot be expressed as a character get their own cases.
     public enum Base: Hashable, Sendable {
         case char(Character)
         case escape
@@ -16,7 +16,7 @@ public struct Key: Hashable, Sendable {
         case space
     }
 
-    /// Shift는 여기에 포함하지 않는다 — 아래 정규화 규칙 참고.
+    /// Shift is not included here — see the normalization rule below.
     public enum Modifier: Hashable, Sendable {
         case control
         case option
@@ -33,11 +33,11 @@ public struct Key: Hashable, Sendable {
 }
 
 extension Key {
-    /// 정규화 규칙: 문자에 이미 반영된 shift는 `modifiers`에 넣지 않는다.
+    /// Normalization rule: shift already reflected in the character is not put into `modifiers`.
     ///
-    /// 즉 `$`, `G`, `^`는 그 자체의 `Character`로 들어오며 `.shift` 수식자를 갖지 않는다.
-    /// (애초에 `Modifier`에 shift가 없다.) `modifiers`는 문자로 흡수되지 않는
-    /// Ctrl/Option/Command 조합(예: `Ctrl-d`)에만 쓴다.
+    /// So `$`, `G` and `^` arrive as their own `Character` and carry no `.shift` modifier.
+    /// (`Modifier` has no shift in the first place.) `modifiers` is used only for Ctrl/Option/Command
+    /// combinations not absorbed into a character (e.g. `Ctrl-d`).
     public static func char(_ character: Character, _ modifiers: Set<Modifier> = []) -> Key {
         Key(.char(character), modifiers)
     }

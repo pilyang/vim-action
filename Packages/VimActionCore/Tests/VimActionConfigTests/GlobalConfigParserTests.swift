@@ -2,7 +2,7 @@ import Testing
 
 @testable import VimActionConfig
 
-/// config.yaml 한 파일의 파싱 결과. `apps`가 nil이면 파일 통째 실패를 기대한다.
+/// The parse result of one config.yaml file. A nil `apps` expects a whole-file failure.
 struct GlobalConfigFixture: Sendable, CustomTestStringConvertible {
     let name: String
     let yaml: String
@@ -23,7 +23,7 @@ private func fixture(
 
 let globalConfigFixtures: [GlobalConfigFixture] = [
     fixture(
-        "정상 — bundle-id별 on/off",
+        "valid — on/off per bundle-id",
         """
         apps:
           com.mitchellh.ghostty: false
@@ -31,12 +31,12 @@ let globalConfigFixtures: [GlobalConfigFixture] = [
         """,
         apps: ["com.mitchellh.ghostty": false, "com.exafunction.windsurf": true]
     ),
-    fixture("빈 파일", ""),
-    fixture("apps 빈 맵", "apps: {}"),
-    // `apps:` 뒤에 아무것도 없는 건 편집 중인 파일의 일상적 모습이라 조용히 없는 것으로 본다.
-    fixture("apps 널 섹션", "apps:"),
+    fixture("empty file", ""),
+    fixture("apps empty map", "apps: {}"),
+    // Nothing after `apps:` is the everyday look of a file being edited, so it is quietly treated as absent.
+    fixture("apps null section", "apps:"),
     fixture(
-        "미지 최상위 키는 그 항목만 무시 — M5 필드 선기입 전방 호환",
+        "an unknown top-level key ignores only that entry — forward compatibility for M5 fields written ahead",
         """
         strategy: auto
         apps:
@@ -46,7 +46,7 @@ let globalConfigFixtures: [GlobalConfigFixture] = [
         warnings: [warning("strategy", .unknownKey)]
     ),
     fixture(
-        "비-bool 값은 그 항목만 무시 — 형제는 생존",
+        "a non-bool value ignores only that entry — siblings survive",
         """
         apps:
           com.a: maybe
@@ -56,7 +56,7 @@ let globalConfigFixtures: [GlobalConfigFixture] = [
         warnings: [warning("apps.com.a", .invalidValue("maybe"))]
     ),
     fixture(
-        "apps가 맵이 아니면 통째 무시",
+        "apps that is not a map is ignored wholesale",
         """
         apps:
           - com.a
@@ -65,13 +65,13 @@ let globalConfigFixtures: [GlobalConfigFixture] = [
         warnings: [warning("apps", .invalidValue("sequence"))]
     ),
     fixture(
-        "루트가 스칼라면 통째 무시",
+        "a scalar root is ignored wholesale",
         "hello",
         warnings: [warning("", .invalidValue("hello"))]
     ),
-    // YAML 1.1 스칼라 해석을 그대로 쓴다 — 손편집 파일에서 yes/no는 자연스러운 표기다.
+    // YAML 1.1 scalar resolution is used as is — yes/no is a natural notation in a hand-edited file.
     fixture(
-        "YAML 진리값 표기 허용",
+        "YAML boolean notations are accepted",
         """
         apps:
           com.a: yes
@@ -81,7 +81,7 @@ let globalConfigFixtures: [GlobalConfigFixture] = [
     ),
 ]
 
-@Test("config.yaml 파싱", arguments: globalConfigFixtures)
+@Test("config.yaml parsing", arguments: globalConfigFixtures)
 func globalConfigParsing(_ fixture: GlobalConfigFixture) {
     let outcome = GlobalConfigParser.parse(fixture.yaml, file: testFile)
 
@@ -90,9 +90,9 @@ func globalConfigParsing(_ fixture: GlobalConfigFixture) {
     #expect(outcome.error == nil)
 }
 
-/// 손편집에서 흔한 실수인데도 **항목 단위로 접히지 않는다** — Yams `compose`가 매핑 키 중복을
-/// 무조건 던지고 관용 옵션이 없다. 그 파일 전체가 없는 것이 되므로 앱은 이 에러를 반드시 보여야 한다.
-@Test("한 매핑 안의 키 중복은 파일 통째 실패다")
+/// A common mistake in hand editing, yet it **does not fold per entry** — Yams `compose` always throws on duplicate
+/// mapping keys and has no tolerance option. The whole file becomes absent, so the app must surface this error.
+@Test("a duplicate key within one mapping fails the whole file")
 func duplicateKeysFailTheWholeFile() {
     let outcome = GlobalConfigParser.parse(
         """
@@ -107,7 +107,7 @@ func duplicateKeysFailTheWholeFile() {
     #expect(outcome.error != nil)
 }
 
-@Test("파일 통째 파싱 실패는 부재 취급 + 에러 반환")
+@Test("a whole-file parse failure is treated as absent + returns an error")
 func globalConfigWholeFileFailure() {
     let outcome = GlobalConfigParser.parse("apps:\n  - x\n bad: :", file: testFile)
 

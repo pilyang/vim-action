@@ -2,11 +2,11 @@ import Testing
 
 @testable import VimEngine
 
-/// quote·pair 텍스트 오브젝트 픽스처 — 완결 키 매핑(별칭 포함)과
-/// 카운트+오브젝트 invalid 규칙의 커버. word 오브젝트와 스코프 접두(i/a)
-/// 경로 자체는 `EditFixtures`/`OperatorFixtures`가 담당한다.
+/// Quote and pair text object fixtures — covers the completing key mapping (aliases included) and
+/// the count + object invalid rule. The word object and the scope prefix (i/a)
+/// path itself are covered by `EditFixtures`/`OperatorFixtures`.
 
-// 완결 키 전수 — 여닫이 양쪽 키와 Vim 별칭(b=paren, B=brace)을 모두 인정한다.
+// All completing keys — both the opening and closing keys and the Vim aliases (b = paren, B = brace) are accepted.
 private let quoteObjectKeys: [(Character, VimAction.TextObject.Quote)] = [
     ("\"", .double),
     ("'", .single),
@@ -25,7 +25,7 @@ private let scopes: [(Character, VimAction.TextObject.Scope)] = [
     ("a", .around),
 ]
 
-// 전수 매트릭스 (d 기준): quote 3키 × {i,a} + pair 10키 × {i,a}.
+// The full matrix (based on d): 3 quote keys × {i,a} + 10 pair keys × {i,a}.
 let quoteObjectFixtures: [KeySequenceFixture] = scopes.flatMap { scopeKey, scope in
     quoteObjectKeys.map { key, quote in
         KeySequenceFixture(
@@ -66,10 +66,10 @@ func pairObjects(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// 오퍼레이터별 모드 전이 — change는 완결과 함께 Insert, yank는 Normal 유지.
+// Mode transition per operator — change goes to Insert along with completion, yank keeps Normal.
 let textObjectModeTransitionFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
-        "ci\" → change inner double-quote, Insert 전이 — 이후 키는 통과",
+        "ci\" → change inner double-quote, transition to Insert — the following key passes through",
         startMode: .normal,
         steps: [
             step(.char("c"), .swallow),
@@ -80,7 +80,7 @@ let textObjectModeTransitionFixtures: [KeySequenceFixture] = [
         finalMode: .insert
     ),
     KeySequenceFixture(
-        "ya( → yank around paren, Normal 유지 — 이후 j는 단일 모션",
+        "ya( → yank around paren, Normal kept — the following j is a single motion",
         startMode: .normal,
         steps: [
             step(.char("y"), .swallow),
@@ -97,12 +97,12 @@ func textObjectModeTransitions(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// 카운트+텍스트 오브젝트는 invalid — Vim의 d2i((중첩 2단계)·3diw(3단어)는
-// 실제 의미가 있는데 표현할 수 없고, 파괴적 편집이라 오해석 대신 invalid로
-// 이연한다 (d3G와 같은 기준). 선행 카운트·오퍼레이터 뒤 카운트 모두 해당.
+// Count + text object is invalid — Vim's d2i( (nesting level 2) and 3diw (3 words) have
+// real meanings that cannot be expressed, and it is a destructive edit, so it is treated as invalid rather than
+// misread (same criterion as d3G). Applies to both a leading count and a count after the operator.
 let countedTextObjectFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
-        "d3iw → no-op (op 뒤 카운트+오브젝트) — 이후 w는 단일 모션",
+        "d3iw → no-op (count after op + object) — the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),
@@ -114,7 +114,7 @@ let countedTextObjectFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "2diw → no-op (선행 카운트+오브젝트) — 이후 w는 단일 모션",
+        "2diw → no-op (leading count + object) — the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("2"), .swallow),
@@ -126,7 +126,7 @@ let countedTextObjectFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "d2i( → no-op (카운트+pair 오브젝트)",
+        "d2i( → no-op (count + pair object)",
         startMode: .normal,
         steps: [
             step(.char("d"), .swallow),
@@ -137,7 +137,7 @@ let countedTextObjectFixtures: [KeySequenceFixture] = [
         finalMode: .normal
     ),
     KeySequenceFixture(
-        "c2a\" → no-op — Insert 진입 없음, 이후 w는 단일 모션",
+        "c2a\" → no-op — no Insert entry, the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("c"), .swallow),
@@ -155,11 +155,11 @@ func countedTextObjects(_ fixture: KeySequenceFixture) {
     expectFixture(fixture)
 }
 
-// 오브젝트 자리의 무효 키는 pending과 키를 함께 버리는 no-op — change라도
-// Insert 진입이 없다 (diq 핀의 change 대응).
+// An invalid key in the object position is a no-op discarding pending together with the key — even for change,
+// there is no Insert entry (the change counterpart of the diq pin).
 let textObjectInvalidFixtures: [KeySequenceFixture] = [
     KeySequenceFixture(
-        "ciq → no-op (무효 object 키) — Insert 진입 없음, 이후 w는 단일 모션",
+        "ciq → no-op (invalid object key) — no Insert entry, the following w is a single motion",
         startMode: .normal,
         steps: [
             step(.char("c"), .swallow),

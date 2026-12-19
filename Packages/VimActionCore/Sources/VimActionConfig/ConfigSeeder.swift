@@ -1,17 +1,17 @@
-/// 번들 기본값을 사용자 설정 디렉터리에 **초기값으로 복사**한다.
+/// **Copies** the bundled defaults into the user config directory **as initial values**.
 ///
-/// 번들 기본값은 사용자 파일 아래에 깔리는 계층이 아니다 — 없는 파일만 채우고, **이미 있으면
-/// 내용을 보지 않고 그대로 둔다**. 그래서 사용자는 기본값 항목을 덮는 게 아니라 지울 수 있다.
+/// The bundled defaults are not a layer underneath the user's files — they only fill in missing files, and **an existing
+/// file is left as is without looking at its contents**. So the user can delete default entries rather than merely override them.
 ///
-/// 대가: 이후 버전이 기존 파일 *안의* 항목을 갱신하지 못한다(새로 추가되는 프로파일 *파일*은
-/// 파일 단위 시딩으로 들어온다).
+/// The cost: later versions cannot update entries *inside* an existing file (newly added profile *files*
+/// still arrive through per-file seeding).
 ///
-/// `Bundle`도 `FileManager`도 모른다 — 동봉 내용은 문자열로 주입받고 쓰기는 seam으로 한다.
+/// Knows neither `Bundle` nor `FileManager` — the bundled content is injected as strings and writes go through a seam.
 public struct ConfigSeeder: Sendable {
-    /// 쓰기 seam. 테스트는 인메모리 구현을 주입해 실제 `~/.config`를 건드리지 않는다.
+    /// Write seam. Tests inject an in-memory implementation so the real `~/.config` is never touched.
     public struct FileSystem: Sendable {
         public var fileExists: @Sendable (String) -> Bool
-        /// 중간 디렉터리까지 만든다. 이미 있으면 성공으로 친다.
+        /// Creates intermediate directories too. Already existing counts as success.
         public var createDirectory: @Sendable (String) -> Bool
         public var writeFile: @Sendable (String, String) -> Bool
 
@@ -28,9 +28,9 @@ public struct ConfigSeeder: Sendable {
 
     public enum Outcome: Hashable, Sendable {
         case written
-        /// 이미 있어서 건드리지 않았다 — 정상 경로다.
+        /// Already existed, so it was left alone — the normal path.
         case skippedExisting
-        /// 디렉터리 생성이나 쓰기가 실패했다. 시딩 실패가 앱 시작을 막으면 안 되므로 값으로 돌린다.
+        /// Creating the directory or writing failed. A seeding failure must not block app launch, so it is returned as a value.
         case failed
     }
 
@@ -44,11 +44,11 @@ public struct ConfigSeeder: Sendable {
         self.fileSystem = fileSystem
     }
 
-    /// 동봉 내용을 시딩하고 경로별 결과를 돌려준다. 로깅은 소비자의 몫이다.
+    /// Seeds the bundled content and returns the result per path. Logging is the consumer's job.
     ///
     /// - Parameters:
-    ///   - config: 번들 `config.yaml` 내용.
-    ///   - profiles: bundle-id → 번들 프로파일 YAML.
+    ///   - config: The bundled `config.yaml` content.
+    ///   - profiles: bundle-id → bundled profile YAML.
     public func seed(config: String?, profiles: [String: String]) -> [String: Outcome] {
         var outcomes: [String: Outcome] = [:]
 

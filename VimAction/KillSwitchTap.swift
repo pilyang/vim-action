@@ -10,30 +10,31 @@ import CoreGraphics
 import Observation
 import os
 
-/// 안전장치(하드 킬 스위치) 전용 `CGEventTap`의 소유자.
+/// Owner of the `CGEventTap` dedicated to the safety mechanism (the hard kill switch).
 ///
-/// 버그 있는 전역 키 탭은 사용자를 키보드에서 완전히 차단할 수 있어 안전장치는 타협 불가이고,
-/// 메인 탭 안에서 감지하면 킬 스위치가 버그와 함께 죽는다 — 그래서 별도 탭이고, 메인 탭의
-/// off/failed/재설치와 **생명주기를 공유하지 않는다**. 정리 시점은 앱 종료뿐이다.
+/// A buggy global key tap can lock the user out of the keyboard entirely, so the safety mechanism is
+/// non-negotiable, and detecting it inside the main tap would let the kill switch die with the bug — so
+/// it is a separate tap that **does not share a lifecycle** with the main tap's off/failed/reinstall.
+/// It is cleaned up only at app termination.
 ///
-/// 발동 효과는 주입받는다(`onTrigger`) — 이 타입은 무엇이 꺼지는지 모르고 콤보 감지까지만
-/// 책임진다. 콤보는 고정값 `Ctrl-Opt-Cmd-Esc`이며 사용자 설정은 아직 없다.
+/// The firing effect is injected (`onTrigger`) — this type does not know what gets turned off and is
+/// responsible only for detecting the combo. The combo is fixed at `Ctrl-Opt-Cmd-Esc`; there is no user setting yet.
 @MainActor
 @Observable
 final class KillSwitchTap {
-    /// 킬 탭이 어느 지점에 설치됐는지. 우선순위가 다르므로 사용자에게도 노출한다
-    /// (Settings "Kill Switch" 행) — 안전장치가 조용히 부재하는 것이 최악의 실패 모드다.
+    /// Where the kill tap was installed. Priorities differ, so it is shown to the user too
+    /// (the Settings "Kill Switch" row) — a silently missing safety mechanism is the worst failure mode.
     enum Installation: Equatable {
         case notInstalled
-        /// `kCGHIDEventTap` — 최고 우선순위. 의도한 설치 지점이다.
+        /// `kCGHIDEventTap` — highest priority. The intended install point.
         case hid
-        /// `kCGSessionEventTap` 폴백. HID 생성이 거부됐을 때만 — 아래 설치 순서 주석 참고.
+        /// `kCGSessionEventTap` fallback. Only when HID creation is refused — see the install order comment below.
         case session
-        /// 탭은 만들어졌으나 활성화가 먹지 않았다 — 콤보가 오지 않는다.
+        /// The tap was created but enabling did not take — the combo will not arrive.
         ///
-        /// `.notInstalled`로 되돌리지 않는 이유: 그러면 `startIfPermitted`의 설치 가드가
-        /// 다시 열리는데 `portBox`에는 살아 있는 포트가 남아 있어, 권한 재부여 경로가
-        /// 두 번째 탭을 만들고 첫 탭을 고아로 남긴다.
+        /// Why it does not go back to `.notInstalled`: that would reopen `startIfPermitted`'s install
+        /// guard while `portBox` still holds a live port, so the permission re-grant path would create
+        /// a second tap and orphan the first.
         case failed
     }
 
@@ -47,25 +48,25 @@ final class KillSwitchTap {
         self.onTrigger = onTrigger
     }
 
-    /// Accessibility 권한이 있을 때만 킬 탭을 설치한다 (메인 탭과 같은 불변식).
-    /// 권한 없이 호출되면 보류만 하고, 부여 감지 시 `AppState`가 다시 부른다.
+    /// Installs the kill tap only when Accessibility is granted (the same invariant as the main tap).
+    /// Called without the permission, it only holds back; `AppState` calls it again when the grant is detected.
     ///
-    /// **설치 순서가 계약이다**: 세션 폴백 경로에서는 메인 탭과 킬 탭이 같은 위치에
-    /// `.headInsertEventTap`으로 들어가고, 이때 **나중에 삽입된 쪽이 먼저 받는다**.
-    /// 호출자는 반드시 메인 탭 설치 *다음에* 이 함수를 불러야 한다 (`AppState.bootstrap`).
+    /// **Install order is the contract**: on the session fallback path the main tap and the kill tap go into
+    /// the same location with `.headInsertEventTap`, and then **the one inserted later receives first**.
+    /// Callers must call this *after* installing the main tap (`AppState.bootstrap`).
     func startIfPermitted() {
-        // 단위 테스트(TEST_HOST=앱 프로세스)가 라이브 탭을 설치하면 안 된다 — 메인 탭과 같은 가드.
+        // Unit tests (TEST_HOST = the app process) must not install a live tap — the same guard as the main tap.
         guard !isRunningUnderXCTest() else { return }
         guard installation == .notInstalled else { return }
         guard AXIsProcessTrusted() else {
-            Logger.eventTap.info("Accessibility 미허용 — 킬스위치 탭 설치 보류")
+            Logger.eventTap.info("Accessibility not granted — kill switch tap install held back")
             return
         }
 
-        // keyDown만 관심 대상이다 — modifier는 keyDown의 flags로 함께 온다.
-        // (`tapDisabledBy*`는 마스크와 무관하게 배달된다.)
+        // Only keyDown matters — modifiers come along in keyDown's flags.
+        // (`tapDisabledBy*` is delivered regardless of the mask.)
         let mask = CGEventMask(1) << CGEventType.keyDown.rawValue
-        // refcon 가정: self는 AppState가 앱 수명 동안 보유하고, 해제 전에 stop()으로 invalidate된다.
+        // refcon assumption: AppState holds self for the app's lifetime, and stop() invalidates it before release.
         let userInfo = Unmanaged.passUnretained(self).toOpaque()
         func create(at location: CGEventTapLocation) -> CFMachPort? {
             CGEvent.tapCreate(
@@ -83,64 +84,65 @@ final class KillSwitchTap {
             port = hidPort
             installation = .hid
         } else if let sessionPort = create(at: .cgSessionEventTap) {
-            // 방어적 폴백 — **실제로 타는 경로가 아니다.** `CGEvent.h`의 "HID 탭은 root만"
-            // 문구는 낡았다: Accessibility를 부여받은 비root 프로세스도 능동 HID 탭을
-            // 정상 생성한다(macOS 26.5 실측). 그래도 남겨 두는 이유는 안전장치가 아예
-            // 없는 것보다 우선순위가 밀린 안전장치가 낫기 때문이다.
+            // Defensive fallback — **not a path actually taken.** The "HID taps are root only" wording in
+            // `CGEvent.h` is outdated: a non-root process granted Accessibility creates an active HID tap
+            // just fine (measured on macOS 26.5). It stays because a lower-priority safety mechanism beats
+            // having none at all.
             //
-            // 이 경로에서만 두 탭이 같은 위치에 들어가 우선순위가 설치 순서에 의존한다.
-            // 순서를 지키는 것은 `EventTapController.onTapInstalled` 훅이다 — 메인 탭이
-            // (재)설치될 때마다 킬 탭 설치가 그 **뒤에** 이어진다. off→on 토글은 포트를
-            // 유지한 채 tapEnable만 하므로 재삽입도 순서 역전도 일으키지 않는다.
+            // Only on this path do both taps go into the same location, making priority depend on install
+            // order. The `EventTapController.onTapInstalled` hook keeps the order — every time the main tap
+            // is (re)installed, the kill tap install follows **after** it. An off→on toggle keeps the port and
+            // only calls tapEnable, so it causes neither reinsertion nor order reversal.
             port = sessionPort
             installation = .session
             Logger.eventTap.notice(
-                "킬스위치 HID 탭 생성 실패 — 세션 탭으로 폴백 (메인 탭과 같은 위치, 순서 의존)")
+                "Kill switch HID tap creation failed — falling back to session tap (same location as main tap, order-dependent)")
         } else {
-            Logger.eventTap.fault("킬스위치 탭 생성 실패 — 안전장치 부재")
+            Logger.eventTap.fault("Kill switch tap creation failed — safety mechanism missing")
             return
         }
 
-        // 탭은 생성 즉시 활성이다 — 전용 스레드가 소스를 붙이기 전까지 어느 런루프에도
-        // 없는 활성 탭이 되고, 그 사이 들어온 이벤트가 서비스되지 않으면 OS가 탭을 도로
-        // 꺼버린다. 부착 전까지 꺼 두고, 소스를 붙인 뒤에만 켠다 (startRunLoopThread).
+        // A tap is active as soon as it is created — until the dedicated thread attaches the source it is an
+        // active tap on no run loop, and if events arriving meanwhile go unserviced, the OS turns the tap back
+        // off. Keep it off until attached, and enable it only after the source is attached (startRunLoopThread).
         CGEvent.tapEnable(tap: port, enable: false)
         portBox.set(port)
         startRunLoopThread(port: port)
         registerTerminationObserverIfNeeded()
         Logger.eventTap.info(
-            "킬스위치 탭 설치 완료 (\(String(describing: self.installation), privacy: .public))")
+            "Kill switch tap installed (\(String(describing: self.installation), privacy: .public))")
     }
 
-    /// 킬 탭 전용 스레드 — 자체 `CFRunLoop`를 돌린다.
+    /// The kill tap's dedicated thread — runs its own `CFRunLoop`.
     ///
-    /// 메인 런루프에 붙이면 메인 스톨 중에 콜백이 배달되지 않아 "메인이 멈춰도 발동한다"는
-    /// 존재 이유가 무너진다. 메인 런루프 유지 결정은 **엔진이 붙은 메인 탭 한정**이며, 그
-    /// 근거(assumeIsolated 제거의 nonisolated 연쇄 비용, 스톨 시 양성 degrade 수용)는
-    /// `(keycode, flags)` 비교뿐인 이 콜백에는 성립하지 않는다.
+    /// Attached to the main run loop, callbacks would not be delivered during a main stall, destroying its
+    /// reason to exist: "fires even when main is stuck". The decision to stay on the main run loop is
+    /// **limited to the main tap that carries the engine**, and its grounds (the nonisolated chain cost of
+    /// removing assumeIsolated, accepting a benign degrade on stalls) do not hold for this callback, which
+    /// only compares `(keycode, flags)`.
     private func startRunLoopThread(port: CFMachPort) {
-        // Thread 블록은 @Sendable이고 CFMachPort는 Sendable이 아니다 — 워치독의 강캡처와
-        // 같은 근거(스레드 안전 C API, invalidate 후 no-op)로 안전하다.
+        // The Thread block is @Sendable and CFMachPort is not Sendable — safe on the same grounds as the
+        // watchdog's strong capture (thread-safe C API, no-op after invalidate).
         nonisolated(unsafe) let port = port
         let thread = Thread { [self] in
-            // 소스 생성은 nil일 수 있다 — `thread.start()`는 블록을 기다리지 않으므로
-            // 그 사이에 stop()이 포트를 invalidate하면 여기서 NULL이 온다. 그대로 넘기면
-            // CoreFoundation 안에서 널 역참조로 프로세스가 죽는다 (Swift 가드 없음:
-            // 반환형도 파라미터도 Optional이라 nil이 그대로 C로 건너간다).
+            // Source creation can return nil — `thread.start()` does not wait for the block, so if stop()
+            // invalidates the port in between, NULL comes back here. Passing it on would kill the process with
+            // a null dereference inside CoreFoundation (no Swift guard: both the return type and the parameter
+            // are Optional, so nil crosses straight into C).
             guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0) else {
-                Logger.eventTap.notice("킬스위치 런루프 소스 생성 실패 — 포트가 이미 무효 (종료 경합)")
+                Logger.eventTap.notice("Kill switch run loop source creation failed — port already invalid (termination race)")
                 return
             }
             CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
-            // 활성화는 소스를 붙인 **뒤에** — 설치 경로가 부착 전까지 탭을 꺼 두므로
-            // (startIfPermitted의 선제 disable) 여기가 킬 탭의 유일한 활성화 지점이다.
+            // Enable **after** attaching the source — the install path keeps the tap off until attached
+            // (startIfPermitted's preemptive disable), so this is the kill tap's only enable point.
             CGEvent.tapEnable(tap: port, enable: true)
-            // 켰다고 믿지 않는다 — 메인 탭의 `enableAndCheck`와 같은 검증 계약이다.
-            // 여기가 유일한 활성화 지점이고 재시도가 없으므로, 실패를 놓치면 Settings가
-            // 세션 내내 "Active"를 주장하는 채로 안전장치만 조용히 부재한다.
-            if !CGEvent.tapIsEnabled(tap: port) { reportEnableFailure(reason: "설치") }
-            // stop()의 CFMachPortInvalidate가 소스를 무효화하면 남은 소스가 없어 이 호출이
-            // 반환하고 스레드가 끝난다 (활성화 실패와 무관하게 수명 계약은 동일하다).
+            // Do not trust that it turned on — the same verification contract as the main tap's `enableAndCheck`.
+            // This is the only enable point and there is no retry, so a missed failure would leave Settings
+            // claiming "Active" all session while the safety mechanism is silently missing.
+            if !CGEvent.tapIsEnabled(tap: port) { reportEnableFailure(reason: "install") }
+            // When stop()'s CFMachPortInvalidate invalidates the source, no source is left, so this call
+            // returns and the thread ends (the lifetime contract is the same regardless of enable failure).
             CFRunLoopRun()
         }
         thread.name = "dev.pilyang.VimAction.killSwitchTap"
@@ -159,77 +161,77 @@ final class KillSwitchTap {
         }
     }
 
-    /// 킬 탭 정리 — 앱 종료 시에만 호출된다 (대롱거리는 탭 방지).
+    /// Kill tap cleanup — called only at app termination (prevents a dangling tap).
     ///
-    /// 런루프 소스는 제거하지 않는다: 소스는 킬 스레드의 런루프에 있고, 포트 invalidate가
-    /// 소스를 무효화해 그 스레드의 `CFRunLoopRun`이 반환하며 스스로 끝난다.
+    /// The run loop source is not removed: it lives on the kill thread's run loop, and invalidating the port
+    /// invalidates the source, so that thread's `CFRunLoopRun` returns and the thread ends on its own.
     func stop() {
         guard let port = portBox.get() else { return }
         CGEvent.tapEnable(tap: port, enable: false)
         CFMachPortInvalidate(port)
         portBox.set(nil)
         installation = .notInstalled
-        Logger.eventTap.info("킬스위치 탭 제거 완료")
+        Logger.eventTap.info("Kill switch tap removed")
     }
 
-    /// 시스템이 킬 탭을 비활성화(타임아웃/사용자 개입)했을 때의 자체 재활성화.
+    /// Self re-enable when the system disables the kill tap (timeout / user input).
     ///
-    /// 킬 탭에는 **전용 워치독을 두지 않는다** — 근거는 두 겹이다.
+    /// The kill tap **has no dedicated watchdog** — for two reasons.
     ///
-    /// ① 메인 탭이 워치독을 필요로 한 이유 하나는 "스톨로 통지 자체가 유실되는" 실패
-    ///    모드인데, 이 콜백은 `(keycode, flags)` 비교뿐이라 그 상황에 놓이지 않는다.
-    /// ② **더 결정적인 쪽**: 메인 탭의 재활성화는 *게이트가 걸려 있다*(킬 래치·토글 off).
-    ///    의도적으로 건너뛴 재활성화는 나중에 폴링이 풀어 줘야 한다. 이 함수에는 게이트가
-    ///    하나도 없어 "보류됐다가 잊히는" 상태 자체가 존재하지 않는다.
+    /// ① One reason the main tap needed a watchdog is the failure mode where "the notification itself is
+    ///    lost to a stall"; this callback only compares `(keycode, flags)`, so it never ends up there.
+    /// ② **The more decisive one**: the main tap's re-enable *is gated* (kill latch, toggle off). A re-enable
+    ///    skipped on purpose has to be released later by polling. This function has no gate at all, so a
+    ///    "held back and then forgotten" state cannot exist.
     ///
-    /// 폴링 대신 필요한 것은 **검증**이다 — 아래 `tapIsEnabled` 확인이 그 몫이다.
-    /// 재시도 타이머는 두지 않는다: 반복 타이머는 런루프를 영구히 붙잡아 `stop()`의
-    /// invalidate로 스레드가 끝난다는 아래 수명 계약을 깨고, 거부는 일시적이 아니라
-    /// 영구적(포트/신원) 성격이라 재시도의 기대값이 없다.
+    /// What is needed instead of polling is **verification** — the `tapIsEnabled` check below does that.
+    /// There is no retry timer: a repeating timer would hold the run loop forever and break the lifetime
+    /// contract below (stop()'s invalidate ends the thread), and refusal is permanent in nature (port/identity),
+    /// not transient, so a retry has no expected value.
     fileprivate nonisolated func reenableAfterDisable(type: CGEventType) {
         guard let port = portBox.get() else { return }
         CGEvent.tapEnable(tap: port, enable: true)
-        // 설치 경로와 같은 검증 계약. 여기서 특히 중요한 이유: `tapDisabledBy*` 통지는
-        // **한 번뿐이다** — 꺼진 탭은 이벤트를 못 받으므로 두 번째 통지가 오지 않는다
-        // (실측 확인). 재활성화가 먹지 않은 것을 여기서 놓치면 복구 기회가 영영 없다.
+        // The same verification contract as the install path. Why it matters especially here: the
+        // `tapDisabledBy*` notification comes **only once** — a disabled tap receives no events, so no second
+        // notification arrives (confirmed by measurement). Missing a failed re-enable here means no chance of recovery ever.
         guard CGEvent.tapIsEnabled(tap: port) else {
-            reportEnableFailure(reason: "비활성화 통지(type=\(type.rawValue))")
+            reportEnableFailure(reason: "disable notification (type=\(type.rawValue))")
             return
         }
         Logger.eventTap.notice(
-            "킬스위치 탭 재활성화 (type=\(type.rawValue, privacy: .public))")
+            "Kill switch tap re-enabled (type=\(type.rawValue, privacy: .public))")
     }
 
-    /// 활성화 실패 보고 — 킬 스레드에서 호출된다.
+    /// Reports an enable failure — called on the kill thread.
     ///
-    /// 로그는 **여기서 직접** 남긴다 (메인이 굳어도 기록은 남아야 한다). UI 강등은
-    /// 메인 홉의 부차 채널이다 — Settings 자체가 메인 구동이라 홉이 못 가는 상황에서는
-    /// 어차피 볼 수 없고, `async`라 킬 스레드를 붙잡지도 않는다.
+    /// The log is written **right here** (the record must survive even if main is frozen). The UI downgrade
+    /// is a secondary channel via a main hop — Settings itself runs on main, so when the hop cannot get
+    /// through it could not be seen anyway, and being `async` it does not hold up the kill thread.
     private nonisolated func reportEnableFailure(reason: String) {
         Logger.eventTap.fault(
-            "킬스위치 탭 활성화 실패 — 안전장치 부재 (\(reason, privacy: .public))")
+            "Kill switch tap enable failed — safety mechanism missing (\(reason, privacy: .public))")
         DispatchQueue.main.async {
             MainActor.assumeIsolated { self.installation = .failed }
         }
     }
 
-    /// 콤보 발동 — 킬 탭 전용 스레드에서 실행된다 (메인 스톨과 무관).
+    /// Fires the combo — runs on the kill tap's dedicated thread (independent of main stalls).
     ///
-    /// 콤보를 꾹 누르면 오토리핏으로 초당 10여 건 불린다 — 로그를 여기서 남기지 않는
-    /// 이유다. 발동 기록(fault 1건)과 효과의 1회성은 `triggerKillSwitch`의 킬 요청 래치
-    /// test-and-set이 보장한다.
+    /// Holding the combo calls this about 10 times a second through autorepeat — which is why nothing is
+    /// logged here. The kill request latch test-and-set in `triggerKillSwitch` guarantees a single firing
+    /// record (one fault) and a one-time effect.
     fileprivate nonisolated func fire() {
         onTrigger()
     }
 
-    /// 킬스위치 콤보 판정 — `CGEvent` 의존 없이 `(keycode, flags)`만 보는 순수 함수다.
-    /// 실탭 경로는 TEST_HOST 포트가 항상 nil이라 CI에서 도달 불가하므로 판정만 분리해
-    /// 단위 테스트한다 (`EventTapController.watchdogTick`과 같은 seam 패턴).
+    /// Kill switch combo check — a pure function that looks only at `(keycode, flags)`, with no `CGEvent`
+    /// dependency. The live tap path is unreachable in CI because the TEST_HOST port is always nil, so only
+    /// the check is split out and unit-tested (the same seam pattern as `EventTapController.watchdogTick`).
     ///
-    /// 비교 대상은 **의도한 modifier 5종**뿐이다 — Caps Lock·numericPad·nonCoalesced 같은
-    /// 상태/부수 비트는 마스킹해 무시한다. Caps Lock이 켜져 있다는 이유로 안전장치가 안 먹는
-    /// 쪽이 오발동보다 나쁘기 때문이다: 오발동의 복구는 메뉴바 토글 1클릭이지만, 미발동의
-    /// 대가는 키보드 인질 상태다.
+    /// Only the **5 intended modifiers** are compared — state and incidental bits such as Caps Lock,
+    /// numericPad and nonCoalesced are masked out. A safety mechanism that fails because Caps Lock is on is
+    /// worse than a false trigger: recovering from a false trigger is one click on the menu bar toggle, but
+    /// the price of not firing is a keyboard held hostage.
     nonisolated static func isKillCombo(keyCode: Int64, flags: CGEventFlags) -> Bool {
         guard keyCode == Int64(kVK_Escape) else { return false }
         let intentional: CGEventFlags = [
@@ -238,18 +240,18 @@ final class KillSwitchTap {
         return flags.intersection(intentional) == [.maskControl, .maskAlternate, .maskCommand]
     }
 
-    /// keyDown 하나를 삼킬지 — 안전장치 조합이 포커스 앱까지 새지 않게 한다.
+    /// Whether to swallow one keyDown — keeps the safety combo from leaking into the focused app.
     ///
-    /// 삼킨 콤보는 **오토리핏 포함 전부 발동 경로로 간다** (별도 발동 술어 없음). Esc가
-    /// modifier보다 먼저 눌린 채 꾹 누르면 최초 keyDown은 콤보 미달이고 이후는 전부
-    /// 오토리핏이라, 오토리핏을 발동에서 제외하면 "꾹 누르면 발동"이 영영 성립하지
-    /// 않는다(실기기 실증 — 83ms 간격 풀 콤보 4연속 무발동). 발동 효과·로그의 1회성은
-    /// `triggerKillSwitch`의 킬 요청 래치 test-and-set이 보장한다.
+    /// A swallowed combo **always goes to the firing path, autorepeat included** (no separate firing
+    /// predicate). When Esc is pressed before the modifiers and held, the first keyDown falls short of the
+    /// combo and everything after is autorepeat, so excluding autorepeat from firing would mean "hold to
+    /// fire" never works (proven on a real device — 4 full combos in a row at 83 ms intervals, no firing).
+    /// The kill request latch test-and-set in `triggerKillSwitch` keeps the effect and log one-time.
     nonisolated static func shouldSwallow(_ event: CGEvent) -> Bool {
-        // 우리가 게시한 합성 이벤트는 건드리지 않는다. 지금 세션에 게시한 이벤트는 HID
-        // 탭까지 오지 않지만 **세션 폴백 경로에서는 들어오고**, 어댑터가 modifier 조합 Esc를
-        // 합성하게 되면 앱이 자기 출력으로 자기를 끄게 된다 (메인 탭의 마커 최우선 판정과
-        // 같은 정신 — 상태 무관 불변식이다).
+        // Leave synthetic events we posted alone. Events posted to the session do not reach the HID tap now,
+        // but **on the session fallback path they do come in**, and if an adapter ever synthesizes a
+        // modifier+Esc combo, the app would turn itself off with its own output (the same spirit as the main
+        // tap checking the marker first — a state-independent invariant).
         guard !SyntheticEventMarker.isMarked(event) else { return false }
         return isKillCombo(
             keyCode: event.getIntegerValueField(.keyboardEventKeycode), flags: event.flags)
@@ -257,9 +259,9 @@ final class KillSwitchTap {
 
 }
 
-/// C 함수 포인터 콜백 — 킬 탭 전용 스레드의 `CFRunLoop`에서 실행된다.
-/// 메인 탭 콜백과 달리 `MainActor.assumeIsolated`를 쓰지 않는다: 메인 런루프가 아니라
-/// 그 가정이 거짓이고, 메인 격리에 의존하지 않는 것이 이 탭의 존재 이유다.
+/// C function pointer callback — runs on the `CFRunLoop` of the kill tap's dedicated thread.
+/// Unlike the main tap callback it does not use `MainActor.assumeIsolated`: this is not the main run loop,
+/// so that assumption is false, and not depending on main isolation is this tap's reason to exist.
 private nonisolated func killSwitchTapCallback(
     proxy: CGEventTapProxy,
     type: CGEventType,
@@ -271,24 +273,24 @@ private nonisolated func killSwitchTapCallback(
 
     switch type {
     case .tapDisabledByTimeout, .tapDisabledByUserInput:
-        // 키 이벤트가 아니라 아웃오브밴드 제어 통지 — 반환값은 시스템이 무시한다.
+        // Not a key event but an out-of-band control notification — the system ignores the return value.
         tap.reenableAfterDisable(type: type)
         return nil
     case .keyDown:
         #if DEBUG
-        // HID 지점의 keyDown이 modifier 비트를 싣고 오는지 확인하는 진단(Esc에 한해).
-        // 콤보 미발동 시 원인을 가른다: 이 줄이 있는데 modifier 비트가 없으면 HID flags
-        // 문제, 줄 자체가 없으면 탭이 이벤트를 못 받는 것이다.
+        // Diagnostic checking whether keyDown at the HID point carries modifier bits (Esc only).
+        // It separates the causes when the combo does not fire: this line present without modifier bits
+        // means an HID flags problem; no line at all means the tap is not receiving events.
         if event.getIntegerValueField(.keyboardEventKeycode) == Int64(kVK_Escape) {
             Logger.eventTap.debug(
-                "킬스위치 진단 — Esc keyDown flags=\(event.flags.rawValue, privacy: .public)")
+                "Kill switch diagnostic — Esc keyDown flags=\(event.flags.rawValue, privacy: .public)")
         }
         #endif
         guard KillSwitchTap.shouldSwallow(event) else { return Unmanaged.passUnretained(event) }
-        // 삼킨 콤보는 오토리핏 포함 전부 발동 경로로 — 반복 발동의 1회성은
-        // triggerKillSwitch의 킬 요청 래치 test-and-set이 보장한다 (shouldSwallow 주석 참고).
+        // A swallowed combo always goes to the firing path, autorepeat included — the kill request latch
+        // test-and-set in triggerKillSwitch keeps repeated firing one-time (see the shouldSwallow comment).
         tap.fire()
-        // 콤보는 삼킨다 — 안전장치 조합이 포커스 앱까지 새지 않게 한다.
+        // Swallow the combo — keeps the safety combo from leaking into the focused app.
         return nil
     default:
         return Unmanaged.passUnretained(event)

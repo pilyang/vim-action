@@ -2,7 +2,7 @@ import Testing
 
 @testable import VimActionConfig
 
-/// `[modifier-]key` 토큰 하나의 파싱 결과. nil이면 거부돼야 하는 토큰이다.
+/// The parse result of one `[modifier-]key` token. nil means a token that must be rejected.
 struct TokenFixture: Sendable, CustomTestStringConvertible {
     let token: String
     let expected: ConfigKeyStroke?
@@ -27,11 +27,11 @@ let validTokenFixtures: [TokenFixture] = [
     ok("shift-cmd-down", .down, [.shift, .cmd]),
     ok("opt-ctrl-tab", .tab, [.opt, .ctrl]),
     ok("cmd-opt-ctrl-shift-return", .return, [.cmd, .opt, .ctrl, .shift]),
-    // modifier 중복은 집합이 흡수한다 — 오타는 아니지만 의미가 갈리지 않는다.
+    // Duplicate modifiers are absorbed by the set — not a typo, but the meaning does not diverge.
     ok("cmd-cmd-down", .down, [.cmd]),
 ]
 
-/// 대소문자 관용이 없다는 것이 계약이다 — `Cmd-Down`은 미지 키워드와 같은 취급.
+/// No case tolerance is the contract — `Cmd-Down` is treated the same as an unknown keyword.
 let nonLowercaseTokenFixtures: [TokenFixture] = [
     rejected("Cmd-Down"),
     rejected("DOWN"),
@@ -44,52 +44,52 @@ let malformedTokenFixtures: [TokenFixture] = [
     rejected("cmd-"),
     rejected("-down"),
     rejected("cmd--down"),
-    rejected("cmd_down"),  // 구분자는 `-`
-    rejected("page-up"),  // 키 이름 안의 구분자는 `_`
-    rejected("down-cmd"),  // 키는 항상 마지막
-    rejected("cmd"),  // modifier만
+    rejected("cmd_down"),  // the separator is `-`
+    rejected("page-up"),  // the separator inside a key name is `_`
+    rejected("down-cmd"),  // the key always comes last
+    rejected("cmd"),  // modifier only
 ]
 
 let unknownVocabularyTokenFixtures: [TokenFixture] = [
     rejected("hyper-down"),
     rejected("super-tab"),
     rejected("a"),
-    rejected("cmd-z"),  // 문자 키는 레이아웃 의존이라 v1 제외
+    rejected("cmd-z"),  // character keys depend on the layout, so v1 excludes them
     rejected("f1"),
 ]
 
-@Test("유효 토큰", arguments: validTokenFixtures)
+@Test("valid tokens", arguments: validTokenFixtures)
 func validTokens(_ fixture: TokenFixture) {
     #expect(ConfigKeyStroke(token: fixture.token) == fixture.expected)
 }
 
-@Test("비소문자 토큰은 거부", arguments: nonLowercaseTokenFixtures)
+@Test("non-lowercase tokens are rejected", arguments: nonLowercaseTokenFixtures)
 func nonLowercaseTokens(_ fixture: TokenFixture) {
     #expect(ConfigKeyStroke(token: fixture.token) == nil)
 }
 
-@Test("형식 오류 토큰은 거부", arguments: malformedTokenFixtures)
+@Test("malformed tokens are rejected", arguments: malformedTokenFixtures)
 func malformedTokens(_ fixture: TokenFixture) {
     #expect(ConfigKeyStroke(token: fixture.token) == nil)
 }
 
-@Test("미지 어휘 토큰은 거부", arguments: unknownVocabularyTokenFixtures)
+@Test("unknown vocabulary tokens are rejected", arguments: unknownVocabularyTokenFixtures)
 func unknownVocabularyTokens(_ fixture: TokenFixture) {
     #expect(ConfigKeyStroke(token: fixture.token) == nil)
 }
 
-/// 키 이름 11종이 전부 자기 raw value로 파싱된다 — 키를 추가하고 이름을 빼먹으면 여기서 깨진다.
-@Test("키 이름 v1 전수", arguments: ConfigKey.allCases)
+/// All eleven key names parse to their own raw value — adding a key and forgetting its name breaks here.
+@Test("all v1 key names", arguments: ConfigKey.allCases)
 func everyKeyNameParses(_ key: ConfigKey) {
     #expect(ConfigKeyStroke(token: key.rawValue) == ConfigKeyStroke(key))
 }
 
-@Test("modifier 순서는 무관하다")
+@Test("modifier order does not matter")
 func modifierOrderIsIrrelevant() {
     #expect(ConfigKeyStroke(token: "cmd-shift-down") == ConfigKeyStroke(token: "shift-cmd-down"))
 }
 
-@Test("v1 어휘 크기는 키 11종·modifier 4종이다")
+@Test("the v1 vocabulary is 11 keys and 4 modifiers")
 func vocabularySize() {
     #expect(ConfigKey.allCases.count == 11)
     #expect(ConfigModifier.allCases.count == 4)

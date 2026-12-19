@@ -12,17 +12,16 @@ Everything an agent or contributor reads in this repository is in English: the t
 - [x] Translated the index tables, architecture references, decisions references, plans references and `evals.json` (prompts stay in Korean)
 - [x] Translated the rest of CLAUDE.md
 - [x] Translated the `.github` comments (workflows, dependabot, issue template)
+- [x] Translated the Swift comments, test names, assertion messages and log messages (Korean kept only in CJK test data, the `ㅈ` example in `KeyTranslator.swift` and the Xcode author headers)
 
 ## Remaining
 
-- [ ] Translate the Swift text: comments, then `@Test` names and test literals, then log messages and labels
 - [ ] (Optional) translate the auto-memory files outside the repository
 - [ ] Open the pull request
 
 ## Context in progress
 
 - Work branch: `docs/english-migration`, one commit per step, one pull request at the end. This work goes before other work
-- `architecture/references/ax-adapter.md` quotes the Korean DEBUG log `소비 순서 미보장` (`KeyboardAdapter.swift`); change the quote when the Swift log messages are translated
 - Spelling is British in the skills (`behaviour`), as in the context-kit baseline
 - The worktree `feat-line-end-shorthand-y` will conflict with the Swift step; it rebases after this merges
 

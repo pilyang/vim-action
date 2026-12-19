@@ -9,16 +9,16 @@ import VimEngine
 
 @testable import VimAction
 
-/// 요약 로그의 대상이 되는 아무 액션 — 효과 지점은 액션을 **첫 1개만** 요약에 싣고 판정에는
-/// 쓰지 않으므로, 어떤 액션인지는 이 파일의 단언과 무관하다.
+/// Any action for the summary log — the effect point puts **only the first action** into the summary
+/// and never uses it for the verdict, so which action it is does not matter to the assertions in this file.
 private let anyAction = VimAction.move(.charLeft)
 
-/// `AXWriteOutcome`이 값으로 낸 소비자 행동이 실제 효과가 되는 지점의 계약.
+/// The contract of the point where the consumer behavior that `AXWriteOutcome` yields as a value becomes a real effect.
 ///
-/// **보고 seam 호출 여부/횟수로 단언한다** — 내용 비교가 아니다. 요약 로그(os.Logger)는
-/// 단언할 수 없으므로 버킷 분리는 `count(of:)`로 본다.
+/// **Assert on whether/how often the report seam is called** — not on content. The summary log (os.Logger)
+/// cannot be asserted on, so bucket separation is checked through `count(of:)`.
 struct AXWriteEffectsTests {
-    @Test("`.failure` 1건 → 보고 seam 1회")
+    @Test("1 `.failure` → report seam called once")
     func failureReportsOnce() {
         nonisolated(unsafe) var reports: [TimeInterval] = []
         var effects = AXWriteEffects(
@@ -31,10 +31,10 @@ struct AXWriteEffectsTests {
         #expect(effects.count(of: .failure) == 1)
     }
 
-    /// 보고에 실리는 시각이 **게시 큐에서 캡처된 값**이라는 것 — 메인 홉이 뒤늦게 착지해도
-    /// 그 착지 시각으로 세면 안 된다(뭉침 착지가 1초 창에 몰려 거짓 트립한다). 시계를 apply
-    /// 뒤에 전진시켜, 실린 값이 캡처 시점 값임을 고정한다.
-    @Test("보고 시각은 apply(= 게시 큐) 시점 캡처값 — 뒤에 시계가 전진해도 그대로")
+    /// The time carried in the report is **the value captured on the post queue** — even if the main hop
+    /// lands late, counting by that landing time is wrong (bunched landings crowd into the 1-second
+    /// window and trip falsely). The clock is advanced after apply to pin that the carried value is the capture-time value.
+    @Test("Report time is captured at apply (= post queue) — unchanged when the clock advances afterwards")
     func reportCarriesCaptureTime() {
         nonisolated(unsafe) var clock: TimeInterval = 5
         nonisolated(unsafe) var reports: [TimeInterval] = []
@@ -42,16 +42,16 @@ struct AXWriteEffectsTests {
             bundleID: nil, report: { reports.append($0) }, now: { clock })
 
         effects.apply(.failure, action: anyAction)
-        clock = 99  // 메인 홉이 한참 뒤에 착지하는 상황의 등가.
+        clock = 99  // Equivalent to the main hop landing much later.
         effects.logSummary()
 
         #expect(reports == [5])
     }
 
-    /// **보고 케이스는 `.failure` 하나뿐**이라는 default-deny의 실행 측 절반. `CaseIterable`
-    /// 스윕이라 클래스가 늘면 자동으로 여기 들어온다 — 새 케이스가 조용히 보고로 흘러들 수 없다.
+    /// The execution half of default-deny: **`.failure` is the only report case**. A `CaseIterable`
+    /// sweep, so new classes join here automatically — a new case cannot silently flow into reporting.
     @Test(
-        "비보고 클래스 전수: 보고 seam 무호출",
+        "Every non-report class: report seam never called",
         arguments: AXWriteOutcome.allCases.filter { $0 != .failure })
     func nonFailureOutcomesNeverReport(outcome: AXWriteOutcome) {
         nonisolated(unsafe) var reports = 0
@@ -65,9 +65,9 @@ struct AXWriteEffectsTests {
         #expect(effects.count(of: outcome) == 1)
     }
 
-    /// "보고는 원인 키 입력 1건당 최대 1회"(`20260726`)를 **구조로** 고정한다 — 인스턴스 수명이
-    /// 곧 execute 1회이므로, 같은 execute의 실패가 여럿이어도 카운터에는 1건만 들어간다.
-    @Test("한 execute의 실패 3건은 보고 1회로 접힌다 (집계는 3)")
+    /// Pins **structurally** "at most one report per causing key input" (`20260726`) — an instance's
+    /// lifetime is exactly one execute, so even several failures in the same execute add only 1 to the counter.
+    @Test("3 failures in one execute fold into 1 report (tally is 3)")
     func repeatedFailuresFoldIntoOneReport() {
         nonisolated(unsafe) var reports: [TimeInterval] = []
         var effects = AXWriteEffects(
@@ -80,8 +80,8 @@ struct AXWriteEffectsTests {
         #expect(effects.count(of: .failure) == 3)
     }
 
-    /// 새 execute = 새 인스턴스 = 새 보고. 접기의 단위가 execute라는 것의 반대편 증거다.
-    @Test("인스턴스가 갈리면(= 키 입력이 갈리면) 보고도 갈린다")
+    /// New execute = new instance = new report. The other side of the evidence that the folding unit is execute.
+    @Test("Separate instances (= separate key inputs) report separately")
     func separateExecutesReportSeparately() {
         nonisolated(unsafe) var reports: [TimeInterval] = []
         let report: @Sendable (TimeInterval) -> Void = { reports.append($0) }
@@ -94,9 +94,9 @@ struct AXWriteEffectsTests {
         #expect(reports == [1, 2])
     }
 
-    /// 미지원 스킵과 경합 스킵이 **서로도, 다른 클래스와도** 섞이지 않는다 — 섞이면 앱의 정적
-    /// 성질(강등 신호)과 일시적 경합을 심사자가 구분하지 못한다.
-    @Test("스킵 2종은 전용 버킷으로 갈려 집계된다")
+    /// The unsupported skip and the contention skip mix **neither with each other nor with other classes** —
+    /// mixed, a reviewer could not tell a static property of the app (a demotion signal) from transient contention.
+    @Test("The 2 skip kinds are tallied in their own buckets")
     func skipBucketsStaySeparate() {
         var effects = AXWriteEffects(bundleID: "com.apple.TextEdit", report: { _ in }, now: { 0 })
 
@@ -113,10 +113,10 @@ struct AXWriteEffectsTests {
         #expect(effects.count(of: .failure) == 0)
     }
 
-    /// 되읽어 검증 불일치는 **`AXWriteOutcome` 밖의 전용 버킷**이다 — 그 enum은 `AXError`
-    /// 분류표 그 자체이고 검증 불일치는 `AXError`가 아니다(쓰기는 `.success`였다). 보고로도
-    /// 새지 않는다: 파괴 단계는 시도 전이다.
-    @Test("검증 불일치 버킷은 분류표와도 보고와도 섞이지 않는다")
+    /// A read-back verification mismatch is **a dedicated bucket outside `AXWriteOutcome`** — that enum is
+    /// the `AXError` classification table itself, and a verification mismatch is not an `AXError` (the write
+    /// was `.success`). It does not leak into reporting either: the destructive step has not been attempted yet.
+    @Test("The verification-mismatch bucket mixes neither with the classification table nor with reporting")
     func verifyMismatchStaysOutOfOutcomeTable() {
         nonisolated(unsafe) var reports = 0
         var effects = AXWriteEffects(
@@ -128,13 +128,13 @@ struct AXWriteEffectsTests {
         effects.logSummary()
 
         #expect(effects.verifyMismatchCount == 2)
-        #expect(reports == 0, "쓰기는 `.success`였고 파괴는 시도 전이다")
+        #expect(reports == 0, "the write was `.success` and the destructive step was not attempted yet")
         #expect(AXWriteOutcome.allCases.allSatisfy { effects.count(of: $0) == ($0 == .success ? 1 : 0) })
     }
 
-    /// 어댑터가 실제로 seam을 들고 효과 지점을 만든다는 유일한 증거 — 세션 2의 드라이버는
-    /// 이 팩토리로 인스턴스를 얻는다.
-    @Test("어댑터의 팩토리가 만든 효과 지점은 주입된 보고 seam·시계를 쓴다")
+    /// The only evidence that the adapter actually holds the seam and builds the effect point — the
+    /// session 2 driver gets its instance from this factory.
+    @Test("The effect point built by the adapter's factory uses the injected report seam and clock")
     func adapterFactoryCarriesInjectedSeams() {
         nonisolated(unsafe) var reports: [TimeInterval] = []
         let adapter = KeyboardAdapter(
@@ -148,13 +148,13 @@ struct AXWriteEffectsTests {
     }
 }
 
-/// 효과 지점 → `EventTapController.reportExecutionFailure(at:)` → `FailureBurstCounter` 결합.
-/// M2가 만들어 두고 실호출자가 없던 자동 차단 기계에 **첫 실호출자가 붙었다**는 것이 여기서
-/// 고정된다 (`ExecutionFailureBurstTests`가 컨트롤러 쪽에서 보던 계약의 어댑터 쪽 절반).
+/// Effect point → `EventTapController.reportExecutionFailure(at:)` → `FailureBurstCounter` coupling.
+/// This pins that the automatic cut-off machinery M2 built, which had no real caller, **got its first real
+/// caller** (the adapter half of the contract `ExecutionFailureBurstTests` checks from the controller side).
 @MainActor
 struct AXWriteFailureReportWiringTests {
-    /// 효과 지점의 보고를 컨트롤러에 직결한다 — 프로덕션에서는 `keyboardActionSink`가 같은
-    /// 모양의 클로저를 꽂고 그 안에서 메인 홉만 한 겹 더 얹는다(시각은 이미 캡처돼 있다).
+    /// Wires the effect point's report straight to the controller — in production `keyboardActionSink` plugs in
+    /// a closure of the same shape and only adds one main hop inside it (the time is already captured).
     private static func effects(
         controller: EventTapController, at capturedTime: TimeInterval
     ) -> AXWriteEffects {
@@ -166,12 +166,12 @@ struct AXWriteFailureReportWiringTests {
             now: { capturedTime })
     }
 
-    @Test("게시 큐 캡처 시각 기준 1초 5회 → 가로채기 자동 off (기존 소프트 off 경로 재사용)")
+    @Test("5 in 1 second by post-queue capture time → interception auto off (reuses the existing soft-off path)")
     func fiveCapturedFailuresWithinWindowTrip() throws {
         try withTemporaryDefaults { defaults in
             let controller = EventTapController(defaults: defaults)
 
-            // 인스턴스 1개 = 키 입력 1건 — 접기 단위가 execute라 5건은 인스턴스 5개다.
+            // 1 instance = 1 key input — the folding unit is execute, so 5 failures are 5 instances.
             for i in 0..<5 {
                 var effects = Self.effects(controller: controller, at: Double(i) * 0.1)
                 effects.apply(.failure, action: anyAction)
@@ -179,13 +179,13 @@ struct AXWriteFailureReportWiringTests {
             }
 
             #expect(controller.isInterceptionEnabled == false)
-            // 존재 확인이 먼저 — `bool(forKey:)`는 미설정 키에도 false다.
+            // Check existence first — `bool(forKey:)` is false even for an unset key.
             #expect(defaults.object(forKey: PreferenceKeys.interceptionEnabled) != nil)
             #expect(defaults.bool(forKey: PreferenceKeys.interceptionEnabled) == false)
         }
     }
 
-    @Test("창 밖으로 흩어진 실패는 트립하지 않는다 — 0.3초 간격 20건")
+    @Test("Failures scattered outside the window do not trip — 20 at 0.3-second intervals")
     func spreadCapturedFailuresDoNotTrip() {
         withTemporaryDefaults { defaults in
             let controller = EventTapController(defaults: defaults)
@@ -199,9 +199,9 @@ struct AXWriteFailureReportWiringTests {
         }
     }
 
-    /// 접기가 카운터까지 이어진다 — 한 키 입력의 실패 여러 건이 창을 혼자 채우지 못한다.
-    /// (`100j`가 액션 100건으로 전개되는 구조에서 임계를 즉시 넘기던 축.)
-    @Test("한 execute의 실패 10건은 카운터에 1건으로만 들어간다")
+    /// Folding carries through to the counter — several failures of one key input cannot fill the window alone.
+    /// (The axis that crossed the threshold at once when `100j` expanded into 100 actions.)
+    @Test("10 failures in one execute enter the counter as just 1")
     func foldedReportsCountOnceInCounter() {
         withTemporaryDefaults { defaults in
             let controller = EventTapController(defaults: defaults)

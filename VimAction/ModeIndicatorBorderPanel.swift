@@ -5,18 +5,20 @@
 
 import AppKit
 
-/// 테두리 스타일(창·화면)의 상시 표시 — 호출자가 준 frame(포커스 창 rect 또는 디스플레이의
-/// `visibleFrame`)을 덮는 패널 **하나**에 강조색 테두리와 모서리 라벨 알약을 함께 그린다. 두
-/// 스타일이 인스턴스 하나를 나눠 쓴다 — 어느 형태로 떠 있는지는 컨트롤러가 기억한다.
+/// Persistent display for the border styles (window, screen) — draws an accent-color border and a
+/// corner label pill together in **one** panel covering the caller's frame (the focused window's rect
+/// or the display's `visibleFrame`). Both styles share one instance — the controller remembers which
+/// form is showing.
 ///
-/// 라벨이 같은 패널의 서브뷰인 것이 요점이다: `hide()` 한 번에 테두리와 라벨이 같이 사라져,
-/// 스타일을 배지로 되돌린 직후 라벨만 화면 구석에 남는 일이 없다. 색만으로 구분하지 않는다는
-/// PRD 접근성 NFR 때문에 라벨은 항상 동반된다 — 테두리만으로는 어느 모드인지 말하지 못한다.
+/// The point is that the label is a subview of the same panel: one `hide()` removes the border and the
+/// label together, so the label never lingers in a screen corner right after the style goes back to the
+/// badge. The label always accompanies the border because of the PRD accessibility NFR (never
+/// distinguish by color alone) — a border by itself cannot say which mode it is.
 ///
-/// 비활성화 패널 설정은 `ModeIndicatorPanel.makeOverlayPanel`에서 받는다 — 그 설정이 섬세한
-/// 부분이라 두 벌로 만들지 않는다. 층은 배지와 같다(`statusBar - 1`): flash가 그 위에 그려진다.
-/// 화면을 덮는 패널이라 `ignoresMouseEvents`가 특히 중요하다 — 클릭을 한 번이라도 먹으면
-/// 사용자가 앱 대신 우리를 누른 것이 된다.
+/// The non-activating panel setup comes from `ModeIndicatorPanel.makeOverlayPanel` — that setup is the
+/// delicate part, so it is not built twice. The level is the badge's (`statusBar - 1`): the flash draws
+/// above it. Since the panel covers the screen, `ignoresMouseEvents` matters especially — swallowing even
+/// one click means the user clicked us instead of the app.
 @MainActor
 final class ModeIndicatorBorderPanel {
     private let panel: NSPanel
@@ -31,9 +33,9 @@ final class ModeIndicatorBorderPanel {
         panel.contentView = border
     }
 
-    /// 테두리를 `frame`에, 라벨을 `labelFrame`에 띄우고 **그대로 둔다** — 배지의 `show`와 같은
-    /// 계약이다(애니메이션도 타이머도 없고 멱등). 둘 다 화면 좌표이고, 라벨은 패널 안 좌표로
-    /// 옮겨 앉힌다.
+    /// Shows the border at `frame` and the label at `labelFrame` and **leaves them there** — the same
+    /// contract as the badge's `show` (no animation, no timer, idempotent). Both are screen coordinates;
+    /// the label is moved into the panel's coordinates.
     func show(_ label: String, at frame: NSRect, labelFrame: NSRect, color: NSColor?) {
         setColor(color)
         pill.label = label
@@ -42,30 +44,30 @@ final class ModeIndicatorBorderPanel {
         panel.orderFrontRegardless()
     }
 
-    /// 떠 있는 채로 **색만** 갈아 끼운다 — 선과 모서리 라벨이 같은 색이라 한 자리에서 세운다
-    /// (알약의 `setColor`와 같은 계약: 기하를 건드리지 않는다).
+    /// Swaps **only the color** while showing — the line and the corner label share a color, so it is
+    /// set in one place (same contract as the pill's `setColor`: geometry is not touched).
     func setColor(_ color: NSColor?) {
         border.strokeColor = color
         pill.fillColor = color
     }
 
-    /// 즉시 감춘다 — 배지의 `hide`와 같은 사유·같은 계약이다.
+    /// Hides immediately — same reason and same contract as the badge's `hide`.
     func hide() {
         panel.orderOut(nil)
     }
 }
 
-/// 테두리 선. 색은 알약과 같은 규칙이다 — 사용자가 고른 모드 색, 미설정(`nil`)이면 그리는 시점의
-/// 외양에서 해석한 시스템 강조색.
+/// The border line. Its color follows the pill's rule — the user's mode color, or when unset (`nil`)
+/// the system accent color resolved in the appearance at draw time.
 private final class ModeIndicatorBorderView: NSView {
     var strokeColor: NSColor? {
         didSet { needsDisplay = true }
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        // 선은 bounds 안쪽에 온전히 들어와야 한다 — 절반이 패널 밖으로 잘리면 굵기가 반이 된다.
-        // 모서리 반경은 창·화면 테두리가 같은 값(선 굵기의 2배)을 쓴다 — 창 테두리에서도 창
-        // 모서리와 어긋나 보이지 않아(실기기) 스타일별로 가르지 않는다.
+        // The line must sit fully inside bounds — if half is clipped outside the panel, it is half as thick.
+        // Window and screen borders use the same corner radius (twice the line width) — on the window
+        // border it does not look misaligned with the window corners either (real device), so it is not split by style.
         let width = ModeIndicatorLayout.borderStrokeWidth
         let path = NSBezierPath(
             roundedRect: bounds.insetBy(dx: width / 2, dy: width / 2),

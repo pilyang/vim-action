@@ -11,51 +11,51 @@ import Sparkle
 import VimActionConfig
 import VimEngine
 
-/// 앱 셸이 관찰하는 UI 상태와 전역 컴포넌트(권한 모니터, 이벤트 탭, 설정 스토어)의 소유자.
+/// Owner of the UI state the app shell observes and of the global components (permission monitor, event tap, config store).
 @Observable
 final class AppState {
     let permissionMonitor = AccessibilityPermissionMonitor()
     let eventTap: EventTapController
-    /// 안전장치 킬스위치 탭 — 메인 탭과 생명주기를 공유하지 않는다. 발동 효과는 여기서
-    /// 주입한다: 킬 탭은 무엇이 꺼지는지 모르고, off 의미론은 전부 컨트롤러가 소유한다.
+    /// The safety kill switch tap — does not share a lifecycle with the main tap. The firing effect is
+    /// injected here: the kill tap does not know what gets turned off; the controller owns all off semantics.
     let killSwitch: KillSwitchTap
-    /// `~/.config/vim-action` 설정의 소유자. init은 IO를 하지 않는다 — 실제 시딩·로드는
-    /// bootstrap(XCTest 가드 뒤)에서만.
+    /// Owner of the `~/.config/vim-action` config. init does no IO — actual seeding and loading happen
+    /// only in bootstrap (behind the XCTest guard).
     let configStore: ConfigStore
-    /// 게이트를 AppState가 직접 만들어 컨트롤러에 주입한다 — 설정 로드·리로드 때
-    /// disable 집합을 푸시할 핸들이 필요해서다 (컨트롤러는 설정 계층을 모른다).
+    /// AppState creates the gate itself and injects it into the controller — it needs a handle to push
+    /// the disable set on config load and reload (the controller does not know the config layer).
     private let frontmostAppGate: FrontmostAppGate
-    /// auto 전략 프로브 — 게이트와 같은 이유로 AppState가 만들어 주입한다: 설정 리로드가
-    /// 판정 캐시를 비울 핸들이 필요하다 (`20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md`).
+    /// The auto strategy probe — AppState creates and injects it for the same reason as the gate: config
+    /// reload needs a handle to clear the verdict cache (`20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md`).
     private let axTrustProber: AXTrustProber
-    /// 설정 창이 열린 동안만 Dock 아이콘을 노출한다. 열림은 `SettingsView.onAppear`가
-    /// 알려주고 닫힘은 컨트롤러가 창 알림으로 스스로 잡으므로, `bootstrap`이 아니라 여기
-    /// 생성 시점이 배선의 전부다.
+    /// Shows the Dock icon only while the Settings window is open. `SettingsView.onAppear` reports the
+    /// opening and the controller catches the closing itself via window notifications, so creation here,
+    /// not `bootstrap`, is all the wiring there is.
     let dockIcon = DockIconController.forCurrentEnvironment()
-    /// 온스크린 모드 인디케이터. 배선이 전부 `bootstrap()`의 XCTest 가드 뒤라 테스트에서는
-    /// 아무 일도 하지 않고(입력이 밀린 적 없으면 판정이 통째로 막힌다), 오버레이 패널도 첫
-    /// 표시에서야 만들어진다. `private`이 아닌 것은 Settings General 탭이 토글을 바인딩하기
-    /// 때문이다.
+    /// The on-screen mode indicator. All its wiring sits behind `bootstrap()`'s XCTest guard, so it does
+    /// nothing in tests (with no inputs ever pushed, the display check is blocked entirely), and the overlay
+    /// panel is created only on first display. It is not `private` because the Settings General tab binds
+    /// its toggle.
     let modeIndicator = ModeIndicatorController()
-    /// 로그인 시 자동 시작 토글의 소유자. 상태를 저장하지 않고 시스템 등록 상태를 그대로
-    /// 비추므로, 배선은 생성과 창 열림 훅의 `refresh()`가 전부다 (bootstrap에 할 일 없음).
+    /// Owner of the launch-at-login toggle. It stores no state and reflects the system registration
+    /// directly, so the wiring is just creation and `refresh()` in the window-open hook (nothing for bootstrap).
     let launchAtLogin = LaunchAtLoginController()
-    /// Sparkle 자동 업데이트. 생성만 하고 시동하지 않는다(`startingUpdater: false`) —
-    /// 시동은 bootstrap(XCTest 가드 뒤)에서만. 테스트·프리뷰가 업데이트 확인 스케줄러를
-    /// 돌리거나 네트워크로 appcast를 조회하면 안 된다 (init은 IO 없음 관례와 동일).
+    /// Sparkle automatic updates. Created but not started (`startingUpdater: false`) — it is started only
+    /// in bootstrap (behind the XCTest guard). Tests and previews must not run the update check scheduler
+    /// or fetch the appcast over the network (the same as the no-IO-in-init convention).
     private let updaterController = SPUStandardUpdaterController(
         startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
 
-    /// 메뉴바·설정 UI가 쓰는 업데이트 핸들 — 수동 확인 트리거와 자동 확인 설정의 진입점.
+    /// Update handle used by the menu bar and Settings UI — the entry point for manual checks and the automatic check setting.
     var updater: SPUUpdater { updaterController.updater }
 
-    /// 디스플레이 재구성 구독 (⑤). 앱과 생명주기가 같아 해제 경로는 없지만, 토큰을 버리면
-    /// 알림 센터가 죽은 옵저버를 들고 남는다.
+    /// Display reconfiguration subscription (⑤). It shares the app's lifecycle so there is no removal path,
+    /// but dropping the token would leave the notification center holding a dead observer.
     @ObservationIgnored private var screenParametersObserver: NSObjectProtocol?
 
-    /// 런치 시 설정 창을 한 번 밀어 올려야 하는가 — 메뉴바 라벨(`MenuBarLabel`)이 소비한다.
-    /// `openSettings`는 SwiftUI 환경 액션이라 뷰 밖에서 호출할 수 없어서, `bootstrap()`은
-    /// 신호만 세우고 실제 오픈은 렌더된 뷰가 맡는다.
+    /// Whether the Settings window should be pushed up once at launch — consumed by the menu bar label
+    /// (`MenuBarLabel`). `openSettings` is a SwiftUI environment action that cannot be called outside a
+    /// view, so `bootstrap()` only raises the signal and a rendered view does the actual opening.
     private(set) var needsOnboardingPresentation = false
 
     init() {
@@ -69,106 +69,106 @@ final class AppState {
             frontmostAppGate: gate,
             axTrustProber: prober,
             profileProvider: { [weak store] bundleID in
-                // 스토어가 사라진 뒤(= 앱 해체) 오는 조회다 — "프로파일 부재"가 아니라 "설정
-                // 계층 없음"이라 번들 기본 전략이 아니라 `.empty`가 맞다.
+                // A lookup arriving after the store is gone (= app teardown) — it means "no config layer",
+                // not "no profile", so `.empty` is right, not the bundled default strategy.
                 store?.resolvedProfile(for: bundleID) ?? .empty
             })
         self.eventTap = eventTap
         killSwitch = KillSwitchTap { eventTap.triggerKillSwitch() }
     }
 
-    /// 앱 시작 시 1회: 설정 시딩·로드 → 권한 확인 → 탭 설치 시도, 미허용이면 부여 감지 폴링 시작.
+    /// Once at app start: seed and load config → check permission → try installing the tap; if not granted, start polling for the grant.
     func bootstrap() {
-        // TEST_HOST로 launch된 단위 테스트 실행 중에는 시동하지 않는다 —
-        // 테스트가 라이브 이벤트 탭을 설치하거나 권한 폴링을 돌리면 안 되고,
-        // 설정 시딩이 실제 `~/.config`를 만지면 안 된다.
+        // Do not start up while unit tests launched via TEST_HOST are running —
+        // tests must not install a live event tap or run permission polling,
+        // and config seeding must not touch the real `~/.config`.
         if isRunningUnderXCTest() {
-            // 이 변수가 일반 launch에 새어 들어오면 앱이 통째로 비활성이 되므로 흔적을 남긴다.
-            Logger.eventTap.notice("XCTest 환경변수 감지 — bootstrap 생략 (탭 설치·권한 폴링 비활성)")
+            // If this variable leaks into a normal launch the whole app is disabled, so leave a trace.
+            Logger.eventTap.notice("XCTest environment variable detected — skipping bootstrap (tap install and permission polling disabled)")
             return
         }
-        // 설정이 탭 설치보다 **먼저다** — 게이트의 disable 집합이 빈 채로 탭이 서면
-        // TCC가 이미 부여된 재실행에서 disable 앱이 잠깐 게이트 없이 노출된다.
+        // Config comes **before** the tap install — if the tap came up with the gate's disable set empty,
+        // a relaunch with TCC already granted would briefly expose disabled apps without the gate.
         configStore.seedAndLoad()
         frontmostAppGate.update(disabledBundleIDs: configStore.disabledBundleIDs)
-        // 메인 탭 설치 성공마다 킬 탭 설치를 잇는다 — 순서 계약(킬 탭이 나중에
-        // head-insert)이 호출 순서가 아니라 구조로 지켜지고, bootstrap 시점에 킬 탭
-        // 생성이 실패했던 경우의 유일한 재시도 경로가 된다. 킬 탭 설치는 멱등이다.
+        // Every successful main tap install is followed by the kill tap install — the order contract (the kill
+        // tap head-inserts later) is kept by structure rather than call order, and this becomes the only retry
+        // path if kill tap creation failed at bootstrap. Kill tap installation is idempotent.
         eventTap.onTapInstalled = { [killSwitch] in
             killSwitch.startIfPermitted()
         }
         permissionMonitor.onGranted = { [eventTap, killSwitch] in
-            // 순서가 계약이다 — KillSwitchTap.startIfPermitted 주석 참고 (세션 폴백 시
-            // 나중에 head-insert된 쪽이 먼저 받으므로 킬 탭이 뒤에 와야 한다).
-            // 메인 탭 설치가 성공하면 위 훅이 이미 킬 탭을 세우고, 아래 호출은 메인 탭
-            // 설치가 실패한 경우에도 킬 탭만은 세우기 위한 것이다 (둘 다 멱등).
+            // The order is the contract — see the KillSwitchTap.startIfPermitted comment (on session fallback
+            // the later head-inserted tap receives first, so the kill tap must come after).
+            // If the main tap install succeeds, the hook above already brings up the kill tap; the call below
+            // brings up at least the kill tap even when the main tap install fails (both idempotent).
             eventTap.startIfPermitted()
             killSwitch.startIfPermitted()
         }
         permissionMonitor.refresh()
-        // 미허용이어도 항상 호출한다 — "설치 보류" 로그가 launch 시 관측 가능해야 한다.
-        // 위 onGranted와 같은 순서 계약을 따른다.
+        // Always called, even when not granted — the "install held back" log must be observable at launch.
+        // Follows the same order contract as onGranted above.
         eventTap.startIfPermitted()
         killSwitch.startIfPermitted()
         if !permissionMonitor.isTrusted {
             permissionMonitor.startPollingUntilGranted()
         }
-        // 온스크린 인디케이터 — 트리거 다섯을 여기서 전부 배선한다. 표시 여부는 메뉴바와
-        // **같은 사다리**(`menuBarIndicator`)가 정하므로 두 표시가 어긋날 자리가 없다.
+        // On-screen indicator — all five triggers are wired here. Whether it shows is decided by **the same
+        // ladder** as the menu bar (`menuBarIndicator`), so the two displays have no room to disagree.
         //
-        // ① 모드 전환 (탭 콜백 동기 구간에서 불린다 — 훅이 하는 일은 큐 적재까지다).
+        // ① Mode change (called in the tap callback's synchronous section — the hook only enqueues).
         eventTap.onModeChange = { [weak self] in
             guard let self else { return }
             modeIndicator.modeDidChange(indicatorInputs)
         }
-        // ② 포커스 요소 변경·앱 활성화·창 이동·리사이즈 (리졸버가 메인에서 알린다).
+        // ② Focused element change, app activation, window move and resize (the resolver reports on main).
         eventTap.onFocusGeometryChanged = { [weak self] in
             self?.reanchorIndicator()
         }
-        // ⑤ 디스플레이 재구성 — 해상도 변경·언독·디스플레이 재배치. 1초짜리 순간 표시에는
-        // 없던 트리거다: 상시 배지는 그 사건들을 넘겨 살아남는데 좌표만 낡는다.
+        // ⑤ Display reconfiguration — resolution change, undocking, display rearrangement. A trigger the
+        // 1-second flash never had: the persistent badge survives those events, but its coordinates go stale.
         screenParametersObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil,
             queue: .main
         ) { [weak self] _ in
-            // queue: .main 배달이라 항상 메인 스레드다 — assumeIsolated의 근거.
+            // Delivered with queue: .main, so always on the main thread — the basis for assumeIsolated.
             MainActor.assumeIsolated { self?.reanchorIndicator() }
         }
-        // ③ 사다리 변화 — 아래 재무장 루프가 유일한 트리거다.
+        // ③ Ladder change — the re-arm loop below is the only trigger.
         trackIndicatorLadder()
-        // 업데이트 확인 시동 — 입력 파이프라인과 무관한 부수 기능이라 핵심(설정·탭) 뒤에 온다.
-        // Info.plist의 SUFeedURL·SUPublicEDKey를 읽고, 자동 확인이 동의된 상태면 스케줄러가 돈다.
+        // Start update checks — a side feature unrelated to the input pipeline, so it comes after the core (config, tap).
+        // Reads SUFeedURL and SUPublicEDKey from Info.plist; the scheduler runs if automatic checks were consented to.
         updaterController.startUpdater()
         needsOnboardingPresentation = shouldPresentOnboarding(
             isTrusted: permissionMonitor.isTrusted, defaults: .standard)
     }
 
-    /// 인디케이터 트리거 넷이 함께 미는 상태 한 묶음 — **사다리 입력을 읽는 유일한 자리다.**
-    /// 컨트롤러가 사다리를 스스로 조회하지 않으므로 표시 판정이 순수 함수 하나로 남는다.
+    /// The one bundle of state the four indicator triggers push together — **the only place that reads the
+    /// ladder inputs.** The controller never queries the ladder itself, so the display check stays one pure function.
     private var indicatorInputs: ModeIndicatorController.Inputs {
         .init(
             mode: eventTap.mode, indicator: menuBarIndicator,
             processID: eventTap.observedProcessID)
     }
 
-    /// ②·⑤의 공통 진입 — 앵커가 움직였을 수 있다.
+    /// Shared entry for ② and ⑤ — the anchor may have moved.
     private func reanchorIndicator() {
         modeIndicator.anchorDidChange(indicatorInputs)
     }
 
-    /// ③ 사다리 변화 트리거 — 탭 고장·마스터 off·킬스위치·앱별 disabled·Secure Input·설정
-    /// 리로드에는 훅이 없는데, 이 전부의 결과가 `menuBarIndicator` 하나로 접힌다. 그래서
-    /// **그것을 관찰하고 바뀔 때마다 재무장한다**.
+    /// ③ Ladder change trigger — tap failure, master off, kill switch, per-app disabled, Secure Input and
+    /// config reload have no hooks, but all their results fold into the single `menuBarIndicator`. So
+    /// **observe that and re-arm whenever it changes**.
     ///
-    /// 관찰 블록이 **부수효과 없이 값만 만드는 것이 계약이다**: 컨트롤러 메서드를 그 안에서
-    /// 부르면 컨트롤러의 내부 상태(읽기 진행 플래그 등)까지 추적돼, 읽기가 끝날 때마다 루프가
-    /// 스스로를 다시 깨운다.
+    /// **The observation block producing only a value, with no side effects, is the contract**: calling a
+    /// controller method inside it would also track the controller's internal state (read-in-progress flags
+    /// and so on), and the loop would wake itself up every time a read finishes.
     ///
-    /// `onChange`는 **willSet에서** 불리므로 거기서 상태를 읽으면 옛 값이고, 킬스위치 경로면
-    /// 메인 밖일 수도 있다 — 그래서 홉만 걸고 재무장이 현재 값을 다시 읽는다. onChange와
-    /// 재무장 사이의 전이는 추적이 없어 유실되지만, 재무장이 매번 **현재 상태로 수렴**시키므로
-    /// 문제가 되지 않는다 (그래서 `reconcile`은 직전 이벤트가 아니라 자기 현재 표시와만
-    /// 비교해야 한다).
+    /// `onChange` is called **in willSet**, so state read there is the old value, and on the kill switch path
+    /// it may be off main — so it only schedules a hop, and the re-arm reads the current value again.
+    /// Transitions between onChange and the re-arm are untracked and lost, but each re-arm **converges to the
+    /// current state**, so this is no problem (which is why `reconcile` must compare only with its own current
+    /// display, not with the previous event).
     private func trackIndicatorLadder() {
         let inputs = withObservationTracking {
             indicatorInputs
@@ -180,67 +180,67 @@ final class AppState {
         modeIndicator.stateDidChange(inputs)
     }
 
-    /// 설정 창이 화면에 올라왔다 — 그것이 온보딩이었다면 여기서 마무리한다. 값이 아니라 키의
-    /// **존재**가 판정 기준이므로(`shouldPresentOnboarding`) 여기서 반드시 써야 한다.
+    /// The Settings window came on screen — if that was onboarding, finish it here. The check keys on the
+    /// key's **existence**, not its value (`shouldPresentOnboarding`), so it must be written here.
     ///
-    /// 오픈을 지시한 자리가 아니라 **창이 실제로 뜬 자리**에서 내린다 — 그 사이에
-    /// `SettingsView`가 플래그를 읽어 열릴 탭을 고르고, 오픈이 조용히 실패하면 플래그가 남아
-    /// 다음 실행에 다시 시도한다. 설정 창을 여는 모든 경로가 부르므로 멱등이어야 한다.
+    /// The flag is cleared **where the window actually appeared**, not where the open was requested — in
+    /// between, `SettingsView` reads the flag to pick the tab to open, and if opening fails silently the flag
+    /// stays and the next launch tries again. Every path that opens the Settings window calls this, so it must be idempotent.
     func settingsWindowDidAppear() {
         dockIcon.settingsWindowDidAppear()
-        // 로그인 항목은 사용자가 시스템 설정에서 통지 없이 끌 수 있다 — 창을 열 때마다
-        // 다시 물어야 토글이 실제 상태와 어긋나지 않는다 (미러를 두지 않는 이유 그 자체).
+        // The user can turn the login item off in System Settings without notice — asking again every time the
+        // window opens keeps the toggle from drifting from the real state (the very reason there is no mirror).
         launchAtLogin.refresh()
         guard needsOnboardingPresentation else { return }
         needsOnboardingPresentation = false
         UserDefaults.standard.set(true, forKey: PreferenceKeys.didShowOnboarding)
     }
 
-    /// 설정 뷰가 자기 창에 붙었다 — Dock 아이콘 닫힘 판정의 기준 창을 넘긴다
-    /// (`SettingsWindowReader`가 부른다).
+    /// The Settings view attached to its window — hands over the reference window for the Dock icon's
+    /// close check (called by `SettingsWindowReader`).
     func settingsWindowDidConnect(_ window: NSWindow) {
         dockIcon.settingsWindowDidConnect(window)
     }
 
-    /// 메뉴 'Reload Config' 진입점 — 로드 결과를 게이트에 반영까지 해야 한 번의 리로드다.
-    /// 반환 false = 파일 통째 에러 존재(직전 유효 설정 유지됨) — 호출자(메뉴)가 사용자에게
-    /// 보인다. 프로파일 쪽은 푸시가 필요 없다 — 디스패치가 `configStore`를 매 키마다
-    /// 조회한다 (`profileProvider`).
+    /// Entry point for the menu's 'Reload Config' — a reload is complete only once the result reaches the gate.
+    /// Returns false = a whole-file error exists (the previous valid config stays in effect) — the caller
+    /// (the menu) shows it to the user. Profiles need no push — dispatch looks up `configStore` on every key
+    /// (`profileProvider`).
     func reloadConfig() -> Bool {
         let succeeded = configStore.reload()
         frontmostAppGate.update(disabledBundleIDs: configStore.disabledBundleIDs)
-        // 리로드 성공 여부와 무관하게 비운다 — 실패(직전 유효 설정 유지)에서도 사용자가
-        // 설정을 바꾸려던 시점이라 낡은 판정을 계속 신뢰할 근거가 없고, pending=keyboard는
-        // 완전 기능이라 비우는 방향이 항상 안전하다.
+        // Cleared whether or not the reload succeeded — even on failure (previous valid config kept) the user
+        // was in the middle of changing the config, so there is no ground to keep trusting old verdicts, and
+        // pending = keyboard is fully functional, so clearing is always the safe direction.
         axTrustProber.clearVerdicts()
         return succeeded
     }
 
-    /// 메뉴 편의 기능이 겨누는 앱 — 최전면 캐시가 아니라 **비자신 캐시**다. 메뉴를 여는
-    /// 행위 자체가 VimAction을 최전면으로 만들 수 있어 `frontmostBundleID`는 쓸 수 없다.
+    /// The app the menu convenience features target — the **non-self cache**, not the frontmost cache.
+    /// Opening the menu can itself make VimAction frontmost, so `frontmostBundleID` cannot be used.
     var frontmostTargetBundleID: String? { frontmostAppGate.lastNonSelfBundleID }
 
-    /// 메뉴 항목 제목이 'Open Profile'인지 'Create Profile'인지.
+    /// Whether the menu item title is 'Open Profile' or 'Create Profile'.
     func hasProfile(for bundleID: String) -> Bool { configStore.hasProfile(for: bundleID) }
 
-    /// 메뉴 "Strategy:" 줄 — 비자신 최전면 앱의 (선언 전략, 판정)을 표시 문구로 접는다
-    /// (architecture `auto-strategy-probe.md`의 관측).
+    /// The menu's "Strategy:" line — folds the non-self frontmost app's (declared strategy, verdict) into
+    /// display text (the observation in architecture `auto-strategy-probe.md`).
     ///
-    /// pid는 게이트의 비자신 짝(`lastNonSelfProcessID`)에서 온다 — 호출자(메뉴)가 넘기는
-    /// `bundleID`와 같은 알림에서 한 짝으로 갱신된 값이라 라벨과 판정이 다른 앱을 가리키지
-    /// 않는다. 판정 캐시(`AXTrustProber`)와 게이트가 둘 다 `@Observable`이라 앱 전환·판정
-    /// 전이가 메뉴 본문을 재평가시킨다.
+    /// The pid comes from the gate's non-self pair (`lastNonSelfProcessID`) — updated as one pair from the
+    /// same notification as the `bundleID` the caller (the menu) passes, so the label and the verdict never
+    /// point at different apps. The verdict cache (`AXTrustProber`) and the gate are both `@Observable`, so
+    /// app switches and verdict transitions re-evaluate the menu body.
     func strategyStatusLine(for bundleID: String) -> String {
         strategyStatusText(
             declared: configStore.resolvedProfile(for: bundleID).strategy,
             verdict: axTrustProber.verdict(for: frontmostAppGate.lastNonSelfProcessID))
     }
 
-    /// 메뉴 '프로파일 열기' — 없으면 주석뿐인 scaffold를 만든 뒤 연다.
-    /// 두 실패 모두 폴백이 있다: 클릭이 조용한 무동작이 되면 안 된다.
+    /// The menu's 'Open Profile' — if there is none, creates a comments-only scaffold and opens it.
+    /// Both failures have a fallback: a click must not become a silent no-op.
     func openProfile(for bundleID: String) {
         guard let path = configStore.prepareProfileFile(for: bundleID) else {
-            // 생성 실패는 사용자가 알아야 한다 — 'Reload Config' 실패와 같은 형태로 알린다.
+            // The user has to know about a creation failure — report it the same way as a 'Reload Config' failure.
             warn(
                 "Couldn't create the profile file",
                 "VimAction could not write \(configStore.profilePath(for: bundleID)).\n\nCheck the folder's permissions — details are in the log (category \"config\")."
@@ -250,13 +250,13 @@ final class AppState {
         openFile(at: path)
     }
 
-    /// 메뉴 'Enable for This App' — `config.yaml`의 그 앱 항목만 고치고 바로 반영한다.
+    /// The menu's 'Enable for This App' — edits only that app's entry in `config.yaml` and applies it at once.
     ///
-    /// 쓸 수 없는 상황(에러 상태·안전하게 편집할 수 없는 파일·권한)에서는 **알림 + 파일 열기**로
-    /// 폴백한다. 토글 클릭이 조용한 무동작이 되면 사용자는 앱이 고장 났다고 읽는다.
+    /// When it cannot write (error state, a file that cannot be edited safely, permissions), it falls back to
+    /// **an alert + opening the file**. If a toggle click became a silent no-op, the user would read the app as broken.
     func setAppEnabled(_ bundleID: String, enabled: Bool) {
-        // 쓰기와 반영이 **둘 다** 성공해야 한 번의 변경이다 — 쓰고 나서 리로드가 실패하면
-        // 체크마크는 그대로인데 파일만 바뀐 상태라, 그것도 사용자가 파일을 봐야 하는 경우다.
+        // A change counts only when **both** the write and the apply succeed — if the reload fails after the
+        // write, the file has changed while the checkmark has not, which is also a case where the user must see the file.
         if configStore.setAppEnabled(bundleID, enabled: enabled), reloadConfig() { return }
         warn(
             "Couldn't update config.yaml",
@@ -265,19 +265,19 @@ final class AppState {
         openConfigFile()
     }
 
-    /// 메뉴·Settings 공용 'config.yaml 열기'.
+    /// 'Open config.yaml', shared by the menu and Settings.
     func openConfigFile() {
         openFile(at: ConfigPaths.configPath)
     }
 
-    /// .yaml에 기본 앱이 없으면 `open`이 조용히 실패한다 — 그때는 Finder로 짚어 준다.
+    /// With no default app for .yaml, `open` fails silently — then point at it in Finder instead.
     private func openFile(at path: String) {
         if !NSWorkspace.shared.open(URL(fileURLWithPath: path)) {
             NSWorkspace.shared.selectFile(path, inFileViewerRootedAtPath: ConfigPaths.directory)
         }
     }
 
-    /// 사용자에게 보여야 하는 실패. LSUIElement라 `activate` 없이는 알림이 다른 창 뒤로 깔린다.
+    /// A failure the user must see. As an LSUIElement app, without `activate` the alert sinks behind other windows.
     private func warn(_ message: String, _ detail: String) {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
@@ -287,11 +287,11 @@ final class AppState {
         alert.runModal()
     }
 
-    /// 메뉴바가 표시하는 상태 — 우선순위 사다리는 `MenuBarIndicator.resolve` 하나가
-    /// 소유하고, 아래 셋은 그 결과의 파생일 뿐이다.
+    /// The state the menu bar shows — the priority ladder is owned solely by `MenuBarIndicator.resolve`,
+    /// and the three below are mere derivations of its result.
     ///
-    /// 앱별 disable 여부는 **비자신 캐시 축**으로 묻는다 — 아이콘 클릭이 VimAction을
-    /// 최전면으로 만들어도 표시가 흔들리지 않고 메뉴 체크마크와 항상 일치한다.
+    /// Per-app disable is asked on the **non-self cache axis** — the display does not waver when an icon
+    /// click makes VimAction frontmost, and it always matches the menu checkmark.
     var menuBarIndicator: MenuBarIndicator {
         .resolve(
             status: eventTap.status,
@@ -300,32 +300,32 @@ final class AppState {
             mode: eventTap.mode)
     }
 
-    /// 메뉴바 글리프 (PRD §7.7 최소 구현).
+    /// Menu bar glyph (PRD §7.7 minimal implementation).
     var menuBarGlyph: String { menuBarIndicator.glyph }
 
-    /// Visual-line일 때만 참 — 메뉴바 라벨이 커스텀 "Vl" 글리프로 wise를
-    /// 구분한다 (fill 축은 "차단 여부"라 wise에 재사용할 수 없음).
+    /// True only in Visual-line — the menu bar label tells the wise apart with the custom "Vl" glyph
+    /// (the fill axis means "blocking or not", so it cannot be reused for the wise).
     var menuBarShowsVisualLineGlyph: Bool { menuBarIndicator.showsVisualLineGlyph }
 
-    /// 메뉴바 라벨이 그리는 최종 글리프 이미지. 모든 상태 글리프를 같은 심볼
-    /// 설정으로 렌더해 크기를 통일한다 — SF Symbol은 SwiftUI 폰트 유래 크기,
-    /// 커스텀 "Vl"은 고정 크기로 렌더 경로가 갈리면 크기가 어긋난다.
+    /// The final glyph image the menu bar label draws. Every state glyph renders with the same symbol
+    /// configuration so the sizes match — with split render paths, SF Symbols get a size from the SwiftUI
+    /// font and the custom "Vl" a fixed size, and they disagree.
     var menuBarImage: NSImage {
         menuBarShowsVisualLineGlyph
             ? .visualLineMenuBarGlyph
             : .menuBarSymbol(named: menuBarGlyph)
     }
 
-    /// VoiceOver 등 사람이 읽는 메뉴바 상태 문구.
+    /// Human-readable menu bar state text, for VoiceOver and the like.
     var menuBarAccessibilityLabel: String { menuBarIndicator.accessibilityLabel }
 }
 
-/// 메뉴 "Strategy:" 줄의 표시 문구 — (선언 전략, 판정) → 3상태. `configStatusText`와 같은
-/// 부류의 순수 자유 함수라 표로 테스트한다.
+/// Display text for the menu's "Strategy:" line — (declared strategy, verdict) → 3 states. A pure free
+/// function of the same kind as `configStatusText`, so it is table-tested.
 ///
-/// `effectiveStrategy(_:verdict:)`를 재사용하지 않는 것이 요점이다: 그 접기는 pending과
-/// untrusted를 둘 다 keyboard로 접어 "판정 중"을 표현할 수 없다 — 표시가 셋으로 갈리는
-/// 유일한 자리는 auto다 (명시 전략은 판정을 보지 않는다는 접기 규칙 그대로).
+/// The point is not to reuse `effectiveStrategy(_:verdict:)`: that fold turns both pending and untrusted
+/// into keyboard and cannot express "probing" — auto is the only place where the display splits three
+/// ways (exactly the fold rule that explicit strategies ignore the verdict).
 nonisolated func strategyStatusText(
     declared: ProfileStrategy, verdict: AXTrustVerdict
 ) -> String {
@@ -343,14 +343,14 @@ nonisolated func strategyStatusText(
     }
 }
 
-/// `nonisolated` — 넷 다 순수 파생이고, 메뉴바 사다리(`MenuBarIndicator`)와 오버레이
-/// 표시 판정이 격리 밖에서 읽는다.
+/// `nonisolated` — all four are pure derivations, read outside isolation by the menu bar ladder
+/// (`MenuBarIndicator`) and the overlay display check.
 nonisolated extension Mode {
-    /// 메뉴바 아이템에 표시할 SF Symbol 이름. macOS 표현은 앱 레이어에만 둔다
-    /// (엔진 `Mode`는 플랫폼을 모른다). fill은 "키 차단 여부" 축이다 — 차단
-    /// 모드(Normal/Visual)는 fill, 통과 모드(Insert)는 미채움. Visual-line은
-    /// 커스텀 "Vl" 템플릿 글리프(`NSImage.visualLineMenuBarGlyph`)가 대신 표시되며
-    /// 여기 값은 폴백이다 (`AppState.menuBarShowsVisualLineGlyph`).
+    /// SF Symbol name shown in the menu bar item. The macOS presentation lives only in the app layer
+    /// (the engine's `Mode` knows nothing of the platform). fill is the "blocks keys or not" axis — blocking
+    /// modes (Normal/Visual) are filled, the pass-through mode (Insert) is not. Visual-line shows the custom
+    /// "Vl" template glyph (`NSImage.visualLineMenuBarGlyph`) instead, and the value here is the fallback
+    /// (`AppState.menuBarShowsVisualLineGlyph`).
     var menuBarGlyph: String {
         switch self {
         case .normal: "n.square.fill"
@@ -359,7 +359,7 @@ nonisolated extension Mode {
         }
     }
 
-    /// 접근성 레이블 등 사람이 읽는 모드 이름.
+    /// Human-readable mode name, for accessibility labels and the like.
     var displayName: String {
         switch self {
         case .normal: "Normal"
@@ -369,15 +369,15 @@ nonisolated extension Mode {
         }
     }
 
-    /// 이 모드일 때 상시 배지를 남기는가. **Insert만 아니다** — Insert는 기본 상태이자
-    /// "그냥 타이핑하면 되는" 상태라 표시가 있으면 소음이고, 배지가 "지금 위험한 모드다"를
-    /// 뜻하려면 기본 상태에는 없어야 한다 (`20260914_mode-indicator-display-policy.md`).
-    /// 순간 표시는 이것과 무관하게 전 모드에서 뜬다 — `i`·`a`·`Esc` 전부가 확인돼야
-    /// 전환 피드백이 완성된다.
+    /// Whether this mode keeps a persistent badge. **Every mode but Insert** — Insert is the default state,
+    /// the "just type" state, so a display there is noise, and for the badge to mean "you are in a risky mode
+    /// now" it must be absent in the default state (`20260914_mode-indicator-display-policy.md`).
+    /// The flash appears in every mode regardless — switch feedback is complete only when `i`, `a` and
+    /// `Esc` are all confirmed.
     var showsPersistentBadge: Bool { self != .insert }
 
-    /// 온스크린 인디케이터 알약에 찍히는 라벨. `displayName`과 갈리는 이유는 폭이다 —
-    /// 요소 옆에 뜨는 알약이라 "Visual Line"은 입력칸을 가릴 만큼 길다.
+    /// The label printed on the on-screen indicator pill. It differs from `displayName` because of width —
+    /// the pill appears next to the element, and "Visual Line" is long enough to cover the input field.
     var overlayLabel: String {
         switch self {
         case .normal: "NORMAL"
@@ -389,29 +389,29 @@ nonisolated extension Mode {
 }
 
 extension NSImage {
-    /// 메뉴바 글리프 공통 심볼 설정 — 모든 상태 글리프가 같은 크기로 렌더되도록
-    /// 한 곳에서 고정한다.
+    /// The shared symbol configuration for menu bar glyphs — pinned in one place so every state glyph
+    /// renders at the same size.
     private static let menuBarSymbolConfiguration = NSImage.SymbolConfiguration(
         pointSize: 15, weight: .regular
     )
 
-    /// SF Symbol을 메뉴바 공통 설정으로 렌더한다. 이름은 이 파일의 상수에서만
-    /// 오므로 항상 유효하다.
+    /// Renders an SF Symbol with the shared menu bar configuration. Names come only from constants in
+    /// this file, so they are always valid.
     static func menuBarSymbol(named name: String) -> NSImage {
         let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)!
         return symbol.withSymbolConfiguration(menuBarSymbolConfiguration) ?? symbol
     }
 
-    /// Visual-line 전용 메뉴바 글리프 — SF Symbols의 글자 사각형은 1글자뿐이라
-    /// (vl.square 부재) "Vl"을 채운 사각형에서 뚫어낸 커스텀 템플릿 이미지를 그린다.
-    /// 실제 `square.fill` 심볼(공통 설정)을 바탕으로 그려 다른 모드 글리프와
-    /// 크기·모서리·비율이 일치하며, isTemplate이라 라이트/다크 외양은 시스템이 입힌다.
+    /// Menu bar glyph for Visual-line only — SF Symbols' letter squares hold a single letter (there is no
+    /// vl.square), so this draws a custom template image with "Vl" cut out of a filled square.
+    /// It is drawn on the real `square.fill` symbol (shared configuration), so its size, corners and
+    /// proportions match the other mode glyphs, and as an isTemplate image the system applies the light/dark appearance.
     static let visualLineMenuBarGlyph: NSImage = {
         let base = menuBarSymbol(named: "square.fill")
         let image = NSImage(size: base.size, flipped: false) { rect in
             base.draw(in: rect)
-            // 0.62·-0.4는 SF 글자 심볼의 컷아웃 메트릭에 맞춘 값 — v.square.fill의
-            // 글자 bbox(높이 7.5pt, y 4.5)와 픽셀 스캔으로 일치를 확인했다.
+            // 0.62 and -0.4 match the cutout metrics of the SF letter symbols — confirmed by pixel scan to
+            // match v.square.fill's letter bbox (height 7.5pt, y 4.5).
             let text = NSAttributedString(
                 string: "Vl",
                 attributes: [

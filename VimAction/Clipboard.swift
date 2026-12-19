@@ -6,71 +6,79 @@
 import AppKit
 import os
 
-/// 시스템 클립보드 접근 — v1은 레지스터가 없고 이것이 무명 레지스터다.
-/// 읽기는 붙여넣기 경로가, 쓰기는 메뉴의 'Copy Bundle ID' 하나가 쓴다.
+/// System clipboard access — v1 has no registers, so this is the unnamed register.
+/// Reads are used by the paste path; writes only by the menu's 'Copy Bundle ID'.
 ///
-/// `nonisolated`인 이유는 호출 위치다: `KeyboardAdapter`의 기본 인수로 들어가고 게시 직렬 큐
-/// 위에서 실행된다. 프로젝트 기본 격리가 `MainActor`라 그냥 두면 기본 인수 식(nonisolated
-/// 컨텍스트에서 평가된다)에 놓을 수 없다 — `EventTapController`의 주입 기본값이 `nil`인 것과
-/// 같은 제약이다.
+/// It is `nonisolated` because of where it is called: it goes into `KeyboardAdapter`'s default
+/// arguments and runs on the post serial queue. The project's default isolation is `MainActor`,
+/// so left alone it could not be placed in a default-argument expression (evaluated in a
+/// nonisolated context) — the same constraint as `EventTapController`'s injected default being
+/// `nil`.
 ///
-/// 메인 밖에서 `NSPasteboard`를 만지는 근거는 `EventTapController`의 `defaults`와 같은
-/// 부류다: SDK에 `Sendable`·`@MainActor` 표시가 없고(헤더 확인), 문서상 스레드 안전한
-/// 타입이다. 읽기는 **`p` 입력에만** 발생하는 IPC 왕복이라 게시를 잠깐 늦출 뿐이고
-/// 탭 콜백에는 영향이 없다(콜백 경량 불변식).
+/// The basis for touching `NSPasteboard` off main is the same kind as `EventTapController`'s
+/// `defaults`: the SDK has no `Sendable` or `@MainActor` annotation (header checked), and it is a
+/// documented thread-safe type. A read is an IPC round trip that happens **only on `p` input**, so
+/// it only delays posting briefly and does not affect the tap callback (the callback's
+/// lightweight invariant).
 nonisolated enum Clipboard {
-    /// 클립보드 텍스트의 붙여넣기 단위. 붙여넣을 텍스트가 없으면 `nil`이다 —
-    /// 이미지·파일 URL만 있는 클립보드가 여기 해당한다.
+    /// The paste unit of the clipboard text. `nil` when there is no text to paste — a clipboard
+    /// holding only images or file URLs falls here.
     ///
-    /// 판정 자체는 순수 함수 `PasteWise(clipboardText:)`가 하고 여기서는 읽기만 한다.
+    /// The check itself is done by the pure function `PasteWise(clipboardText:)`; this only reads.
     static func pasteWise() -> PasteWise? {
         PasteWise(clipboardText: NSPasteboard.general.string(forType: .string))
     }
 
-    /// 클립보드가 바뀔 때마다 증가하는 카운터. 누가 썼는지가 아니라 **몇 번 쓰였는지**만
-    /// 알려주므로 "그 사이에 우리 편집 말고 다른 쓰기가 있었나"를 판정하는 데 쓴다.
+    /// A counter that increases every time the clipboard changes. It tells only **how many times**
+    /// it was written, not who wrote it, so it is used to check "was there a write other than our
+    /// edit in between".
     static func changeCount() -> Int {
         NSPasteboard.general.changeCount
     }
 
-    /// 클립보드 쓰기 — 메뉴의 'Copy Bundle ID'가 유일한 호출자다(메인 스레드).
+    /// Clipboard write — the menu's 'Copy Bundle ID' is the only caller (main thread).
     ///
-    /// `changeCount`가 오르므로 그 순간 `PasteWiseResolver`의 wise 기억은 델타-1 규칙을
-    /// 벗어나 버려지고 실제 클립보드 내용을 따른다 — 클립보드가 더는 우리 편집 결과가
-    /// 아니니 옳은 동작이고, 그 규칙 자체는 `KeyboardAdapterTests`가 이미 고정하고 있다.
+    /// `changeCount` goes up, so at that moment `PasteWiseResolver`'s wise memory falls outside the
+    /// delta-1 rule, is discarded, and the real clipboard contents are followed — correct, since
+    /// the clipboard is no longer the result of our edit, and the rule itself is already pinned by
+    /// `KeyboardAdapterTests`.
     static func write(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
 }
 
-/// 붙여넣을 단위를 정한다 — **우리가 방금 게시한 편집은 추론할 필요가 없다.**
+/// Decides the unit to paste — **an edit we just posted needs no inference.**
 ///
-/// 끝 개행 휴리스틱은 앱에 따라 틀린다: Notion은 블록 하나를 잘라내도 끝 개행을 붙이지
-/// 않아 줄 단위 내용이 charwise로 오판되고, 그러면 `p`가 줄 중간을 쪼갠다(실측으로 확인 —
-/// 같은 `yy`가 TextEdit에서는 개행으로 끝나고 Notion에서는 아니다). 반대 방향도 있다 —
-/// 줄 끝 `x`가 개행을 잘라내면 charwise 내용이 개행으로 끝나 linewise로 오판된다.
-/// 클립보드를 쓰는 편집(delete·change는 `Cmd-X`, yank는 `Cmd-C`)은 전부 우리가 낸
-/// 것이라 내용의 wise를 우리가 알고 있으므로 휴리스틱을 거치지 않는다
-/// (`20260806_paste-wise-resolution.md`). 휴리스틱은 외부 복사 전담이다.
+/// The trailing-newline heuristic is wrong depending on the app: Notion adds no trailing newline
+/// even when cutting a whole block, so linewise content is misjudged as charwise, and then `p`
+/// splits the middle of a line (confirmed by measurement — the same `yy` ends with a newline in
+/// TextEdit and does not in Notion). The opposite direction exists too — when `x` at the end of a
+/// line cuts the newline, charwise content ends with a newline and is misjudged as linewise.
+/// Edits that write the clipboard (delete and change via `Cmd-X`, yank via `Cmd-C`) are all ours,
+/// so we know the content's wise and skip the heuristic
+/// (`20260806_paste-wise-resolution.md`). The heuristic is only for external copies.
 ///
-/// **게시 직렬 큐가 이 인스턴스를 단독 소유한다** — `KeyboardAdapter.execute`가 그 큐 위에서만
-/// 불리므로 상태 접근이 직렬화된다. `@unchecked Sendable`은 컴파일러가 못 보는 그 사실의
-/// 표현이며, `EventTapController`의 `nonisolated(unsafe) let defaults`와 같은 부류의 근거다.
+/// **The post serial queue owns this instance exclusively** — `KeyboardAdapter.execute` is called
+/// only on that queue, so state access is serialized. `@unchecked Sendable` expresses that fact,
+/// which the compiler cannot see, on the same kind of basis as `EventTapController`'s
+/// `nonisolated(unsafe) let defaults`.
 nonisolated final class PasteWiseResolver: @unchecked Sendable {
     private let readClipboard: @Sendable () -> PasteWise?
     private let readChangeCount: @Sendable () -> Int
 
-    /// 편집을 게시한 시점의 `changeCount`와 그 내용의 wise. 대상 앱은 잘라내기/복사를
-    /// **비동기로** 처리하므로 여기 담기는 값은 클립보드가 쓰이기 **이전** 것이다.
+    /// The `changeCount` at the moment an edit was posted, and the wise of its content. Target apps
+    /// handle cut/copy **asynchronously**, so the value stored here is from **before** the
+    /// clipboard is written.
     private var recorded: (beforeWrite: Int, wise: PasteWise)?
 
-    /// Visual 세션의 현재 wise — 어댑터가 **게시가 확정된** `beginSelection`·
-    /// `switchSelectionWise`의 값만 note한다. 스킵된 전환(`V`→`v` 폴백)은 화면 선택이
-    /// 그대로라 여기 반영되지 않는 것이 내용 진실이다. "begin = 리셋"(엔진 계약)은
-    /// `forgetSelectionWise`가 **게이트와 무관하게** 코드로 복원한다 — note가 게시 확정에
-    /// 게이팅되므로, 걸러진 begin(`.nonText`·`.unresolved`) 뒤의 `.selection` 편집이
-    /// 이전 세션의 wise를 소비하는 구멍이 망각 없이는 남는다.
+    /// The Visual session's current wise — the adapter notes only the values of `beginSelection`
+    /// and `switchSelectionWise` that were **posted**. A skipped switch (the `V`→`v` fallback)
+    /// leaves the on-screen selection as it was, so not reflecting it here is the content truth.
+    /// "begin = reset" (the engine contract) is restored in code by `forgetSelectionWise`
+    /// **regardless of the gate** — since notes are gated on being posted, without forgetting
+    /// there would remain a hole where a `.selection` edit after a filtered begin (`.nonText`,
+    /// `.unresolved`) consumes the previous session's wise.
     private var selectionWise: PasteWise?
 
     init(
@@ -81,67 +89,75 @@ nonisolated final class PasteWiseResolver: @unchecked Sendable {
         self.readChangeCount = readChangeCount
     }
 
-    /// 클립보드를 쓰는 편집(`dd`·`dw`·`cc` 등)을 게시했다고 그 내용의 wise와 함께 기록한다.
+    /// Records that a clipboard-writing edit (`dd`, `dw`, `cc`, etc.) was posted, along with the
+    /// wise of its content.
     func recordEdit(_ wise: PasteWise) {
         recorded = (readChangeCount(), wise)
     }
 
-    /// 게시가 확정된 Visual 진입·전환의 wise를 note한다 — `.selection` 편집의 내용 wise는
-    /// 범위가 아니라 세션이 정하기 때문이다.
+    /// Notes the wise of a posted Visual entry or switch — the content wise of a `.selection` edit
+    /// is decided by the session, not the range.
     func noteSelectionWise(_ wise: PasteWise) {
         selectionWise = wise
     }
 
-    /// 새 Visual 세션의 시작 — 옛 세션의 wise를 잊는다. `beginSelection` **액션마다**,
-    /// 게이트·게시 확정과 무관하게 불린다: 기록이 아니라 망각이라 오염 방향이 없고
-    /// (틀려봐야 휴리스틱 폴백), 걸러진 begin이 note를 못 남겨도 옛 값만은 반드시 죽어야
-    /// 뒤의 `.selection` 편집이 이전 세션의 wise로 기록되지 않는다.
+    /// Start of a new Visual session — forgets the old session's wise. Called on **every**
+    /// `beginSelection` action, regardless of the gate or of being posted: it is forgetting, not
+    /// recording, so there is no direction of contamination (at worst, the heuristic fallback), and
+    /// even when a filtered begin cannot leave a note, the old value must die so that a later
+    /// `.selection` edit is not recorded with the previous session's wise.
     func forgetSelectionWise() {
         selectionWise = nil
     }
 
-    /// `.selection` 편집(Visual `d`/`y`/`c`)의 기록 — note해 둔 세션 wise를 쓴다.
-    /// 미상이면(begin 없이 온 편집) 기록하지 않는다: 기록할 근거가 없고, 휴리스틱 폴백이
-    /// 보수 방향이다 — 이 잘라내기가 올린 changeCount는 델타-1 규칙이 옛 기억도 무효화한다.
+    /// Records a `.selection` edit (Visual `d`/`y`/`c`) — uses the noted session wise.
+    /// If unknown (an edit that came without a begin), nothing is recorded: there is no basis for
+    /// recording, and the heuristic fallback is the conservative direction — the changeCount this
+    /// cut raises also invalidates the old memory through the delta-1 rule.
     func recordSelectionEdit() {
         guard let selectionWise else { return }
         recordEdit(selectionWise)
     }
 
-    /// 붙여넣을 단위. 붙여넣을 텍스트가 아예 없으면 `nil`이다.
+    /// The unit to paste. `nil` when there is no text to paste at all.
     ///
-    /// **기억을 소비하지 않는 순수 조회다** — 그래서 하이브리드의 설계된 실패 단계(접두 쓰기·
-    /// 되읽어 검증)보다 앞, 매퍼 호출 전에 있어도 된다. 게시 뒤로 옮기면 wise가 접두 삽입점과
-    /// 위임 그룹 모양을 둘 다 정하므로 wise 없이 매퍼를 불러야 해 성립하지 않는다.
+    /// **A pure lookup that does not consume the memory** — which is why it may sit before the
+    /// hybrid's designed failure stages (prefix write, read-back verification), ahead of the
+    /// mapper call. Moving it after posting would not work: the wise decides both the prefix
+    /// insertion point and the delegation group's shape, so the mapper would have to be called
+    /// without it.
     func resolve() -> PasteWise? {
-        // 텍스트 유무 판정은 언제나 클립보드가 갖는다 — 기억이 있다는 이유로 빈 클립보드에
-        // 접두만 게시하면 "붙여넣기 없이 캐럿만 움직이는" 조용한 오동작이 된다.
+        // Whether there is text is always the clipboard's call — posting only the prefix onto an
+        // empty clipboard because a memory exists would be a silent malfunction that "only moves
+        // the caret without pasting".
         guard let heuristic = readClipboard() else { return nil }
-        // 정확히 1 늘었을 때만 그 쓰기가 우리 편집의 결과다. 아직 안 늘었으면(비동기 처리가
-        // 끝나지 않았거나 잘라낼 것이 없었으면) 클립보드는 여전히 **이전** 내용이고,
-        // 2 이상 늘었으면 그 사이 다른 쓰기가 끼어들어 기억이 내용을 설명하지 못한다.
+        // Only when it went up by exactly 1 is that write the result of our edit. If it has not
+        // gone up yet (async handling not finished, or nothing to cut), the clipboard still holds
+        // the **previous** contents, and if it went up by 2 or more, another write slipped in and
+        // the memory no longer explains the contents.
         if let recorded {
             let delta = readChangeCount() - recorded.beforeWrite
             if delta == 1 {
                 #if DEBUG
-                // 판정 출처 관측 — 도그푸딩에서 "기억 대 휴리스틱"과 델타를 화면과 대조하는
-                // 유일한 수단이다 (앱의 패스트보드 쓰기 횟수는 여기서만 보인다).
+                // Observing the source of the decision — the only way during dogfooding to match
+                // "memory vs heuristic" and the delta against the screen (the app's pasteboard
+                // write count is visible only here).
                 Logger.eventTap.debug(
-                    "paste wise \(String(describing: recorded.wise), privacy: .public) — 기억 (델타 1)"
+                    "paste wise \(String(describing: recorded.wise), privacy: .public) — memory (delta 1)"
                 )
                 #endif
                 return recorded.wise
             }
             #if DEBUG
             Logger.eventTap.debug(
-                "paste wise \(String(describing: heuristic), privacy: .public) — 휴리스틱 (기억 델타 \(delta, privacy: .public))"
+                "paste wise \(String(describing: heuristic), privacy: .public) — heuristic (memory delta \(delta, privacy: .public))"
             )
             #endif
             return heuristic
         }
         #if DEBUG
         Logger.eventTap.debug(
-            "paste wise \(String(describing: heuristic), privacy: .public) — 휴리스틱 (기억 없음)")
+            "paste wise \(String(describing: heuristic), privacy: .public) — heuristic (no memory)")
         #endif
         return heuristic
     }

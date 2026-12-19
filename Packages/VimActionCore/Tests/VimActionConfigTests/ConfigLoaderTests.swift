@@ -17,7 +17,7 @@ private func load(_ fileSystem: InMemoryFileSystem) -> ConfigLoadResult {
 private let slackProfilePath = "\(profilesDirectory)/com.tinyspeck.slackmacgap.yaml"
 private let notionProfilePath = "\(profilesDirectory)/notion.id.yaml"
 
-@Test("config.yaml과 프로파일을 함께 읽는다")
+@Test("reads config.yaml and profiles together")
 func loadsConfigAndProfiles() {
     let result = load(
         InMemoryFileSystem(files: [
@@ -35,7 +35,7 @@ func loadsConfigAndProfiles() {
     #expect(result.errors.isEmpty)
 }
 
-@Test("파일이 하나도 없으면 빈 스냅샷")
+@Test("no files at all gives an empty snapshot")
 func loadsNothingWhenFilesAreAbsent() {
     let result = load(InMemoryFileSystem())
 
@@ -44,7 +44,7 @@ func loadsNothingWhenFilesAreAbsent() {
     #expect(result.errors.isEmpty)
 }
 
-@Test("config.yaml만 없어도 프로파일은 읽힌다")
+@Test("profiles are read even when only config.yaml is missing")
 func loadsProfilesWithoutConfig() {
     let result = load(InMemoryFileSystem(files: [slackProfilePath: "name: Slack"]))
 
@@ -52,20 +52,20 @@ func loadsProfilesWithoutConfig() {
     #expect(result.snapshot.profiles["com.tinyspeck.slackmacgap"]?.name == "Slack")
 }
 
-@Test("bundle-id는 파일명에서 .yaml만 떼고 대소문자를 보존한다")
+@Test("bundle-id is the file name minus .yaml, with case preserved")
 func derivesBundleIDFromFileName() {
     let result = load(InMemoryFileSystem(files: ["\(profilesDirectory)/com.Foo.Bar.yaml": "name: Foo"]))
 
     #expect(result.snapshot.profiles.keys.sorted() == ["com.Foo.Bar"])
 }
 
-@Test("프로파일 디렉터리의 .yaml 아닌 항목은 조용히 건너뛴다")
+@Test("non-.yaml entries in the profile directory are skipped silently")
 func skipsNonYAMLEntries() {
     let result = load(
         InMemoryFileSystem(files: [
-            "\(profilesDirectory)/README.md": "# 참고",
-            "\(profilesDirectory)/notes.txt": "메모",
-            "\(profilesDirectory)/com.a.yml": "name: 확장자가 다름",
+            "\(profilesDirectory)/README.md": "# Notes",
+            "\(profilesDirectory)/notes.txt": "memo",
+            "\(profilesDirectory)/com.a.yml": "name: wrong extension",
             slackProfilePath: "name: Slack",
         ])
     )
@@ -75,8 +75,8 @@ func skipsNonYAMLEntries() {
     #expect(result.errors.isEmpty)
 }
 
-/// 설정 오류가 Vim 레이어를 통째로 죽이지 않는다는 불변식의 로더 쪽 이행.
-@Test("깨진 프로파일 하나가 나머지를 죽이지 않는다")
+/// The loader side of the invariant that a config error never kills the whole Vim layer.
+@Test("one broken profile does not kill the rest")
 func brokenProfileDoesNotKillOthers() {
     let result = load(
         InMemoryFileSystem(files: [
@@ -91,7 +91,7 @@ func brokenProfileDoesNotKillOthers() {
     #expect(result.errors.map(\.file) == [slackProfilePath])
 }
 
-@Test("깨진 config.yaml은 부재 취급 — 프로파일은 살아남는다")
+@Test("a broken config.yaml is treated as absent — profiles survive")
 func brokenConfigIsTreatedAsAbsent() {
     let result = load(
         InMemoryFileSystem(files: [
@@ -105,7 +105,7 @@ func brokenConfigIsTreatedAsAbsent() {
     #expect(result.errors.map(\.file) == [configPath])
 }
 
-@Test("경고에는 그 항목이 나온 파일 경로가 실린다")
+@Test("warnings carry the path of the file the entry came from")
 func warningsCarryTheirFilePath() {
     let result = load(
         InMemoryFileSystem(files: [

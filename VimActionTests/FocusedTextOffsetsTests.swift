@@ -9,8 +9,9 @@ import VimEngine
 
 @testable import VimAction
 
-/// AX 캐럿 모션 1건의 계약. 표가 곧 어휘 정의라, 새 모션이 조용히 미구현으로 흘러들지 않도록
-/// 아래에 전수 스윕을 함께 둔다 (`LogicalCommandKeyCodeExclusivityTests` 선례).
+/// The contract of one AX caret motion. The table is the vocabulary definition, so an exhaustive
+/// sweep sits below it to keep a new motion from quietly slipping in unimplemented (precedent:
+/// `LogicalCommandKeyCodeExclusivityTests`).
 struct OffsetFixture: Sendable, CustomTestStringConvertible {
     let name: String
     let text: FocusedText
@@ -26,7 +27,7 @@ private func fixture(
     OffsetFixture(name: name, text: text, motion: motion, target: target)
 }
 
-/// 창이 문서의 **일부**인 읽기 — 창 절단(경계 미증명) 케이스용이다.
+/// A read whose window is **part** of the document — for window-truncation (bounds not proven) cases.
 private func windowed(
     _ window: String, at location: Int, characterCount: Int, caret: Int
 ) -> FocusedText {
@@ -35,112 +36,116 @@ private func windowed(
         window: window, windowRange: NSRange(location: location, length: window.utf16.count))
 }
 
-/// `"foo.bar  baz"` — 오프셋: f0 o1 o2 .3 b4 a5 r6 ␣7 ␣8 b9 a10 z11, 문서 끝 12.
-/// 구두점 런과 2칸 공백 런이 한 줄에 다 있어 `w`/`b`/`e`의 갈림이 전부 여기서 난다.
+/// `"foo.bar  baz"` — offsets: f0 o1 o2 .3 b4 a5 r6 ␣7 ␣8 b9 a10 z11, document end 12.
+/// A punctuation run and a 2-space whitespace run on one line, so every split of `w`/`b`/`e` happens here.
 private let words = "foo.bar  baz"
 
-/// `"ab\ncd"` — 오프셋: a0 b1 \n2 c3 d4, 문서 끝 5.
+/// `"ab\ncd"` — offsets: a0 b1 \n2 c3 d4, document end 5.
 private let twoLines = "ab\ncd"
 
-/// `"  ab"` — 들여쓴 줄. `^`가 `0`과 갈리는 최소 형태다.
+/// `"  ab"` — an indented line. The minimal shape where `^` and `0` differ.
 private let indented = "  ab"
 
 let offsetFixtures: [OffsetFixture] = [
-    // MARK: h / l — 줄을 넘지 않는다 (현행 keyboard와 갈리는 지점)
-    fixture("h — 줄 한가운데", focusedText(words, caret: 4), .charLeft, .caret(3)),
-    fixture("h — 줄 시작은 Vim no-op", focusedText(twoLines, caret: 3), .charLeft, .invalid),
-    fixture("h — 문서 시작", focusedText(words, caret: 0), .charLeft, .invalid),
-    fixture("l — 줄 한가운데", focusedText(words, caret: 4), .charRight, .caret(5)),
-    fixture("l — 줄 끝은 Vim no-op", focusedText(twoLines, caret: 2), .charRight, .invalid),
-    fixture("l — 문서 끝", focusedText(twoLines, caret: 5), .charRight, .invalid),
-    // 캐럿 모델에서 `a`의 목표는 `l`과 같다 — "마지막 글자 위 vs 뒤"는 블록 커서 모델의 구분이다.
-    fixture("a — l과 같은 자리", focusedText(words, caret: 4), .charRightForAppend, .caret(5)),
+    // MARK: h / l — never cross lines (where this differs from the current keyboard path)
+    fixture("h — middle of the line", focusedText(words, caret: 4), .charLeft, .caret(3)),
+    fixture("h — line start is a Vim no-op", focusedText(twoLines, caret: 3), .charLeft, .invalid),
+    fixture("h — document start", focusedText(words, caret: 0), .charLeft, .invalid),
+    fixture("l — middle of the line", focusedText(words, caret: 4), .charRight, .caret(5)),
+    fixture("l — line end is a Vim no-op", focusedText(twoLines, caret: 2), .charRight, .invalid),
+    fixture("l — document end", focusedText(twoLines, caret: 5), .charRight, .invalid),
+    // In the caret model `a` targets the same spot as `l` — "on vs after the last character" is a
+    // block-cursor distinction.
+    fixture("a — same spot as l", focusedText(words, caret: 4), .charRightForAppend, .caret(5)),
 
-    // MARK: w — Vim 단어 정의(구두점이 자기 런)라 현행 3타 근사와 갈린다
-    fixture("w — keyword 런 끝의 구두점 앞", focusedText(words, caret: 0), .wordForward, .caret(3)),
-    fixture("w — 구두점 런을 지나 다음 단어", focusedText(words, caret: 3), .wordForward, .caret(4)),
-    fixture("w — 공백 런을 건너뛴다", focusedText(words, caret: 5), .wordForward, .caret(9)),
-    fixture("w — 공백 위에서는 다음 단어 시작", focusedText(words, caret: 7), .wordForward, .caret(9)),
-    fixture("w — 줄을 넘는다", focusedText(twoLines, caret: 1), .wordForward, .caret(3)),
-    fixture("w — 마지막 단어에서는 문서 끝", focusedText(words, caret: 9), .wordForward, .caret(12)),
-    fixture("w — 문서 끝은 무효", focusedText(words, caret: 12), .wordForward, .invalid),
-    // 빈 줄은 Vim에서 그 자체로 단어다.
-    fixture("w — 빈 줄이 정지 지점", focusedText("a\n\nb", caret: 0), .wordForward, .caret(2)),
+    // MARK: w — Vim's word definition (punctuation is its own run), so it differs from the current 3-stroke approximation
+    fixture("w — before the punctuation at the end of a keyword run", focusedText(words, caret: 0), .wordForward, .caret(3)),
+    fixture("w — past the punctuation run to the next word", focusedText(words, caret: 3), .wordForward, .caret(4)),
+    fixture("w — skips a whitespace run", focusedText(words, caret: 5), .wordForward, .caret(9)),
+    fixture("w — on whitespace, the next word start", focusedText(words, caret: 7), .wordForward, .caret(9)),
+    fixture("w — crosses lines", focusedText(twoLines, caret: 1), .wordForward, .caret(3)),
+    fixture("w — on the last word, document end", focusedText(words, caret: 9), .wordForward, .caret(12)),
+    fixture("w — document end is invalid", focusedText(words, caret: 12), .wordForward, .invalid),
+    // In Vim an empty line is a word by itself.
+    fixture("w — an empty line is a stop", focusedText("a\n\nb", caret: 0), .wordForward, .caret(2)),
 
     // MARK: b
-    fixture("b — 런 시작으로", focusedText(words, caret: 6), .wordBackward, .caret(4)),
-    fixture("b — 이미 런 시작이면 앞 런으로", focusedText(words, caret: 4), .wordBackward, .caret(3)),
-    fixture("b — 공백 런을 건너뛴다", focusedText(words, caret: 9), .wordBackward, .caret(4)),
-    fixture("b — 줄을 넘는다", focusedText(twoLines, caret: 3), .wordBackward, .caret(0)),
-    fixture("b — 문서 시작은 무효", focusedText(words, caret: 0), .wordBackward, .invalid),
-    fixture("b — 빈 줄이 정지 지점", focusedText("a\n\nb", caret: 3), .wordBackward, .caret(2)),
+    fixture("b — to the run start", focusedText(words, caret: 6), .wordBackward, .caret(4)),
+    fixture("b — already at a run start, to the previous run", focusedText(words, caret: 4), .wordBackward, .caret(3)),
+    fixture("b — skips a whitespace run", focusedText(words, caret: 9), .wordBackward, .caret(4)),
+    fixture("b — crosses lines", focusedText(twoLines, caret: 3), .wordBackward, .caret(0)),
+    fixture("b — document start is invalid", focusedText(words, caret: 0), .wordBackward, .invalid),
+    fixture("b — an empty line is a stop", focusedText("a\n\nb", caret: 3), .wordBackward, .caret(2)),
 
-    // MARK: e — 캐럿 모델이라 "마지막 글자 뒤"(= Opt-→ 자리)다
-    fixture("e — 런 끝 뒤", focusedText(words, caret: 0), .wordEndForward, .caret(3)),
-    // 캐럿이 런의 마지막 글자 위면 Vim처럼 다음 런의 끝으로 뛴다.
-    // caret 2 = `foo`의 마지막 글자 `o` 위. 다음 런은 구두점 `.`이라 그 끝(뒤)인 4다.
-    fixture("e — 런 마지막 글자 위에서는 다음 런 끝", focusedText(words, caret: 2), .wordEndForward, .caret(4)),
-    fixture("e — 공백 위에서는 다음 런 끝", focusedText(words, caret: 7), .wordEndForward, .caret(12)),
-    fixture("e — 문서 끝은 무효", focusedText(words, caret: 12), .wordEndForward, .invalid),
+    // MARK: e — the caret model makes it "after the last character" (= the Opt-→ spot)
+    fixture("e — after the run end", focusedText(words, caret: 0), .wordEndForward, .caret(3)),
+    // When the caret is on the last character of a run, it jumps to the end of the next run like
+    // Vim. caret 2 = on `o`, the last character of `foo`. The next run is the punctuation `.`, so
+    // its end (after it) is 4.
+    fixture("e — on the run's last character, the next run's end", focusedText(words, caret: 2), .wordEndForward, .caret(4)),
+    fixture("e — on whitespace, the next run's end", focusedText(words, caret: 7), .wordEndForward, .caret(12)),
+    fixture("e — document end is invalid", focusedText(words, caret: 12), .wordEndForward, .invalid),
 
-    // MARK: 0 / ^ / $ — 논리 줄 기준
-    fixture("0 — 줄 시작으로", focusedText(twoLines, caret: 4), .lineStart, .caret(3)),
-    fixture("0 — 이미 줄 시작", focusedText(twoLines, caret: 3), .lineStart, .invalid),
-    fixture("^ — 첫 비공백으로", focusedText(indented, caret: 0), .lineFirstNonBlank, .caret(2)),
-    fixture("^ — 이미 첫 비공백", focusedText(indented, caret: 2), .lineFirstNonBlank, .invalid),
-    // 전부 공백인 줄에서는 Vim처럼 줄 끝이다.
-    fixture("^ — 전부 공백인 줄은 줄 끝", focusedText("  \nx", caret: 0), .lineFirstNonBlank, .caret(2)),
-    fixture("$ — 개행 앞", focusedText(twoLines, caret: 0), .lineEnd, .caret(2)),
-    fixture("$ — 마지막 줄은 문서 끝", focusedText(twoLines, caret: 3), .lineEnd, .caret(5)),
-    fixture("$ — 이미 줄 끝", focusedText(twoLines, caret: 2), .lineEnd, .invalid),
-    fixture("A — $와 같은 자리", focusedText(twoLines, caret: 0), .lineEndForAppend, .caret(2)),
+    // MARK: 0 / ^ / $ — by logical line
+    fixture("0 — to the line start", focusedText(twoLines, caret: 4), .lineStart, .caret(3)),
+    fixture("0 — already at the line start", focusedText(twoLines, caret: 3), .lineStart, .invalid),
+    fixture("^ — to the first non-blank", focusedText(indented, caret: 0), .lineFirstNonBlank, .caret(2)),
+    fixture("^ — already at the first non-blank", focusedText(indented, caret: 2), .lineFirstNonBlank, .invalid),
+    // On an all-blank line it is the line end, like Vim.
+    fixture("^ — an all-blank line goes to the line end", focusedText("  \nx", caret: 0), .lineFirstNonBlank, .caret(2)),
+    fixture("$ — before the newline", focusedText(twoLines, caret: 0), .lineEnd, .caret(2)),
+    fixture("$ — the last line goes to the document end", focusedText(twoLines, caret: 3), .lineEnd, .caret(5)),
+    fixture("$ — already at the line end", focusedText(twoLines, caret: 2), .lineEnd, .invalid),
+    fixture("A — same spot as $", focusedText(twoLines, caret: 0), .lineEndForAppend, .caret(2)),
 
-    // MARK: gg / G — 상수 끝점이라 창과 무관하게 증명된다
-    fixture("gg — 문서 시작", focusedText(words, caret: 5), .documentStart, .caret(0)),
-    fixture("gg — 이미 문서 시작", focusedText(words, caret: 0), .documentStart, .invalid),
-    fixture("G — 문서 끝", focusedText(words, caret: 5), .documentEnd, .caret(12)),
-    fixture("G — 이미 문서 끝", focusedText(words, caret: 12), .documentEnd, .invalid),
-    // 창이 문서 일부여도 끝점 둘은 상수라 답이 선다 — 파라미터화 속성이 필요 없는 이유다.
+    // MARK: gg / G — constant endpoints, proven regardless of the window
+    fixture("gg — document start", focusedText(words, caret: 5), .documentStart, .caret(0)),
+    fixture("gg — already at the document start", focusedText(words, caret: 0), .documentStart, .invalid),
+    fixture("G — document end", focusedText(words, caret: 5), .documentEnd, .caret(12)),
+    fixture("G — already at the document end", focusedText(words, caret: 12), .documentEnd, .invalid),
+    // Even when the window is part of the document, the two endpoints are constants and the answer
+    // holds — why no parameterized attribute is needed.
     fixture(
-        "G — 창이 문서 일부여도 증명된다",
+        "G — proven even when the window is part of the document",
         windowed("cdef", at: 100, characterCount: 999, caret: 102), .documentEnd, .caret(999)),
 
-    // MARK: j / k — 위임 확정 (희망 열 소실)
-    fixture("j는 오프셋 계층에 오지 않는다", focusedText(twoLines, caret: 0), .lineDown, .unproven),
-    fixture("k는 오프셋 계층에 오지 않는다", focusedText(twoLines, caret: 3), .lineUp, .unproven),
+    // MARK: j / k — always delegated (the desired column is lost)
+    fixture("j never reaches the offset layer", focusedText(twoLines, caret: 0), .lineDown, .unproven),
+    fixture("k never reaches the offset layer", focusedText(twoLines, caret: 3), .lineUp, .unproven),
 
-    // MARK: 창 절단 — 답이 창 밖이면 증명 실패(위임)
+    // MARK: Window truncation — if the answer is outside the window, the proof fails (delegated)
     fixture(
-        "0 — 줄 시작이 창 밖", windowed("cdef", at: 100, characterCount: 999, caret: 102),
+        "0 — line start outside the window", windowed("cdef", at: 100, characterCount: 999, caret: 102),
         .lineStart, .unproven),
     fixture(
-        "$ — 줄 끝이 창 밖", windowed("cdef", at: 100, characterCount: 999, caret: 102),
+        "$ — line end outside the window", windowed("cdef", at: 100, characterCount: 999, caret: 102),
         .lineEnd, .unproven),
     fixture(
-        "w — 다음 단어가 창 밖", windowed("cdef", at: 100, characterCount: 999, caret: 101),
+        "w — next word outside the window", windowed("cdef", at: 100, characterCount: 999, caret: 101),
         .wordForward, .unproven),
     fixture(
-        "b — 런이 창 왼쪽 끝에 닿는다", windowed("cdef", at: 100, characterCount: 999, caret: 102),
+        "b — the run touches the window's left edge", windowed("cdef", at: 100, characterCount: 999, caret: 102),
         .wordBackward, .unproven),
-    // 창 안쪽이면 절단된 창에서도 답이 선다.
+    // Inside the window, the answer holds even in a truncated window.
     fixture(
-        "h — 창 안쪽은 절단과 무관", windowed("cd\nef", at: 100, characterCount: 999, caret: 104),
+        "h — inside the window, truncation does not matter", windowed("cd\nef", at: 100, characterCount: 999, caret: 104),
         .charLeft, .caret(103)),
 
-    // MARK: 살아 있는 선택 — 캐럿이 어디인지 애매하므로 증명하지 않는다
+    // MARK: Live selection — where the caret is is ambiguous, so nothing is proven
     fixture(
-        "선택이 살아 있으면 증명하지 않는다", focusedText(words, caret: 0, length: 3), .charRight,
+        "a live selection is not proven", focusedText(words, caret: 0, length: 3), .charRight,
         .unproven),
 ]
 
-/// 줄 종결자 4형태에서 `0`·`$`·`h`·`l`이 같은 답을 낸다 — `\n` 단독 스캔은 `\r\n` 문서에서
-/// 떠돌이 `\r`를 남긴다. `\r\n`이 Swift `Character` 하나라는 것이 이 계약의 구현이다.
+/// `0`, `$`, `h` and `l` give the same answer for all 4 line terminator forms — a `\n`-only scan
+/// leaves a stray `\r` in `\r\n` documents. `\r\n` being a single Swift `Character` is how this
+/// contract is implemented.
 let lineTerminators = ["\n", "\r\n", "\r", "\u{2028}", "\u{2029}"]
 
-// MARK: - 범위 픽스처
+// MARK: - Range fixtures
 
-/// AX 편집 범위 1건의 계약. 답은 `EditKeyMapper` 정확화 표와 같아야 하고, 표가 침묵하는
-/// 자리(줄 끝 `dw`·linewise 클램프)는 Vim 실측을 따른다.
+/// The contract of one AX edit range. Answers must match the `EditKeyMapper` refinement table, and where
+/// the table is silent (line-end `dw`, linewise clamping) they follow Vim measurements.
 struct SpanFixture: Sendable, CustomTestStringConvertible {
     let name: String
     let text: FocusedText
@@ -158,133 +163,137 @@ private func span(
     SpanFixture(name: name, text: text, op: op, range: range, span: span)
 }
 
-/// `NSRange` 리터럴을 줄인다 — 표가 오프셋 산수로 읽히게.
+/// Shortens `NSRange` literals — so the table reads as offset arithmetic.
 private func range(_ location: Int, _ length: Int) -> FocusedTextOffsets.Span {
     .range(NSRange(location: location, length: length))
 }
 
-/// `"l1\nl2\nl3"` — **끝 개행 없음**. l0 1(1) \n2 l3 2(4) \n5 l6 3(7), 문서 끝 8.
-/// 마지막 줄 반올림·클램프가 전부 여기서 갈린다.
+/// `"l1\nl2\nl3"` — **no trailing newline**. l0 1(1) \n2 l3 2(4) \n5 l6 3(7), document end 8.
+/// Every last-line rounding and clamping split happens here.
 private let threeLines = "l1\nl2\nl3"
 
-/// `"l1\nl2\n"` — 끝 개행 있음. 오프셋 6이 빈 마지막 줄이다.
+/// `"l1\nl2\n"` — trailing newline. Offset 6 is the empty last line.
 private let trailingNewline = "l1\nl2\n"
 
-/// `"a\n\nb"` — 빈 줄을 낀 최소 형태. a0 \n1 \n2 b3, 문서 끝 4. 오프셋 2가 빈 줄이다.
+/// `"a\n\nb"` — the minimal shape with an empty line. a0 \n1 \n2 b3, document end 4. Offset 2 is
+/// the empty line.
 private let blankLine = "a\n\nb"
 
-/// `"abcdef\nxy\nghijkl"` — 줄 길이 6/2/6. 짧은 가운데 줄이 희망 열(curswant)의 시험대다:
-/// 열 2에서 `j`는 `xy`의 종결자 위에 서고, 한 번 더 `j`하면 열 2가 **복원**된다.
-/// 오프셋: a0…f5 ⏎6 x7 y8 ⏎9 g10…l15, 문서 끝 16.
+/// `"abcdef\nxy\nghijkl"` — line lengths 6/2/6. The short middle line is the test bed for the
+/// desired column (curswant): from column 2, `j` lands on the terminator of `xy`, and one more `j`
+/// **restores** column 2. Offsets: a0…f5 ⏎6 x7 y8 ⏎9 g10…l15, document end 16.
 private let ragged = "abcdef\nxy\nghijkl"
 
 let spanFixtures: [SpanFixture] = [
     // MARK: .motion — charRight (`x`·`dl`)
-    span("x — 줄 한가운데", focusedText(words, caret: 4), .delete, .motion(.charRight, count: 1), range(4, 1)),
-    // 엣지 1 — 줄 끝에서는 Vim 커서가 마지막 글자 위라 그 글자를 지운다(방향 반전).
-    span("x — 줄 끝은 직전 글자", focusedText(twoLines, caret: 2), .delete, .motion(.charRight, count: 1), range(1, 1)),
-    span("x — 문서 끝도 같다", focusedText(twoLines, caret: 5), .delete, .motion(.charRight, count: 1), range(4, 1)),
-    span("x — 빈 줄은 지울 글자가 없다", focusedText(blankLine, caret: 2), .delete, .motion(.charRight, count: 1), .invalid),
-    span("d5l — 남은 글자로 클램프", focusedText(words, caret: 10), .delete, .motion(.charRight, count: 5), range(10, 2)),
+    span("x — middle of the line", focusedText(words, caret: 4), .delete, .motion(.charRight, count: 1), range(4, 1)),
+    // Edge 1 — at the line end the Vim cursor is on the last character, so that character is
+    // deleted (direction reversed).
+    span("x — at the line end, the previous character", focusedText(twoLines, caret: 2), .delete, .motion(.charRight, count: 1), range(1, 1)),
+    span("x — document end is the same", focusedText(twoLines, caret: 5), .delete, .motion(.charRight, count: 1), range(4, 1)),
+    span("x — an empty line has no character to delete", focusedText(blankLine, caret: 2), .delete, .motion(.charRight, count: 1), .invalid),
+    span("d5l — clamped to the remaining characters", focusedText(words, caret: 10), .delete, .motion(.charRight, count: 5), range(10, 2)),
 
-    // MARK: .motion — charLeft (`dh`·`X`) — 방향을 뒤집지 않는다
-    span("dh — 줄 한가운데", focusedText(words, caret: 4), .delete, .motion(.charLeft, count: 1), range(3, 1)),
-    span("dh — 줄 시작은 무효", focusedText(twoLines, caret: 3), .delete, .motion(.charLeft, count: 1), .invalid),
-    span("d5h — 앞 글자로 클램프", focusedText(words, caret: 2), .delete, .motion(.charLeft, count: 5), range(0, 2)),
+    // MARK: .motion — charLeft (`dh`, `X`) — the direction is not reversed
+    span("dh — middle of the line", focusedText(words, caret: 4), .delete, .motion(.charLeft, count: 1), range(3, 1)),
+    span("dh — line start is invalid", focusedText(twoLines, caret: 3), .delete, .motion(.charLeft, count: 1), .invalid),
+    span("d5h — clamped to the preceding characters", focusedText(words, caret: 2), .delete, .motion(.charLeft, count: 5), range(0, 2)),
 
-    // MARK: .motion — wordForward (`dw`) — 줄을 넘지 않는다 (Vim 실측)
-    span("dw — 같은 줄 다음 단어", focusedText(words, caret: 0), .delete, .motion(.wordForward, count: 1), range(0, 3)),
-    span("dw — 뒤 공백까지 (같은 줄)", focusedText(words, caret: 4), .delete, .motion(.wordForward, count: 1), range(4, 5)),
-    span("dw — 줄 끝 단어는 개행 미포함", focusedText(twoLines, caret: 0), .delete, .motion(.wordForward, count: 1), range(0, 2)),
-    span("dw — 마지막 단어는 문서 끝", focusedText(words, caret: 9), .delete, .motion(.wordForward, count: 1), range(9, 3)),
-    span("dw — 문서 끝은 무효", focusedText(words, caret: 12), .delete, .motion(.wordForward, count: 1), .invalid),
-    // 카운트는 마지막 스텝에만 걸린다 — `d2w`는 줄을 넘는다(실측).
-    span("d2w — 줄을 넘는다", focusedText(twoLines, caret: 0), .delete, .motion(.wordForward, count: 2), range(0, 5)),
+    // MARK: .motion — wordForward (`dw`) — never crosses lines (Vim measurement)
+    span("dw — next word on the same line", focusedText(words, caret: 0), .delete, .motion(.wordForward, count: 1), range(0, 3)),
+    span("dw — through the trailing whitespace (same line)", focusedText(words, caret: 4), .delete, .motion(.wordForward, count: 1), range(4, 5)),
+    span("dw — the word at the line end excludes the newline", focusedText(twoLines, caret: 0), .delete, .motion(.wordForward, count: 1), range(0, 2)),
+    span("dw — the last word goes to the document end", focusedText(words, caret: 9), .delete, .motion(.wordForward, count: 1), range(9, 3)),
+    span("dw — document end is invalid", focusedText(words, caret: 12), .delete, .motion(.wordForward, count: 1), .invalid),
+    // The count applies only to the last step — `d2w` crosses lines (measured).
+    span("d2w — crosses lines", focusedText(twoLines, caret: 0), .delete, .motion(.wordForward, count: 2), range(0, 5)),
 
-    // MARK: .motion — 나머지
-    span("de — 런 끝까지", focusedText(words, caret: 0), .delete, .motion(.wordEndForward, count: 1), range(0, 3)),
-    span("de — 문서 끝은 무효", focusedText(words, caret: 12), .delete, .motion(.wordEndForward, count: 1), .invalid),
-    span("db — 런 시작까지", focusedText(words, caret: 6), .delete, .motion(.wordBackward, count: 1), range(4, 2)),
-    span("db — 문서 시작은 무효", focusedText(words, caret: 0), .delete, .motion(.wordBackward, count: 1), .invalid),
-    span("d$ — 줄 끝까지", focusedText(twoLines, caret: 0), .delete, .motion(.lineEnd, count: 1), range(0, 2)),
-    span("d$ — 이미 줄 끝은 무효", focusedText(twoLines, caret: 2), .delete, .motion(.lineEnd, count: 1), .invalid),
-    span("d0 — 줄 시작까지", focusedText(twoLines, caret: 4), .delete, .motion(.lineStart, count: 1), range(3, 1)),
-    span("d0 — 이미 줄 시작은 무효", focusedText(twoLines, caret: 3), .delete, .motion(.lineStart, count: 1), .invalid),
-    span("d^ — 첫 비공백까지", focusedText(indented, caret: 0), .delete, .motion(.lineFirstNonBlank, count: 1), range(0, 2)),
-    span("d^ — 이미 첫 비공백은 무효", focusedText(indented, caret: 2), .delete, .motion(.lineFirstNonBlank, count: 1), .invalid),
-    span("dgg(모션형) — 문서 시작까지", focusedText(words, caret: 4), .delete, .motion(.documentStart, count: 1), range(0, 4)),
-    span("dG(모션형) — 문서 끝까지", focusedText(words, caret: 4), .delete, .motion(.documentEnd, count: 1), range(4, 8)),
-    // 줄 모션은 `.linewiseMotion`으로만 오고, append 2종은 편집 범위에 오지 않는다.
-    span("dj(모션형)은 오지 않는다", focusedText(twoLines, caret: 0), .delete, .motion(.lineDown, count: 1), .unproven),
-    span("dk(모션형)은 오지 않는다", focusedText(twoLines, caret: 3), .delete, .motion(.lineUp, count: 1), .unproven),
-    span("a 모션은 편집 범위에 없다", focusedText(words, caret: 4), .delete, .motion(.charRightForAppend, count: 1), .unproven),
-    span("A 모션은 편집 범위에 없다", focusedText(words, caret: 4), .delete, .motion(.lineEndForAppend, count: 1), .unproven),
+    // MARK: .motion — the rest
+    span("de — to the run end", focusedText(words, caret: 0), .delete, .motion(.wordEndForward, count: 1), range(0, 3)),
+    span("de — document end is invalid", focusedText(words, caret: 12), .delete, .motion(.wordEndForward, count: 1), .invalid),
+    span("db — to the run start", focusedText(words, caret: 6), .delete, .motion(.wordBackward, count: 1), range(4, 2)),
+    span("db — document start is invalid", focusedText(words, caret: 0), .delete, .motion(.wordBackward, count: 1), .invalid),
+    span("d$ — to the line end", focusedText(twoLines, caret: 0), .delete, .motion(.lineEnd, count: 1), range(0, 2)),
+    span("d$ — already at the line end is invalid", focusedText(twoLines, caret: 2), .delete, .motion(.lineEnd, count: 1), .invalid),
+    span("d0 — to the line start", focusedText(twoLines, caret: 4), .delete, .motion(.lineStart, count: 1), range(3, 1)),
+    span("d0 — already at the line start is invalid", focusedText(twoLines, caret: 3), .delete, .motion(.lineStart, count: 1), .invalid),
+    span("d^ — to the first non-blank", focusedText(indented, caret: 0), .delete, .motion(.lineFirstNonBlank, count: 1), range(0, 2)),
+    span("d^ — already at the first non-blank is invalid", focusedText(indented, caret: 2), .delete, .motion(.lineFirstNonBlank, count: 1), .invalid),
+    span("dgg (motion form) — to the document start", focusedText(words, caret: 4), .delete, .motion(.documentStart, count: 1), range(0, 4)),
+    span("dG (motion form) — to the document end", focusedText(words, caret: 4), .delete, .motion(.documentEnd, count: 1), range(4, 8)),
+    // Line motions arrive only as `.linewiseMotion`, and the two append motions never reach edit ranges.
+    span("dj (motion form) never arrives", focusedText(twoLines, caret: 0), .delete, .motion(.lineDown, count: 1), .unproven),
+    span("dk (motion form) never arrives", focusedText(twoLines, caret: 3), .delete, .motion(.lineUp, count: 1), .unproven),
+    span("the a motion is not an edit range", focusedText(words, caret: 4), .delete, .motion(.charRightForAppend, count: 1), .unproven),
+    span("the A motion is not an edit range", focusedText(words, caret: 4), .delete, .motion(.lineEndForAppend, count: 1), .unproven),
 
-    // MARK: cw 리타깃 — 캐럿 런의 끝까지
-    span("cw — 런 중간", focusedText(words, caret: 0), .change, .motion(.wordForward, count: 1), range(0, 3)),
-    span("cw — 런 마지막 글자", focusedText(words, caret: 2), .change, .motion(.wordForward, count: 1), range(2, 1)),
-    span("cw — 공백 런", focusedText(words, caret: 7), .change, .motion(.wordForward, count: 1), range(7, 2)),
-    span("cw — 줄 끝은 직전 글자", focusedText(twoLines, caret: 2), .change, .motion(.wordForward, count: 1), range(1, 1)),
-    span("cw — 빈 줄은 무효", focusedText(blankLine, caret: 2), .change, .motion(.wordForward, count: 1), .invalid),
-    // 카운트 2 이상은 표 그대로 `e` 반복이다(리타깃 특례는 count 1 전용).
-    span("c2w — e 반복", focusedText(words, caret: 0), .change, .motion(.wordForward, count: 2), range(0, 7)),
+    // MARK: cw retarget — to the end of the caret's run
+    span("cw — middle of a run", focusedText(words, caret: 0), .change, .motion(.wordForward, count: 1), range(0, 3)),
+    span("cw — last character of a run", focusedText(words, caret: 2), .change, .motion(.wordForward, count: 1), range(2, 1)),
+    span("cw — whitespace run", focusedText(words, caret: 7), .change, .motion(.wordForward, count: 1), range(7, 2)),
+    span("cw — at the line end, the previous character", focusedText(twoLines, caret: 2), .change, .motion(.wordForward, count: 1), range(1, 1)),
+    span("cw — an empty line is invalid", focusedText(blankLine, caret: 2), .change, .motion(.wordForward, count: 1), .invalid),
+    // Counts of 2 or more are plain `e` repetition per the table (the retarget special case is count 1 only).
+    span("c2w — e repeated", focusedText(words, caret: 0), .change, .motion(.wordForward, count: 2), range(0, 7)),
 
-    // MARK: .line (`dd`) — 마지막 줄은 문서 끝까지 (앞 개행을 흡수하지 않는다)
-    span("dd — 내부 줄", focusedText(threeLines, caret: 0), .delete, .line(count: 1), range(0, 3)),
-    span("dd — 마지막 줄은 문서 끝까지", focusedText(threeLines, caret: 6), .delete, .line(count: 1), range(6, 2)),
-    span("dd — 끝 개행이 있으면 종결자까지", focusedText(trailingNewline, caret: 3), .delete, .line(count: 1), range(3, 3)),
-    span("yy — delete와 같은 반올림", focusedText(threeLines, caret: 0), .yank, .line(count: 1), range(0, 3)),
-    span("cc — 줄을 남긴다", focusedText(threeLines, caret: 0), .change, .line(count: 1), range(0, 2)),
-    span("2dd — 두 줄", focusedText(threeLines, caret: 0), .delete, .line(count: 2), range(0, 6)),
-    span("2cc — 마지막 줄 끝까지", focusedText(threeLines, caret: 0), .change, .line(count: 2), range(0, 5)),
-    // 클램프 — 남은 줄이 카운트보다 적으면 있는 만큼(실측). 아래가 아예 없으면 무효.
-    span("3dd — 남은 줄로 클램프", focusedText(threeLines, caret: 3), .delete, .line(count: 3), range(3, 5)),
-    span("2dd — 마지막 줄은 무효", focusedText(threeLines, caret: 6), .delete, .line(count: 2), .invalid),
+    // MARK: .line (`dd`) — the last line goes to the document end (the preceding newline is not absorbed)
+    span("dd — inner line", focusedText(threeLines, caret: 0), .delete, .line(count: 1), range(0, 3)),
+    span("dd — the last line goes to the document end", focusedText(threeLines, caret: 6), .delete, .line(count: 1), range(6, 2)),
+    span("dd — with a trailing newline, through the terminator", focusedText(trailingNewline, caret: 3), .delete, .line(count: 1), range(3, 3)),
+    span("yy — same rounding as delete", focusedText(threeLines, caret: 0), .yank, .line(count: 1), range(0, 3)),
+    span("cc — keeps the line", focusedText(threeLines, caret: 0), .change, .line(count: 1), range(0, 2)),
+    span("2dd — two lines", focusedText(threeLines, caret: 0), .delete, .line(count: 2), range(0, 6)),
+    span("2cc — to the end of the last line", focusedText(threeLines, caret: 0), .change, .line(count: 2), range(0, 5)),
+    // Clamping — with fewer remaining lines than the count, as many as there are (measured). With
+    // none below at all, invalid.
+    span("3dd — clamped to the remaining lines", focusedText(threeLines, caret: 3), .delete, .line(count: 3), range(3, 5)),
+    span("2dd — the last line is invalid", focusedText(threeLines, caret: 6), .delete, .line(count: 2), .invalid),
 
     // MARK: .linewiseMotion
-    span("dj — 현재+아래 줄", focusedText(threeLines, caret: 0), .delete, .linewiseMotion(.lineDown, count: 1), range(0, 6)),
-    span("dj — 마지막 줄은 무효", focusedText(threeLines, caret: 6), .delete, .linewiseMotion(.lineDown, count: 1), .invalid),
-    span("dk — 위+현재 줄", focusedText(threeLines, caret: 3), .delete, .linewiseMotion(.lineUp, count: 1), range(0, 6)),
-    span("dk — 첫 줄은 무효 (엣지 2)", focusedText(threeLines, caret: 0), .delete, .linewiseMotion(.lineUp, count: 1), .invalid),
-    span("2dk — 위가 부족하면 클램프", focusedText(threeLines, caret: 3), .delete, .linewiseMotion(.lineUp, count: 2), range(0, 6)),
-    span("dgg — 문서 시작부터 현재 줄", focusedText(threeLines, caret: 3), .delete, .linewiseMotion(.documentStart, count: 1), range(0, 6)),
-    span("cgg — 줄을 남긴다", focusedText(threeLines, caret: 3), .change, .linewiseMotion(.documentStart, count: 1), range(0, 5)),
-    span("dgg — 마지막 줄이면 문서 통째", focusedText(threeLines, caret: 6), .delete, .linewiseMotion(.documentStart, count: 1), range(0, 8)),
-    span("dG — 현재 줄 시작부터 문서 끝", focusedText(threeLines, caret: 3), .delete, .linewiseMotion(.documentEnd, count: 1), range(3, 5)),
-    span("dG — 끝 개행이 있어도 같다", focusedText(trailingNewline, caret: 3), .delete, .linewiseMotion(.documentEnd, count: 1), range(3, 3)),
-    span("cG — delete와 같다 (반올림할 종결자가 없다)", focusedText(threeLines, caret: 3), .change, .linewiseMotion(.documentEnd, count: 1), range(3, 5)),
+    span("dj — current + next line", focusedText(threeLines, caret: 0), .delete, .linewiseMotion(.lineDown, count: 1), range(0, 6)),
+    span("dj — the last line is invalid", focusedText(threeLines, caret: 6), .delete, .linewiseMotion(.lineDown, count: 1), .invalid),
+    span("dk — previous + current line", focusedText(threeLines, caret: 3), .delete, .linewiseMotion(.lineUp, count: 1), range(0, 6)),
+    span("dk — the first line is invalid (edge 2)", focusedText(threeLines, caret: 0), .delete, .linewiseMotion(.lineUp, count: 1), .invalid),
+    span("2dk — clamped when too few lines above", focusedText(threeLines, caret: 3), .delete, .linewiseMotion(.lineUp, count: 2), range(0, 6)),
+    span("dgg — from the document start through the current line", focusedText(threeLines, caret: 3), .delete, .linewiseMotion(.documentStart, count: 1), range(0, 6)),
+    span("cgg — keeps the line", focusedText(threeLines, caret: 3), .change, .linewiseMotion(.documentStart, count: 1), range(0, 5)),
+    span("dgg — on the last line, the whole document", focusedText(threeLines, caret: 6), .delete, .linewiseMotion(.documentStart, count: 1), range(0, 8)),
+    span("dG — from the current line start to the document end", focusedText(threeLines, caret: 3), .delete, .linewiseMotion(.documentEnd, count: 1), range(3, 5)),
+    span("dG — same with a trailing newline", focusedText(trailingNewline, caret: 3), .delete, .linewiseMotion(.documentEnd, count: 1), range(3, 3)),
+    span("cG — same as delete (no terminator to round to)", focusedText(threeLines, caret: 3), .change, .linewiseMotion(.documentEnd, count: 1), range(3, 5)),
 
-    // MARK: iw — 캐럿 런 전체 (2자 이상 런까지 정확)
-    span("diw — keyword 런", focusedText(words, caret: 1), .delete, .textObject(.word(.inner)), range(0, 3)),
-    span("diw — 1자 구두점 런", focusedText(words, caret: 3), .delete, .textObject(.word(.inner)), range(3, 1)),
-    span("diw — 2자 공백 런", focusedText(words, caret: 7), .delete, .textObject(.word(.inner)), range(7, 2)),
-    span("diw — 줄 끝은 직전 글자의 런", focusedText(twoLines, caret: 2), .delete, .textObject(.word(.inner)), range(0, 2)),
-    span("diw — 빈 줄은 무효", focusedText(blankLine, caret: 2), .delete, .textObject(.word(.inner)), .invalid),
+    // MARK: iw — the whole caret run (exact for runs of 2+ characters)
+    span("diw — keyword run", focusedText(words, caret: 1), .delete, .textObject(.word(.inner)), range(0, 3)),
+    span("diw — 1-character punctuation run", focusedText(words, caret: 3), .delete, .textObject(.word(.inner)), range(3, 1)),
+    span("diw — 2-character whitespace run", focusedText(words, caret: 7), .delete, .textObject(.word(.inner)), range(7, 2)),
+    span("diw — at the line end, the previous character's run", focusedText(twoLines, caret: 2), .delete, .textObject(.word(.inner)), range(0, 2)),
+    span("diw — an empty line is invalid", focusedText(blankLine, caret: 2), .delete, .textObject(.word(.inner)), .invalid),
 
-    // MARK: 미지원 범위 — 위임(= 현행 keyboard 경로 그대로)
-    span("selection은 위임", focusedText(words, caret: 4), .delete, .selection, .unproven),
-    span("aw는 위임", focusedText(words, caret: 4), .delete, .textObject(.word(.around)), .unproven),
-    span("따옴표 오브젝트는 위임", focusedText(words, caret: 4), .delete, .textObject(.quote(.double, .inner)), .unproven),
-    span("괄호쌍 오브젝트는 위임", focusedText(words, caret: 4), .delete, .textObject(.pair(.paren, .inner)), .unproven),
+    // MARK: Unsupported ranges — delegated (= the current keyboard path as is)
+    span("selection is delegated", focusedText(words, caret: 4), .delete, .selection, .unproven),
+    span("aw is delegated", focusedText(words, caret: 4), .delete, .textObject(.word(.around)), .unproven),
+    span("quote objects are delegated", focusedText(words, caret: 4), .delete, .textObject(.quote(.double, .inner)), .unproven),
+    span("bracket-pair objects are delegated", focusedText(words, caret: 4), .delete, .textObject(.pair(.paren, .inner)), .unproven),
 
-    // MARK: 살아 있는 선택 — 출발점을 증명할 수 없다
-    span("선택이 살아 있으면 위임", focusedText(words, caret: 0, length: 3), .delete, .motion(.charRight, count: 1), .unproven),
+    // MARK: Live selection — the starting point cannot be proven
+    span("a live selection is delegated", focusedText(words, caret: 0, length: 3), .delete, .motion(.charRight, count: 1), .unproven),
 
-    // MARK: 창 절단 — 답이 창 밖이면 위임
-    span("dd — 줄 시작이 창 밖", windowed("cdef", at: 100, characterCount: 999, caret: 102), .delete, .line(count: 1), .unproven),
-    span("dw — 다음 단어가 창 밖", windowed("cdef", at: 100, characterCount: 999, caret: 101), .delete, .motion(.wordForward, count: 1), .unproven),
-    span("diw — 런이 창 끝에 닿는다", windowed("cdef", at: 100, characterCount: 999, caret: 102), .delete, .textObject(.word(.inner)), .unproven),
-    span("d$ — 줄 끝이 창 밖", windowed("cdef", at: 100, characterCount: 999, caret: 102), .delete, .motion(.lineEnd, count: 1), .unproven),
-    // 끝점이 상수인 `dG`는 창이 잘려도 선다 — 파라미터화 속성이 필요 없는 이유다.
-    span("dG — 창이 잘려도 증명된다", windowed("cd\nef", at: 100, characterCount: 999, caret: 104), .delete, .linewiseMotion(.documentEnd, count: 1), range(103, 896)),
+    // MARK: Window truncation — if the answer is outside the window, delegated
+    span("dd — line start outside the window", windowed("cdef", at: 100, characterCount: 999, caret: 102), .delete, .line(count: 1), .unproven),
+    span("dw — next word outside the window", windowed("cdef", at: 100, characterCount: 999, caret: 101), .delete, .motion(.wordForward, count: 1), .unproven),
+    span("diw — the run touches the window edge", windowed("cdef", at: 100, characterCount: 999, caret: 102), .delete, .textObject(.word(.inner)), .unproven),
+    span("d$ — line end outside the window", windowed("cdef", at: 100, characterCount: 999, caret: 102), .delete, .motion(.lineEnd, count: 1), .unproven),
+    // `dG`, with its constant endpoint, holds even with a truncated window — why no parameterized
+    // attribute is needed.
+    span("dG — proven even with a truncated window", windowed("cd\nef", at: 100, characterCount: 999, caret: 104), .delete, .linewiseMotion(.documentEnd, count: 1), range(103, 896)),
 ]
 
-// MARK: - 삽입 위치 픽스처
+// MARK: - Insertion point fixtures
 
 struct InsertionFixture: Sendable, CustomTestStringConvertible {
     let name: String
     let text: FocusedText
-    /// `nil`이면 openLine, 값이 있으면 paste(`(before, wise)`).
+    /// `nil` means openLine; a value means paste (`(before, wise)`).
     let paste: (before: Bool, wise: PasteWise)?
     let above: Bool
     let insertion: FocusedTextOffsets.Insertion
@@ -307,40 +316,41 @@ private func paste(
 }
 
 let insertionFixtures: [InsertionFixture] = [
-    // MARK: openLine — **접지 않는다**가 계약이다 (이미 줄 끝인 `o`도 유효)
-    openLine("o — 줄 끝으로", focusedText(twoLines, caret: 0), above: false, .at(2)),
-    openLine("o — 이미 줄 끝이어도 유효", focusedText(twoLines, caret: 2), above: false, .at(2)),
-    openLine("O — 줄 시작으로", focusedText(twoLines, caret: 4), above: true, .at(3)),
-    openLine("O — 이미 줄 시작이어도 유효", focusedText(twoLines, caret: 3), above: true, .at(3)),
-    openLine("o — 창이 잘리면 위임", windowed("cdef", at: 100, characterCount: 999, caret: 102), above: false, .unproven),
+    // MARK: openLine — **no folding** is the contract (`o` already at the line end is valid too)
+    openLine("o — to the line end", focusedText(twoLines, caret: 0), above: false, .at(2)),
+    openLine("o — valid even when already at the line end", focusedText(twoLines, caret: 2), above: false, .at(2)),
+    openLine("O — to the line start", focusedText(twoLines, caret: 4), above: true, .at(3)),
+    openLine("O — valid even when already at the line start", focusedText(twoLines, caret: 3), above: true, .at(3)),
+    openLine("o — delegated when the window is truncated", windowed("cdef", at: 100, characterCount: 999, caret: 102), above: false, .unproven),
 
     // MARK: charwise paste
-    paste("P — 캐럿 그 자리", focusedText(words, caret: 4), before: true, wise: .charwise, .at(4)),
-    paste("p — 한 글자 오른쪽", focusedText(words, caret: 4), before: false, wise: .charwise, .at(5)),
-    paste("p — 줄 끝이면 캐럿 그대로", focusedText(twoLines, caret: 2), before: false, wise: .charwise, .at(2)),
-    paste("p — 문서 끝도 같다", focusedText(twoLines, caret: 5), before: false, wise: .charwise, .at(5)),
+    paste("P — right at the caret", focusedText(words, caret: 4), before: true, wise: .charwise, .at(4)),
+    paste("p — one character to the right", focusedText(words, caret: 4), before: false, wise: .charwise, .at(5)),
+    paste("p — at the line end, the caret stays", focusedText(twoLines, caret: 2), before: false, wise: .charwise, .at(2)),
+    paste("p — document end is the same", focusedText(twoLines, caret: 5), before: false, wise: .charwise, .at(5)),
 
-    // MARK: linewise paste — 마지막 줄만 `.appendingLine`
-    paste("P — 줄 시작", focusedText(threeLines, caret: 4), before: true, wise: .linewise, .at(3)),
-    paste("p — 다음 줄 시작", focusedText(threeLines, caret: 0), before: false, wise: .linewise, .at(3)),
-    paste("p — 마지막 줄은 Return 합성", focusedText(threeLines, caret: 6), before: false, wise: .linewise, .appendingLine(8)),
-    paste("p — 끝 개행이 있으면 빈 마지막 줄로", focusedText(trailingNewline, caret: 3), before: false, wise: .linewise, .at(6)),
-    // 캐럿이 **끝 개행 뒤**(빈 마지막 줄)면 구분 개행이 이미 있다 — 여기서 `Return`을 합성하면
-    // 빈 줄이 하나 더 생겨 keyboard 경로보다 나빠진다(`"l1\nl2\n"`의 마지막 줄 `dd` 뒤 `p`).
-    paste("p — 끝 개행 뒤 빈 줄에서는 합성하지 않는다", focusedText(trailingNewline, caret: 6), before: false, wise: .linewise, .at(6)),
-    paste("p — 창이 잘리면 위임", windowed("cdef", at: 100, characterCount: 999, caret: 102), before: false, wise: .linewise, .unproven),
+    // MARK: linewise paste — only the last line is `.appendingLine`
+    paste("P — line start", focusedText(threeLines, caret: 4), before: true, wise: .linewise, .at(3)),
+    paste("p — next line start", focusedText(threeLines, caret: 0), before: false, wise: .linewise, .at(3)),
+    paste("p — the last line synthesizes Return", focusedText(threeLines, caret: 6), before: false, wise: .linewise, .appendingLine(8)),
+    paste("p — with a trailing newline, to the empty last line", focusedText(trailingNewline, caret: 3), before: false, wise: .linewise, .at(6)),
+    // When the caret is **after the trailing newline** (the empty last line), the separating
+    // newline already exists — synthesizing `Return` here would add one more empty line, worse than
+    // the keyboard path (`p` after `dd` on the last line of `"l1\nl2\n"`).
+    paste("p — no synthesis on the empty line after a trailing newline", focusedText(trailingNewline, caret: 6), before: false, wise: .linewise, .at(6)),
+    paste("p — delegated when the window is truncated", windowed("cdef", at: 100, characterCount: 999, caret: 102), before: false, wise: .linewise, .unproven),
 
-    // MARK: 살아 있는 선택
-    paste("선택이 살아 있으면 위임", focusedText(words, caret: 0, length: 3), before: false, wise: .charwise, .unproven),
-    openLine("openLine도 선택 위에서는 위임", focusedText(words, caret: 0, length: 3), above: false, .unproven),
+    // MARK: Live selection
+    paste("a live selection is delegated", focusedText(words, caret: 0, length: 3), before: false, wise: .charwise, .unproven),
+    openLine("openLine over a selection is delegated too", focusedText(words, caret: 0, length: 3), above: false, .unproven),
 ]
 
-// MARK: - Visual 범위 픽스처
+// MARK: - Visual range fixtures
 
 struct VisualSpanFixture: Sendable, CustomTestStringConvertible {
     let name: String
     let text: FocusedText
-    /// `nil`이면 진입(`linewise` 사용), 값이 있으면 확장.
+    /// `nil` means entry (uses `linewise`); a value means extension.
     let anchor: VisualAnchorState?
     let linewise: Bool
     let motion: Motion
@@ -369,7 +379,7 @@ private func extend(
         linewise: false, motion: motion, span: span)
 }
 
-/// 살아 있는 선택 위의 읽기 — 확장·전환의 공통 입력이다.
+/// A read over a live selection — the shared input of extension and switching.
 private func liveText(_ document: String, selection: NSRange) -> FocusedText {
     let count = document.utf16.count
     return FocusedText(
@@ -377,8 +387,8 @@ private func liveText(_ document: String, selection: NSRange) -> FocusedText {
         windowRange: NSRange(location: 0, length: count))
 }
 
-/// 세션 중간 상태 — `pinnedEnd`는 side에서 도출된다(어댑터가 `moved(to:...)`로 세우는 값과
-/// 같은 규칙이라, 픽스처가 그 규칙을 두 번 적지 않는다).
+/// Mid-session state — `pinnedEnd` is derived from side (the same rule the adapter uses to set it via
+/// `moved(to:...)`, so the fixtures do not write that rule a second time).
 private func sessionState(
     anchor: Int, wise: VisualAnchorState.Wise, side: VisualAnchorState.Side, selection: NSRange,
     column: Int? = nil, originalCaret: Int? = nil
@@ -390,83 +400,91 @@ private func sessionState(
 }
 
 let visualSpanFixtures: [VisualSpanFixture] = [
-    // MARK: 진입 — `v`는 캐럿이 놓인 글자 하나
-    entry("v — 줄 한가운데", focusedText(words, caret: 4), linewise: false, range(4, 1)),
-    entry("v — 줄 끝은 직전 글자", focusedText(twoLines, caret: 2), linewise: false, range(1, 1)),
-    entry("v — 문서 끝도 같다", focusedText(twoLines, caret: 5), linewise: false, range(4, 1)),
-    // 진입에는 Vim 무효가 없다 — 잡을 글자가 없으면 위임으로 강등한다.
-    entry("v — 빈 줄은 위임", focusedText(blankLine, caret: 2), linewise: false, .unproven),
-    entry("v — 창이 잘리면 위임", windowed("cdef", at: 100, characterCount: 999, caret: 104), linewise: false, .unproven),
+    // MARK: Entry — `v` is the one character the caret sits on
+    entry("v — middle of the line", focusedText(words, caret: 4), linewise: false, range(4, 1)),
+    entry("v — at the line end, the previous character", focusedText(twoLines, caret: 2), linewise: false, range(1, 1)),
+    entry("v — document end is the same", focusedText(twoLines, caret: 5), linewise: false, range(4, 1)),
+    // Entry has no Vim invalid case — with no character to take, it is demoted to delegation.
+    entry("v — an empty line is delegated", focusedText(blankLine, caret: 2), linewise: false, .unproven),
+    entry("v — delegated when the window is truncated", windowed("cdef", at: 100, characterCount: 999, caret: 104), linewise: false, .unproven),
 
-    // MARK: 진입 — `V`는 논리 줄 전체 + 종결자
-    entry("V — 내부 줄", focusedText(threeLines, caret: 0), linewise: true, range(0, 3)),
-    entry("V — 마지막 줄은 문서 끝까지", focusedText(threeLines, caret: 6), linewise: true, range(6, 2)),
-    entry("V — 빈 마지막 줄은 위임", focusedText(trailingNewline, caret: 6), linewise: true, .unproven),
-    entry("V — 창이 잘리면 위임", windowed("cdef", at: 100, characterCount: 999, caret: 102), linewise: true, .unproven),
+    // MARK: Entry — `V` is the whole logical line + terminator
+    entry("V — inner line", focusedText(threeLines, caret: 0), linewise: true, range(0, 3)),
+    entry("V — the last line goes to the document end", focusedText(threeLines, caret: 6), linewise: true, range(6, 2)),
+    entry("V — an empty last line is delegated", focusedText(trailingNewline, caret: 6), linewise: true, .unproven),
+    entry("V — delegated when the window is truncated", windowed("cdef", at: 100, characterCount: 999, caret: 102), linewise: true, .unproven),
 
-    // MARK: charwise 확장 — 앵커 4(`b` of bar), 진입 선택 [4,5)
-    extend("vl — 한 글자 넓힘", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .charRight, range(4, 2)),
-    extend("vh — 앵커 왼쪽으로 (재앵커 없이 정확)", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .charLeft, range(3, 2)),
-    extend("ve — 단어 끝까지 (뒤 공백 미포함)", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .wordEndForward, range(4, 3)),
-    extend("vw — 다음 단어 글자까지", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .wordForward, range(4, 6)),
-    extend("vb — 앞 런 시작까지", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .wordBackward, range(3, 2)),
-    extend("v$ — 줄 끝까지", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .lineEnd, range(4, 8)),
-    extend("v0 — 줄 시작까지", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .lineStart, range(0, 5)),
-    extend("vgg — 문서 시작까지", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .documentStart, range(0, 5)),
-    extend("vG — 문서 끝까지", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .documentEnd, range(4, 8)),
-    // 후진형 — 앵커는 오른쪽 끝이고, 앱 앵커도 그쪽이다.
-    extend("vhh — 연속 후진", words, selection: NSRange(location: 3, length: 2), anchor: 4, .charwise, .right, .charLeft, range(2, 3)),
-    // 후진 선택에서 `l`은 커서를 앵커 글자로 되돌린다 — 선택이 1자로 줄지 무효가 아니다.
-    extend("vhl — 앵커 글자로 되돌아옴", words, selection: NSRange(location: 3, length: 2), anchor: 4, .charwise, .right, .charRight, range(4, 1)),
-    // **후진형의 `e`** — 목표가 커서 **다음**이라 방향 판정·후진 하한을 커서 자리로 되돌리지
-    // 않으면 커서 글자가 선택에서 빠진다(Vim 실측 `9lvbe` = `"r  b"`).
-    extend("ve — 후진형도 커서 글자를 잡는다", words, selection: NSRange(location: 4, length: 6), anchor: 9, .charwise, .right, .wordEndForward, range(6, 4)),
-    // 목표가 앵커와 만나는 경계 — 되돌리지 않으면 0폭이 되어 무효로 오분류된다(실측 `"r "`).
-    extend("ve — 목표가 앵커와 만나도 무효가 아니다", words, selection: NSRange(location: 4, length: 4), anchor: 7, .charwise, .right, .wordEndForward, range(6, 2)),
-    // 줄 마지막 글자 위의 `l`은 **개행을 문다** — Vim 실측(`lvl`의 레지스터가 `"b\n"`)이다.
-    // Normal `l`이 줄을 안 넘는 것과 갈리는 자리이고(그쪽은 다음 줄로 가지 않는다), 여기서
-    // 멈추는 것은 포커스가 이미 종결자 위일 때다(아래).
-    extend("vl — 줄 마지막 글자에서는 개행까지", twoLines, selection: NSRange(location: 1, length: 1), anchor: 1, .charwise, .left, .charRight, range(1, 2)),
-    extend("vll — 종결자 위에서는 무변화", twoLines, selection: NSRange(location: 1, length: 2), anchor: 1, .charwise, .left, .charRight, .invalid),
-    // charwise 세션의 `j`/`k`는 **희망 열을 알 때만** 선다 — 모르면 근사하지 않고 스킵이다.
-    extend("vj — 희망 열 미상이면 위임", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .lineDown, .unproven),
-    // `v$`는 개행을 문다 — Vim 실측(비-마지막 줄 레지스터가 `"ab\n"`)이며, 세션 1의 반대
-    // 문언(마지막 줄에서만 재어 일반화한 것)을 이 픽스처가 고정한다.
-    extend("v$ — 개행까지 문다", twoLines, selection: NSRange(location: 0, length: 1), anchor: 0, .charwise, .left, .lineEnd, range(0, 3)),
+    // MARK: charwise extension — anchor 4 (`b` of bar), entry selection [4,5)
+    extend("vl — widens by one character", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .charRight, range(4, 2)),
+    extend("vh — left of the anchor (exact without re-anchoring)", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .charLeft, range(3, 2)),
+    extend("ve — to the word end (trailing whitespace excluded)", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .wordEndForward, range(4, 3)),
+    extend("vw — through the next word's character", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .wordForward, range(4, 6)),
+    extend("vb — to the previous run's start", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .wordBackward, range(3, 2)),
+    extend("v$ — to the line end", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .lineEnd, range(4, 8)),
+    extend("v0 — to the line start", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .lineStart, range(0, 5)),
+    extend("vgg — to the document start", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .documentStart, range(0, 5)),
+    extend("vG — to the document end", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .documentEnd, range(4, 8)),
+    // Backward form — the anchor is the right end, and so is the app anchor.
+    extend("vhh — repeated backward", words, selection: NSRange(location: 3, length: 2), anchor: 4, .charwise, .right, .charLeft, range(2, 3)),
+    // In a backward selection `l` brings the cursor back to the anchor character — the selection
+    // shrinks to 1 character, not invalid.
+    extend("vhl — back to the anchor character", words, selection: NSRange(location: 3, length: 2), anchor: 4, .charwise, .right, .charRight, range(4, 1)),
+    // **`e` in the backward form** — the target is **after** the cursor, so unless the direction
+    // check and backward floor are pulled back to the cursor spot, the cursor character drops out
+    // of the selection (Vim measurement `9lvbe` = `"r  b"`).
+    extend("ve — the backward form also takes the cursor character", words, selection: NSRange(location: 4, length: 6), anchor: 9, .charwise, .right, .wordEndForward, range(6, 4)),
+    // The boundary where the target meets the anchor — without pulling back it becomes zero-width
+    // and is misclassified as invalid (measured `"r "`).
+    extend("ve — not invalid even when the target meets the anchor", words, selection: NSRange(location: 4, length: 4), anchor: 7, .charwise, .right, .wordEndForward, range(6, 2)),
+    // `l` on the last character of a line **takes the newline** — Vim measurement (`lvl` leaves
+    // `"b\n"` in the register). This is where it differs from Normal `l`, which does not cross
+    // lines (it does not move to the next line); it stops here only when the focus is already on
+    // the terminator (below).
+    extend("vl — on the line's last character, through the newline", twoLines, selection: NSRange(location: 1, length: 1), anchor: 1, .charwise, .left, .charRight, range(1, 2)),
+    extend("vll — no change on the terminator", twoLines, selection: NSRange(location: 1, length: 2), anchor: 1, .charwise, .left, .charRight, .invalid),
+    // `j`/`k` in a charwise session hold **only when the desired column is known** — otherwise skip
+    // rather than approximate.
+    extend("vj — delegated when the desired column is unknown", words, selection: NSRange(location: 4, length: 1), anchor: 4, .charwise, .left, .lineDown, .unproven),
+    // `v$` takes the newline — Vim measurement (the register on a non-last line is `"ab\n"`); this
+    // fixture pins it against the opposite wording from session 1 (generalized from a measurement
+    // on the last line only).
+    extend("v$ — takes the newline", twoLines, selection: NSRange(location: 0, length: 1), anchor: 0, .charwise, .left, .lineEnd, range(0, 3)),
 
-    // MARK: charwise `j`/`k` — 희망 열(curswant) 추적. `ragged`는 줄 길이가 6/2/6이다.
-    // 열 2에서 내려가면 짧은 줄 `xy`의 **종결자 위**에 서고 그 개행까지 문다 (Vim 실측
-    // `llvjd` → `abghi`, 줄 병합).
-    extend("vj — 짧은 줄은 종결자까지", ragged, selection: NSRange(location: 2, length: 1), anchor: 2, .charwise, .left, .lineDown, range(2, 8), column: 2),
-    // 다시 내려가면 열이 **복원**된다 — 짧은 줄이 열을 깎지 않는 것이 curswant다 (실측 `4lvjj`).
-    extend("vjj — 짧은 줄을 지나도 열 복원", ragged, selection: NSRange(location: 2, length: 8), anchor: 2, .charwise, .left, .lineDown, range(2, 11), column: 2),
-    extend("vk — 후진도 같은 열", ragged, selection: NSRange(location: 12, length: 1), anchor: 12, .charwise, .left, .lineUp, range(9, 4), column: 2),
-    // 문서 끝/시작에서는 갈 줄이 없다 — Vim no-op이라 무게시다.
-    extend("vj — 마지막 줄은 무효", ragged, selection: NSRange(location: 12, length: 1), anchor: 12, .charwise, .left, .lineDown, .invalid, column: 2),
-    extend("vk — 첫 줄은 무효", ragged, selection: NSRange(location: 2, length: 1), anchor: 2, .charwise, .left, .lineUp, .invalid, column: 2),
-    // `$` 뒤의 열은 **줄 끝 고정**이라 다음 줄의 길이와 무관하게 종결자에 붙는다 (실측 `v$j`).
-    extend("v$j — 줄 끝 고정", ragged, selection: NSRange(location: 0, length: 7), anchor: 0, .charwise, .left, .lineDown, range(0, 10), column: FocusedTextOffsets.lineEndColumn),
-    // 빈 줄에 착지하면 그 줄의 개행을 문다 (실측 `vjd` → `def`).
-    extend("vj — 빈 줄은 그 개행까지", blankLine, selection: NSRange(location: 0, length: 1), anchor: 0, .charwise, .left, .lineDown, range(0, 3), column: 0),
+    // MARK: charwise `j`/`k` — desired column (curswant) tracking. `ragged` has line lengths 6/2/6.
+    // Moving down from column 2 lands **on the terminator** of the short line `xy` and takes that
+    // newline (Vim measurement `llvjd` → `abghi`, lines joined).
+    extend("vj — a short line goes through the terminator", ragged, selection: NSRange(location: 2, length: 1), anchor: 2, .charwise, .left, .lineDown, range(2, 8), column: 2),
+    // Moving down again **restores** the column — a short line not shaving the column is what
+    // curswant is (measured `4lvjj`).
+    extend("vjj — the column is restored past a short line", ragged, selection: NSRange(location: 2, length: 8), anchor: 2, .charwise, .left, .lineDown, range(2, 11), column: 2),
+    extend("vk — backward keeps the same column", ragged, selection: NSRange(location: 12, length: 1), anchor: 12, .charwise, .left, .lineUp, range(9, 4), column: 2),
+    // At the document end/start there is no line to go to — a Vim no-op, so no-post.
+    extend("vj — the last line is invalid", ragged, selection: NSRange(location: 12, length: 1), anchor: 12, .charwise, .left, .lineDown, .invalid, column: 2),
+    extend("vk — the first line is invalid", ragged, selection: NSRange(location: 2, length: 1), anchor: 2, .charwise, .left, .lineUp, .invalid, column: 2),
+    // The column after `$` is **pinned to the line end**, so it sticks to the terminator whatever
+    // the next line's length (measured `v$j`).
+    extend("v$j — pinned to the line end", ragged, selection: NSRange(location: 0, length: 7), anchor: 0, .charwise, .left, .lineDown, range(0, 10), column: FocusedTextOffsets.lineEndColumn),
+    // Landing on an empty line takes that line's newline (measured `vjd` → `def`).
+    extend("vj — an empty line goes through its newline", blankLine, selection: NSRange(location: 0, length: 1), anchor: 0, .charwise, .left, .lineDown, range(0, 3), column: 0),
 
-    // MARK: linewise 확장 — 앵커 줄은 첫 줄, 진입 선택 [0,3)
-    extend("Vj — 아래 줄까지", threeLines, selection: NSRange(location: 0, length: 3), anchor: 0, .linewise, .left, .lineDown, range(0, 6)),
-    extend("Vk — 첫 줄에서는 무변화", threeLines, selection: NSRange(location: 0, length: 3), anchor: 0, .linewise, .left, .lineUp, .invalid),
-    extend("VG — 문서 끝까지", threeLines, selection: NSRange(location: 0, length: 3), anchor: 0, .linewise, .left, .documentEnd, range(0, 8)),
-    extend("Vgg — 문서 시작까지", threeLines, selection: NSRange(location: 3, length: 3), anchor: 3, .linewise, .left, .documentStart, range(0, 6)),
-    extend("Vj — 마지막 줄은 무변화", threeLines, selection: NSRange(location: 6, length: 2), anchor: 6, .linewise, .left, .lineDown, .invalid),
-    // 후진형 linewise — 앱 앵커는 앵커 줄 끝 다음이다.
-    extend("Vk — 후진", threeLines, selection: NSRange(location: 3, length: 3), anchor: 3, .linewise, .right, .lineUp, range(0, 6)),
-    // `V` 세션의 charwise 모션 8종은 범위 무변화라 무게시다.
-    extend("V 세션의 l은 무게시", threeLines, selection: NSRange(location: 0, length: 3), anchor: 0, .linewise, .left, .charRight, .invalid),
-    extend("V 세션의 w는 무게시", threeLines, selection: NSRange(location: 0, length: 3), anchor: 0, .linewise, .left, .wordForward, .invalid),
-    extend("V 세션의 $는 무게시", threeLines, selection: NSRange(location: 0, length: 3), anchor: 0, .linewise, .left, .lineEnd, .invalid),
+    // MARK: linewise extension — the anchor line is the first line, entry selection [0,3)
+    extend("Vj — through the next line", threeLines, selection: NSRange(location: 0, length: 3), anchor: 0, .linewise, .left, .lineDown, range(0, 6)),
+    extend("Vk — no change on the first line", threeLines, selection: NSRange(location: 0, length: 3), anchor: 0, .linewise, .left, .lineUp, .invalid),
+    extend("VG — to the document end", threeLines, selection: NSRange(location: 0, length: 3), anchor: 0, .linewise, .left, .documentEnd, range(0, 8)),
+    extend("Vgg — to the document start", threeLines, selection: NSRange(location: 3, length: 3), anchor: 3, .linewise, .left, .documentStart, range(0, 6)),
+    extend("Vj — no change on the last line", threeLines, selection: NSRange(location: 6, length: 2), anchor: 6, .linewise, .left, .lineDown, .invalid),
+    // Backward linewise — the app anchor is right after the end of the anchor line.
+    extend("Vk — backward", threeLines, selection: NSRange(location: 3, length: 3), anchor: 3, .linewise, .right, .lineUp, range(0, 6)),
+    // The 8 charwise motions in a `V` session leave the range unchanged, so no-post.
+    extend("l in a V session is no-post", threeLines, selection: NSRange(location: 0, length: 3), anchor: 0, .linewise, .left, .charRight, .invalid),
+    extend("w in a V session is no-post", threeLines, selection: NSRange(location: 0, length: 3), anchor: 0, .linewise, .left, .wordForward, .invalid),
+    extend("$ in a V session is no-post", threeLines, selection: NSRange(location: 0, length: 3), anchor: 0, .linewise, .left, .lineEnd, .invalid),
 ]
 
-// MARK: - wise 전환 픽스처
+// MARK: - wise switch fixtures
 
-/// 전환 1건의 계약. 확장과 달리 **앵커까지** 단언한다 — 전환은 논리 앵커 자체가 이동하는
-/// 유일한 자리라, 범위만 맞고 앵커가 어긋나면 다음 액션이 조용히 죽는다.
+/// The contract of one switch. Unlike extension it asserts **the anchor too** — a switch is the only place
+/// the logical anchor itself moves, so with the range right but the anchor off, the next action quietly dies.
 struct VisualSwitchFixture: Sendable, CustomTestStringConvertible {
     let name: String
     let text: FocusedText
@@ -491,56 +509,59 @@ private func switchFixture(
 }
 
 let visualSwitchFixtures: [VisualSwitchFixture] = [
-    // MARK: ⑥ `v`→`V` — 선택이 걸친 논리 줄 전체, 새 앵커는 **앵커 줄 시작**
+    // MARK: ⑥ `v`→`V` — every logical line the selection spans, the new anchor is **the anchor line's start**
     switchFixture(
-        "v→V 전진형 — 앵커도 줄 시작으로", ragged, selection: NSRange(location: 2, length: 8),
+        "v→V forward — the anchor moves to the line start too", ragged, selection: NSRange(location: 2, length: 8),
         anchor: 2, .charwise, .left, toLinewise: true, column: 2,
         .range(NSRange(location: 0, length: 10), anchor: 0, column: 2)),
-    // 후진형의 새 앵커는 범위의 끝점이 **아니다**(범위 한가운데다) — `Span`으로는 못 나르는 값.
+    // The backward form's new anchor is **not** an endpoint of the range (it is mid-range) — a
+    // value `Span` cannot carry.
     switchFixture(
-        "v→V 후진형 — 새 앵커가 범위 한가운데", ragged, selection: NSRange(location: 9, length: 4),
+        "v→V backward — the new anchor is mid-range", ragged, selection: NSRange(location: 9, length: 4),
         anchor: 12, .charwise, .right, toLinewise: true, column: 2,
         .range(NSRange(location: 7, length: 9), anchor: 10, column: 2)),
     switchFixture(
-        "v→V — 이미 linewise면 증명하지 않는다", ragged, selection: NSRange(location: 0, length: 7),
+        "v→V — not proven when already linewise", ragged, selection: NSRange(location: 0, length: 7),
         anchor: 0, .linewise, .left, toLinewise: true, column: 0, .unproven),
 
-    // MARK: ⑦ `V`→`v` — 원래 캐럿 P와 포커스 줄의 희망 열
+    // MARK: ⑦ `V`→`v` — the original caret P and the focus line's desired column
     switchFixture(
-        "V→v — P와 포커스 줄 열을 잇는다", threeLines, selection: NSRange(location: 0, length: 6),
+        "V→v — joins P and the focus line's column", threeLines, selection: NSRange(location: 0, length: 6),
         anchor: 0, .linewise, .left, toLinewise: false, column: 1, originalCaret: 1,
         .range(NSRange(location: 1, length: 4), anchor: 1, column: 1)),
-    // 포커스 줄이 열보다 짧으면 **종결자 위**다 — keyboard ⑦이 초집합 봉쇄로 스킵하던 자리를
-    // AX는 Vim 그대로 클램프한다(범위 1회 쓰기라 스트로크 초과가 없다).
+    // A focus line shorter than the column means **on the terminator** — where keyboard ⑦ skipped
+    // under the superset block, AX clamps exactly like Vim (a single range write, so no excess
+    // strokes).
     switchFixture(
-        "V→v — 짧은 포커스 줄은 종결자까지", ragged, selection: NSRange(location: 0, length: 10),
+        "V→v — a short focus line goes through the terminator", ragged, selection: NSRange(location: 0, length: 10),
         anchor: 0, .linewise, .left, toLinewise: false, column: 4, originalCaret: 4,
         .range(NSRange(location: 4, length: 6), anchor: 4, column: 4)),
-    // ⑥으로 만들어진 세션은 P를 모른다 — 근사하지 않고 정직하게 스킵한다.
+    // A session created by ⑥ does not know P — skip honestly rather than approximate.
     switchFixture(
-        "V→v — 원래 캐럿 미상이면 스킵", threeLines, selection: NSRange(location: 0, length: 6),
+        "V→v — skipped when the original caret is unknown", threeLines, selection: NSRange(location: 0, length: 6),
         anchor: 0, .linewise, .left, toLinewise: false, column: 1, .unproven),
     switchFixture(
-        "V→v — 희망 열 미상이면 스킵", threeLines, selection: NSRange(location: 0, length: 6),
+        "V→v — skipped when the desired column is unknown", threeLines, selection: NSRange(location: 0, length: 6),
         anchor: 0, .linewise, .left, toLinewise: false, originalCaret: 1, .unproven),
     switchFixture(
-        "V→v — 이미 charwise면 증명하지 않는다", threeLines, selection: NSRange(location: 0, length: 2),
+        "V→v — not proven when already charwise", threeLines, selection: NSRange(location: 0, length: 2),
         anchor: 0, .charwise, .left, toLinewise: false, column: 0, originalCaret: 0, .unproven),
 ]
 
-// MARK: - 스윕 헬퍼
+// MARK: - Sweep helpers
 
-/// `"e\u{0301} x"` — 결합 문자 `é`(1 grapheme·2 UTF-16 단위) ␣ x. 오프셋 경계는 0·2·3·4다.
-/// 이모지와 달리 두 스칼라가 모두 BMP라, UTF-16으로 세는 코드가 반쪽을 만들어도 값이 그럴듯해
-/// 조용히 통과한다 — UTF-16 함정 5종 중 이것만 미커버였다.
+/// `"e\u{0301} x"` — the combining character `é` (1 grapheme, 2 UTF-16 units) ␣ x. Offset
+/// boundaries are 0, 2, 3, 4. Unlike emoji, both scalars are in the BMP, so code that counts in
+/// UTF-16 produces plausible values even when it splits one, and passes quietly — of the 5 UTF-16
+/// pitfalls, this was the only one uncovered.
 private let combining = "e\u{0301} x"
 
 extension FocusedTextOffsets.Span {
     var isRange: Bool { if case .range = self { true } else { false } }
 }
 
-/// 이 창이 증명하는 grapheme 경계 오프셋 전부 + 문서 경계 상수 둘.
-/// 산출이 이 집합 밖이면 어딘가에서 편의 산술이 있었다는 뜻이다.
+/// Every grapheme boundary offset this window proves + the two document-bound constants.
+/// Output outside this set means some convenience arithmetic happened somewhere.
 func graphemeBoundaries(of text: FocusedText) -> Set<Int> {
     var result: Set<Int> = [0, text.characterCount, text.windowRange.location]
     var cursor = text.windowRange.location
@@ -561,11 +582,13 @@ func expectBoundedSpan(
     #expect(range.upperBound <= text.characterCount, sourceLocation: sourceLocation)
     #expect(boundaries.contains(range.location), sourceLocation: sourceLocation)
     #expect(boundaries.contains(range.upperBound), sourceLocation: sourceLocation)
-    // 빈 범위는 `.invalid`로 표현한다 — 0폭 편집은 오퍼레이터만 나가는 조용한 오동작이다.
+    // An empty range is expressed as `.invalid` — a zero-width edit is a silent malfunction where
+    // only the operator goes out.
     #expect(range.length > 0, sourceLocation: sourceLocation)
 }
 
-/// Visual 산출의 **범위만** 본다 — 앵커·희망 열은 아래 전용 표가 따로 고정한다.
+/// Looks **only at the range** of Visual output — anchor and desired column are pinned by the
+/// dedicated tables below.
 func span(of selection: FocusedTextOffsets.Selection) -> FocusedTextOffsets.Span {
     switch selection {
     case .invalid: return .invalid
@@ -579,13 +602,13 @@ func expectBoundedSelection(
     sourceLocation: SourceLocation = #_sourceLocation
 ) {
     expectBoundedSpan(span(of: selection), in: text, sourceLocation: sourceLocation)
-    // 새 앵커도 산출이다 — 경계 밖 앵커는 다음 액션의 `index(of:)`를 조용히 `.unproven`으로
-    // 만들어 세션이 죽는다.
+    // The new anchor is output too — an out-of-bounds anchor quietly turns the next action's
+    // `index(of:)` into `.unproven` and kills the session.
     guard case .range(_, let anchor, let column) = selection else { return }
     #expect(anchor >= 0, sourceLocation: sourceLocation)
     #expect(anchor <= text.characterCount, sourceLocation: sourceLocation)
     #expect(graphemeBoundaries(of: text).contains(anchor), sourceLocation: sourceLocation)
-    // 열은 음수가 될 수 없다 — 줄 끝 고정 sentinel만 예외적으로 크다.
+    // A column cannot be negative — only the line-end pin sentinel is exceptionally large.
     if let column { #expect(column >= 0, sourceLocation: sourceLocation) }
 }
 
@@ -603,14 +626,14 @@ func expectBoundedInsertion(
     }
 }
 
-/// AX 진입이 세우는 세션 — 어댑터의 `beginSelection` 분기와 같은 재료를 만든다.
+/// The session AX entry sets up — builds the same ingredients as the adapter's `beginSelection` branch.
 func beginSession(
     _ document: String, caret: Int, linewise: Bool
 ) -> (text: FocusedText, state: VisualAnchorState) {
     let text = focusedText(document, caret: caret)
     guard case .range(let range, let anchor, let column) =
         FocusedTextOffsets.visualEntrySelection(linewise: linewise, in: text)
-    else { fatalError("진입이 증명되지 않는 픽스처") }
+    else { fatalError("a fixture whose entry is not proven") }
     var live = text
     live.selection = range
     return (
@@ -622,7 +645,7 @@ func beginSession(
     )
 }
 
-/// 산출 → 상태 → 다음 산출로 이어 붙인다 — 어댑터가 도는 모양 그대로다.
+/// Chains output → state → next output — exactly the way the adapter runs.
 @discardableResult
 func advance(
     _ session: inout (text: FocusedText, state: VisualAnchorState), _ motion: Motion
@@ -636,16 +659,17 @@ func advance(
     return selection
 }
 
-/// 진입 범위로 살아 있는 선택을 만들어 확장 스윕의 입력을 얻는다. 진입이 증명되지 않으면
-/// 캐럿 그대로이고, 그때 확장은 `.unproven`이다.
+/// Builds a live selection from the entry range to get the extension sweep's input. If the entry is
+/// not proven, the caret stays as is, and then the extension is `.unproven`.
 func sweepSession(_ text: FocusedText, linewise: Bool) -> (FocusedText, VisualAnchorState)? {
     guard case .range(let selection, let anchor, let column) =
         FocusedTextOffsets.visualEntrySelection(linewise: linewise, in: text)
     else { return nil }
     var live = text
     live.selection = selection
-    // `originalCaret`·`desiredColumn`은 AX 진입이 채우는 값이라 스윕도 채운 채 돌린다 —
-    // 비워 두면 `j`/`k`와 `V`→`v`가 전부 `.unproven`으로 빠져 스윕이 그 경로를 못 밟는다.
+    // `originalCaret` and `desiredColumn` are filled by AX entry, so the sweep runs with them
+    // filled too — left empty, `j`/`k` and `V`→`v` would all fall to `.unproven` and the sweep
+    // would never walk those paths.
     let state = VisualAnchorState(
         anchor: anchor, wise: linewise ? .linewise : .charwise, side: .left,
         pinnedEnd: anchor, processID: 0, originalCaret: text.selection.location,
@@ -654,85 +678,87 @@ func sweepSession(_ text: FocusedText, linewise: Bool) -> (FocusedText, VisualAn
 }
 
 struct FocusedTextOffsetsTests {
-    @Test("캐럿 모션 오프셋 표", arguments: offsetFixtures)
+    @Test("Caret motion offset table", arguments: offsetFixtures)
     func caretTargets(_ fixture: OffsetFixture) {
         #expect(FocusedTextOffsets.caretTarget(for: fixture.motion, in: fixture.text) == fixture.target)
     }
 
-    /// 표가 어휘 전체를 덮는가 — 새 모션이 늘면 여기서 걸린다. `j`/`k`도 위임 케이스로
-    /// 표에 있어야 한다("답을 안 낸다"가 명시적 계약이라서다).
-    @Test("표는 Motion 전 케이스를 덮는다")
+    /// Does the table cover the whole vocabulary — a new motion gets caught here. `j`/`k` must be
+    /// in the table too as delegation cases ("gives no answer" is an explicit contract).
+    @Test("The table covers every Motion case")
     func tableCoversEveryMotion() {
         let covered = Set(offsetFixtures.map(\.motion))
         for motion in Motion.allCases {
-            #expect(covered.contains(motion), "표에 없는 모션: \(motion)")
+            #expect(covered.contains(motion), "motion missing from the table: \(motion)")
         }
     }
 
-    /// 경계 불변식 — 산출은 언제나 문서 안이다. 이것이 깨지면 `provenWriteRange`가 걸러 주지만,
-    /// 걸러진다는 것은 곧 그 어휘가 조용히 죽는다는 뜻이라 여기서 먼저 잡는다.
-    @Test("산출은 항상 0...characterCount 안이다", arguments: offsetFixtures)
+    /// Bounds invariant — output always lies inside the document. If this broke, `provenWriteRange`
+    /// would filter it, but being filtered means that vocabulary quietly dies, so it is caught here
+    /// first.
+    @Test("Output is always within 0...characterCount", arguments: offsetFixtures)
     func targetsStayInsideDocument(_ fixture: OffsetFixture) {
         guard case .caret(let offset) = fixture.target else { return }
         #expect(offset >= 0)
         #expect(offset <= fixture.text.characterCount)
     }
 
-    @Test("줄 종결자 5형태가 같은 답을 낸다", arguments: lineTerminators)
+    @Test("All 5 line terminator forms give the same answer", arguments: lineTerminators)
     func lineTerminatorsAgree(_ terminator: String) {
         let document = "ab\(terminator)cd"
         let secondLine = ("ab" + terminator).utf16.count
 
-        // 첫 줄 끝(종결자 앞)에서: `$`는 무효, `l`도 무효(줄을 넘지 않는다).
+        // At the end of the first line (before the terminator): `$` is invalid, and so is `l` (it
+        // does not cross lines).
         #expect(FocusedTextOffsets.caretTarget(for: .lineEnd, in: focusedText(document, caret: 2)) == .invalid)
         #expect(
             FocusedTextOffsets.caretTarget(for: .charRight, in: focusedText(document, caret: 2))
                 == .invalid)
-        // 둘째 줄 시작에서: `0`은 무효, `h`도 무효.
+        // At the start of the second line: `0` is invalid, and so is `h`.
         #expect(
             FocusedTextOffsets.caretTarget(
                 for: .lineStart, in: focusedText(document, caret: secondLine)) == .invalid)
         #expect(
             FocusedTextOffsets.caretTarget(
                 for: .charLeft, in: focusedText(document, caret: secondLine)) == .invalid)
-        // 첫 줄 시작에서 `$`는 종결자 앞이다.
+        // From the start of the first line, `$` is before the terminator.
         #expect(
             FocusedTextOffsets.caretTarget(for: .lineEnd, in: focusedText(document, caret: 0))
                 == .caret(2))
     }
 
-    /// **산출은 항상 grapheme cluster 경계 위다.** 서로게이트 쌍 한가운데 오프셋을 Notion은
-    /// 무보정으로 받아들이는 것이 실측됐고(세션 1), 되읽어 검증도 그것을 잡지 못하므로 이
-    /// 불변식이 유일한 방어선이다.
-    @Test("이모지·결합 문자 위에서도 경계 위로만 산출한다")
+    /// **Output always lies on a grapheme cluster boundary.** Notion was measured to accept an offset in
+    /// the middle of a surrogate pair without correction (session 1), and read-back verification does not
+    /// catch it either, so this invariant is the only line of defense.
+    @Test("Output lands only on boundaries, even over emoji and combining characters")
     func targetsLandOnGraphemeBoundaries() {
-        // "a👨‍👩‍👧x" — ZWJ 가족 이모지는 UTF-16 여러 단위 한 클러스터다.
+        // "a👨‍👩‍👧x" — the ZWJ family emoji is one cluster of several UTF-16 units.
         let document = "a👨‍👩‍👧x"
         let afterEmoji = document.utf16.count - 1
 
-        // `l`은 이모지를 통째로 건너뛴다 (UTF-16 1단위가 아니다).
+        // `l` skips the whole emoji (not 1 UTF-16 unit).
         #expect(
             FocusedTextOffsets.caretTarget(for: .charRight, in: focusedText(document, caret: 1))
                 == .caret(afterEmoji))
-        // 되돌아오는 `h`도 같은 경계다.
+        // `h` coming back uses the same boundary.
         #expect(
             FocusedTextOffsets.caretTarget(
                 for: .charLeft, in: focusedText(document, caret: afterEmoji)) == .caret(1))
     }
 
-    /// 캐럿 자체가 경계 위가 아니면(mid-surrogate) 아무것도 증명하지 않는다 — 보정해서
-    /// 진행하면 "정확하게 엉뚱한 자리"를 쓴다.
-    @Test("클러스터 한가운데 캐럿은 증명하지 않는다")
+    /// If the caret itself is not on a boundary (mid-surrogate), nothing is proven — correcting it and
+    /// going on would write "exactly the wrong spot".
+    @Test("A caret in the middle of a cluster is not proven")
     func midClusterCaretIsUnproven() {
-        let document = "a👍b"  // 👍는 UTF-16 2단위 — 오프셋 2가 쌍 한가운데다.
+        let document = "a👍b"  // 👍 is 2 UTF-16 units — offset 2 is mid-pair.
         #expect(
             FocusedTextOffsets.caretTarget(for: .charRight, in: focusedText(document, caret: 2))
                 == .unproven)
     }
 
-    /// 창 길이가 `windowRange`와 어긋나는 앱은 창을 근거로 쓸 수 없다 — Analysis와 공유하는
-    /// 가드다(`offsetInWindow`).
-    @Test("창 길이가 어긋나면 증명하지 않는다")
+    /// An app whose window length disagrees with `windowRange` cannot use the window as grounds — a guard
+    /// shared with Analysis (`offsetInWindow`).
+    @Test("A mismatched window length is not proven")
     func inconsistentWindowIsUnproven() {
         let text = FocusedText(
             selection: NSRange(location: 1, length: 0), characterCount: 12,
@@ -740,16 +766,16 @@ struct FocusedTextOffsetsTests {
         #expect(FocusedTextOffsets.caretTarget(for: .charRight, in: text) == .unproven)
     }
 
-    // MARK: 범위 표
+    // MARK: Range tables
 
-    @Test("편집 범위 표", arguments: spanFixtures)
+    @Test("Edit range table", arguments: spanFixtures)
     func editSpans(_ fixture: SpanFixture) {
         #expect(
             FocusedTextOffsets.editSpan(for: fixture.op, range: fixture.range, in: fixture.text)
                 == fixture.span)
     }
 
-    @Test("삽입 위치 표", arguments: insertionFixtures)
+    @Test("Insertion point table", arguments: insertionFixtures)
     func insertions(_ fixture: InsertionFixture) {
         let actual =
             if let paste = fixture.paste {
@@ -761,7 +787,7 @@ struct FocusedTextOffsetsTests {
         #expect(actual == fixture.insertion)
     }
 
-    @Test("Visual 범위 표", arguments: visualSpanFixtures)
+    @Test("Visual range table", arguments: visualSpanFixtures)
     func visualSpans(_ fixture: VisualSpanFixture) {
         let actual =
             if let anchor = fixture.anchor {
@@ -774,7 +800,7 @@ struct FocusedTextOffsetsTests {
         #expect(span(of: actual) == fixture.span)
     }
 
-    @Test("wise 전환 표", arguments: visualSwitchFixtures)
+    @Test("wise switch table", arguments: visualSwitchFixtures)
     func visualSwitches(_ fixture: VisualSwitchFixture) {
         #expect(
             FocusedTextOffsets.visualSwitchSelection(
@@ -782,37 +808,41 @@ struct FocusedTextOffsetsTests {
                 == fixture.selection)
     }
 
-    /// **세션을 이어 붙인 관통 테스트** — 한 액션짜리 표가 못 잡는 것이 여기 있다: 희망 열은
-    /// 액션 사이를 건너야 의미가 있고(`vjj`의 열 복원), 전환은 앞선 확장이 만든 상태를 입력으로
-    /// 받는다. 어댑터가 도는 모양 그대로(`산출 → moved(to:) → 다음 산출`)라 상태 도출 규칙도
-    /// 함께 고정된다.
-    @Test("vjj — 짧은 줄을 지나도 열이 복원된다")
+    /// **End-to-end tests chaining a session** — this catches what single-action tables cannot: the desired
+    /// column only means something across actions (`vjj` restoring the column), and a switch takes the
+    /// state an earlier extension built as input. It runs exactly the way the adapter does (`output →
+    /// moved(to:) → next output`), so the state derivation rules are pinned too.
+    @Test("vjj — the column is restored past a short line")
     func desiredColumnSurvivesShortLine() {
         var session = beginSession(ragged, caret: 2, linewise: false)
-        // `abcdef`의 `c`(열 2)에서 `j` — 짧은 줄 `xy`의 종결자 위에 서고 그 개행까지 문다.
+        // `j` from `c` (column 2) of `abcdef` — lands on the terminator of the short line `xy` and
+        // takes that newline.
         #expect(advance(&session, .lineDown) == .range(NSRange(location: 2, length: 8), anchor: 2, column: 2))
-        // 한 번 더 `j` — 열 2가 복원되어 `ghijkl`의 `i`까지다(짧은 줄이 열을 깎지 않는다).
+        // One more `j` — column 2 is restored, through `i` of `ghijkl` (a short line does not shave
+        // the column).
         #expect(advance(&session, .lineDown) == .range(NSRange(location: 2, length: 11), anchor: 2, column: 2))
         #expect(session.state.side == .left)
         #expect(session.state.pinnedEnd == 2)
     }
 
-    /// `e` 뒤의 희망 열은 **커서 자리**(목표 −1)로 세야 한다 — 목표로 세면 이어지는 `j`가
-    /// 한 열 더 문다. 1자 차이라 `j`/`k`가 안 섞이면 드러나지 않고 조용히 누적된다.
-    /// Vim 실측: `vej`가 `"foo.bar\nabc"`(둘째 줄 열 2까지)를 낸다.
-    @Test("vej — e의 커서 열이 다음 줄로 이어진다")
+    /// The desired column after `e` must count from **the cursor spot** (target − 1) — counting
+    /// from the target makes the following `j` take one more column. A 1-character difference that
+    /// stays hidden unless `j`/`k` mix in, and builds up quietly. Vim measurement: `vej` yields
+    /// `"foo.bar\nabc"` (through column 2 of the second line).
+    @Test("vej — e's cursor column carries to the next line")
     func wordEndColumnIsCursorColumn() {
         var session = beginSession("foo.bar\nabcdefg", caret: 0, linewise: false)
         #expect(advance(&session, .wordEndForward) == .range(NSRange(location: 0, length: 3), anchor: 0, column: 2))
         #expect(advance(&session, .lineDown) == .range(NSRange(location: 0, length: 11), anchor: 0, column: 2))
     }
 
-    /// **열은 Character 델타여야 한다** — 절대 오프셋 뺄셈은 UTF-16 델타라 이모지 앞의 캐럿에서
-    /// 부풀고, 그 값이 `V`→`v`의 포커스가 되어 선택이 한 글자 넓어진다. grapheme 경계
-    /// 불변식은 결과가 `offsets` 원소이기만 하면 통과시켜 이 오류를 못 잡는다.
-    @Test("V 진입의 열은 UTF-16이 아니라 문자 단위다")
+    /// **The column must be a Character delta** — subtracting absolute offsets gives a UTF-16 delta that
+    /// inflates for a caret before an emoji, and that value becomes the focus of `V`→`v`, widening the
+    /// selection by one character. The grapheme boundary invariant passes anything that is an element of
+    /// `offsets`, so it cannot catch this error.
+    @Test("The column of V entry is in characters, not UTF-16")
     func linewiseEntryColumnIsCharacterDelta() {
-        // "a👍bc\ndef" — a0 👍1(2단위) b3 c4 ⏎5 d6…, `b`(오프셋 3)가 문자 인덱스 2다.
+        // "a👍bc\ndef" — a0 👍1 (2 units) b3 c4 ⏎5 d6…, `b` (offset 3) is character index 2.
         let text = focusedText("a👍bc\ndef", caret: 3)
         #expect(
             FocusedTextOffsets.visualEntrySelection(linewise: true, in: text)
@@ -823,42 +853,45 @@ struct FocusedTextOffsetsTests {
         let state = sessionState(
             anchor: 0, wise: .linewise, side: .left, selection: live.selection, column: 2,
             originalCaret: 3)
-        // 열이 3(UTF-16 델타)이면 `c`까지 잡아 `"bc"`가 된다.
+        // With a column of 3 (the UTF-16 delta) it would reach `c` and become `"bc"`.
         #expect(
             FocusedTextOffsets.visualSwitchSelection(toLinewise: false, anchor: state, in: live)
                 == .range(NSRange(location: 3, length: 1), anchor: 3, column: 2))
     }
 
-    /// `$` 뒤의 열은 줄 끝 고정이다 — Vim curswant MAXCOL(실측 `v$j`가 다음 줄의 개행까지 문다).
-    @Test("v$j — 줄 끝에 붙는다")
+    /// The column after `$` is pinned to the line end — Vim curswant MAXCOL (measured: `v$j` takes
+    /// through the next line's newline).
+    @Test("v$j — sticks to the line end")
     func lineEndColumnSticks() {
         var session = beginSession(ragged, caret: 0, linewise: false)
         #expect(advance(&session, .lineEnd) == .range(NSRange(location: 0, length: 7), anchor: 0, column: FocusedTextOffsets.lineEndColumn))
         #expect(advance(&session, .lineDown) == .range(NSRange(location: 0, length: 10), anchor: 0, column: FocusedTextOffsets.lineEndColumn))
     }
 
-    /// `G`는 열을 세려면 마지막 줄 시작이 필요한데 창이 거기 못 닿는다 — 모른다고 남기면
-    /// 이어지는 `j`/`k`가 근사 대신 정직하게 스킵한다.
-    @Test("vG 뒤의 j는 열을 몰라 스킵한다")
+    /// Counting the column for `G` needs the start of the last line, which the window cannot reach
+    /// — leaving it unknown makes the following `j`/`k` skip honestly instead of approximating.
+    @Test("j after vG does not know the column and skips")
     func unknownColumnSkipsVerticalMotion() {
         var session = beginSession(ragged, caret: 2, linewise: false)
         #expect(advance(&session, .documentEnd) == .range(NSRange(location: 2, length: 14), anchor: 2, column: nil))
         #expect(advance(&session, .lineUp) == .unproven)
     }
 
-    /// `v`→`V`→`v`가 **원래 선택을 복원**한다 — Vim 실측(`llvjVv`가 `llvj`와 같은 선택)이고,
-    /// keyboard ⑥이 열 근사 때문에 포기했던 자리를 AX는 정확값으로 되돌린다.
-    @Test("vjVv — 원래 charwise 선택으로 되돌아온다")
+    /// `v`→`V`→`v` **restores the original selection** — Vim measurement (`llvjVv` gives the same
+    /// selection as `llvj`), and the spot keyboard ⑥ gave up on because of column approximation, AX
+    /// restores to the exact value.
+    @Test("vjVv — returns to the original charwise selection")
     func switchRoundTripRestoresSelection() {
         var session = beginSession(ragged, caret: 2, linewise: false)
         let extended = advance(&session, .lineDown)
         #expect(extended == .range(NSRange(location: 2, length: 8), anchor: 2, column: 2))
 
-        // `V` — 논리 줄로 반올림하고, charwise 앵커를 `originalCaret`으로 보관한다(어댑터 규칙).
+        // `V` — rounds to logical lines and keeps the charwise anchor as `originalCaret` (the
+        // adapter's rule).
         guard case .range(let rounded, let roundedAnchor, let roundedColumn) =
             FocusedTextOffsets.visualSwitchSelection(
                 toLinewise: true, anchor: session.state, in: session.text)
-        else { return #expect(Bool(false), "v→V가 증명되지 않았다") }
+        else { return #expect(Bool(false), "v→V was not proven") }
         let charwiseAnchor = session.state.anchor
         session.state = session.state.moved(
             to: rounded, anchor: roundedAnchor, column: roundedColumn)
@@ -867,30 +900,31 @@ struct FocusedTextOffsetsTests {
         session.text.selection = rounded
         #expect(rounded == NSRange(location: 0, length: 10))
 
-        // `v` — 되돌아온 선택이 `vj`의 것과 같다.
+        // `v` — the restored selection equals that of `vj`.
         #expect(
             FocusedTextOffsets.visualSwitchSelection(
                 toLinewise: false, anchor: session.state, in: session.text) == extended)
     }
 
-    // MARK: 전수 스윕
+    // MARK: Exhaustive sweeps
 
-    /// `.motion` 범위 표가 어휘 전체를 덮는가 — 새 모션이 조용히 미구현으로 흘러들지 않게.
-    @Test("범위 표는 Motion 전 케이스를 덮는다")
+    /// Does the `.motion` range table cover the whole vocabulary — so a new motion does not quietly
+    /// slip in unimplemented.
+    @Test("The range table covers every Motion case")
     func spanTableCoversEveryMotion() {
         var covered: Set<Motion> = []
         for fixture in spanFixtures {
             if case .motion(let motion, _) = fixture.range { covered.insert(motion) }
         }
         for motion in Motion.allCases {
-            #expect(covered.contains(motion), "범위 표에 없는 모션: \(motion)")
+            #expect(covered.contains(motion), "motion missing from the range table: \(motion)")
         }
     }
 
-    /// `TextRange`·`Operator` 전 케이스가 표에 있는가. `TextRange`는 연관값이 있어
-    /// `CaseIterable`이 못 되므로 exhaustive switch가 그 역할을 한다 — 케이스가 늘면
-    /// 여기서 컴파일이 깨진다.
-    @Test("범위 표는 TextRange·Operator 전 케이스를 덮는다")
+    /// Are all `TextRange` and `Operator` cases in the table? `TextRange` has associated values and
+    /// cannot be `CaseIterable`, so an exhaustive switch plays that role — when cases grow,
+    /// compilation breaks here.
+    @Test("The range table covers every TextRange and Operator case")
     func spanTableCoversEveryRangeKind() {
         var kinds: Set<String> = []
         var linewiseMotions: Set<Motion> = []
@@ -912,8 +946,8 @@ struct FocusedTextOffsetsTests {
         #expect(operators == [.delete, .change, .yank])
     }
 
-    /// 세 갈래가 전부 표에 있는가 — 하나라도 비면 그 갈래가 코드에만 있고 검증되지 않는다.
-    @Test("표가 세 갈래를 다 덮는다")
+    /// Are all three branches in the table — if any is empty, that branch exists only in code, unverified.
+    @Test("The table covers all three branches")
     func tablesCoverEveryOutcome() {
         #expect(spanFixtures.contains { $0.span == .invalid })
         #expect(spanFixtures.contains { $0.span.isRange })
@@ -931,30 +965,31 @@ struct FocusedTextOffsetsTests {
         #expect(visualSpanFixtures.contains { $0.span == .unproven })
     }
 
-    /// **openLine은 `.appendingLine`을 내지 않는다** — 그 케이스는 마지막 줄 linewise `p`
-    /// 전용이고, `o`/`O`는 `Return`을 언제나 게시한다.
-    @Test("openLine은 appendingLine을 내지 않는다")
+    /// **openLine never produces `.appendingLine`** — that case is only for linewise `p` on the last line,
+    /// and `o`/`O` always post `Return`.
+    @Test("openLine never produces appendingLine")
     func openLineNeverAppendsLine() {
         for fixture in insertionFixtures where fixture.paste == nil {
             if case .appendingLine = fixture.insertion {
-                Issue.record("openLine이 appendingLine을 냈다: \(fixture.name)")
+                Issue.record("openLine produced appendingLine: \(fixture.name)")
             }
         }
     }
 
-    /// 경계 불변식 + **grapheme 경계** — 산출이 `Window.offsets` 원소나 문서 경계 상수를
-    /// 경유했는지 본다. 편의 산술(`caret + 1`을 UTF-16으로 더하는 류)이 여기서 걸린다.
-    @Test("범위 양 끝은 문서 안의 grapheme 경계다", arguments: spanFixtures)
+    /// Bounds invariant + **grapheme boundaries** — checks that output went through an element of
+    /// `Window.offsets` or a document-bound constant. Convenience arithmetic (adding `caret + 1` in
+    /// UTF-16 and the like) is caught here.
+    @Test("Both ends of a range are grapheme boundaries inside the document", arguments: spanFixtures)
     func spansLandOnGraphemeBoundaries(_ fixture: SpanFixture) {
         expectBoundedSpan(fixture.span, in: fixture.text)
     }
 
-    @Test("Visual 범위도 같은 불변식을 지킨다", arguments: visualSpanFixtures)
+    @Test("Visual ranges keep the same invariant", arguments: visualSpanFixtures)
     func visualSpansLandOnGraphemeBoundaries(_ fixture: VisualSpanFixture) {
         expectBoundedSpan(fixture.span, in: fixture.text)
     }
 
-    @Test("삽입 위치도 grapheme 경계다", arguments: insertionFixtures)
+    @Test("Insertion points are grapheme boundaries too", arguments: insertionFixtures)
     func insertionsLandOnGraphemeBoundaries(_ fixture: InsertionFixture) {
         let boundaries = graphemeBoundaries(of: fixture.text)
         switch fixture.insertion {
@@ -967,10 +1002,10 @@ struct FocusedTextOffsetsTests {
         }
     }
 
-    /// 모든 문서 × 모든 캐럿 × 모든 어휘 — 표가 답을 고정한다면 이 스윕은 **답이 없는
-    /// 자리에서도 트랩하지 않고 경계를 지킨다**를 고정한다. 인덱스 산술의 off-by-one이
-    /// 여기서 죽는다.
-    @Test("전수 스윕 — 어떤 캐럿에서도 경계를 벗어나지 않는다")
+    /// Every document × every caret × every vocabulary entry — if the tables pin the answers, this sweep pins
+    /// that **even where there is no answer, nothing traps and the bounds hold**. Off-by-one errors in index
+    /// arithmetic die here.
+    @Test("Exhaustive sweep — no caret ever leaves the bounds")
     func exhaustiveSweep() {
         let documents = [
             words, twoLines, indented, threeLines, trailingNewline, blankLine, combining,
@@ -1028,13 +1063,14 @@ struct FocusedTextOffsetsTests {
         }
     }
 
-    // MARK: UTF-16 함정
+    // MARK: UTF-16 pitfalls
 
-    /// **결합 문자** — `e` + U+0301은 1 grapheme·2 UTF-16 단위다. 이모지(서로게이트)와 달리
-    /// 두 스칼라가 각각 BMP라, UTF-16 단위로 세는 코드가 "반쪽"을 만들어도 값이 그럴듯하다.
-    @Test("결합 문자를 통째로 다룬다")
+    /// **Combining characters** — `e` + U+0301 is 1 grapheme, 2 UTF-16 units. Unlike emoji
+    /// (surrogates), both scalars are in the BMP, so code counting in UTF-16 units produces
+    /// plausible values even when it splits one.
+    @Test("Combining characters are handled whole")
     func combiningMarkIsOneCharacter() {
-        // "é x" — é0(2단위) ␣2 x3, 문서 끝 4.
+        // "é x" — é0 (2 units) ␣2 x3, document end 4.
         let text = focusedText(combining, caret: 0)
         #expect(
             FocusedTextOffsets.editSpan(for: .delete, range: .motion(.charRight, count: 1), in: text)
@@ -1046,15 +1082,15 @@ struct FocusedTextOffsetsTests {
             FocusedTextOffsets.visualEntrySelection(linewise: false, in: text)
                 == .range(NSRange(location: 0, length: 2), anchor: 0, column: 0))
         #expect(FocusedTextOffsets.pasteInsertion(before: false, wise: .charwise, in: text) == .at(2))
-        // 되돌아오는 `dh`도 같은 경계다.
+        // `dh` coming back uses the same boundary.
         #expect(
             FocusedTextOffsets.editSpan(
                 for: .delete, range: .motion(.charLeft, count: 1), in: focusedText(combining, caret: 2))
                 == .range(NSRange(location: 0, length: 2)))
     }
 
-    /// 결합 문자 한가운데 캐럿은 아무것도 증명하지 않는다 — 서로게이트와 같은 규칙이다.
-    @Test("결합 문자 한가운데 캐럿은 증명하지 않는다")
+    /// A caret in the middle of a combining character proves nothing — the same rule as for surrogates.
+    @Test("A caret in the middle of a combining character is not proven")
     func midCombiningCaretIsUnproven() {
         let text = focusedText(combining, caret: 1)
         #expect(FocusedTextOffsets.editSpan(for: .delete, range: .line(count: 1), in: text) == .unproven)
@@ -1062,28 +1098,31 @@ struct FocusedTextOffsetsTests {
         #expect(FocusedTextOffsets.openLineInsertion(above: false, in: text) == .unproven)
     }
 
-    /// 줄 종결자 5형태에서 **범위**도 같은 답을 낸다 — `\r\n`이 한 `Character`라 종결자
-    /// **`ddp` 관통** — 두 함수를 이어 붙여 idiom 전체를 고정한다. 어느 한쪽만 보면 잡히지
-    /// 않는 회귀가 여기 있다: 마지막 줄 `dd`가 앞 개행을 흡수하면 클립보드가 `"\nl3"`가 되어
-    /// 이어지는 `p`가 빈 줄을 만든다(도그푸딩 실측). 클립보드가 곧 레지스터라 잘라내는 범위가
-    /// 레지스터의 모양을 정한다 (`20260810_ax-offset-semantics-caret-model-vim-exact.md`).
-    @Test("ddp — 마지막 줄에서 두 줄이 교환된다")
+    /// All 5 line terminator forms give the same answer for **ranges** too — `\r\n` is one `Character`, so even where the terminator
+    /// **`ddp` end to end** — chains the two functions to pin the whole idiom. There is a regression
+    /// here that neither side alone catches: if `dd` on the last line absorbed the preceding newline,
+    /// the clipboard would become `"\nl3"` and the following `p` would make an empty line (dogfooding
+    /// measurement). The clipboard is the register, so the cut range decides the register's shape
+    /// (`20260810_ax-offset-semantics-caret-model-vim-exact.md`).
+    @Test("ddp — on the last line the two lines swap")
     func lastLineDeleteThenPasteSwapsLines() {
-        // ① `dd`는 줄 시작부터 문서 끝까지 — 앞 개행을 남긴다(빈 줄 1개 잔류).
+        // ① `dd` goes from the line start to the document end — leaving the preceding newline (one
+        // empty line remains).
         #expect(
             FocusedTextOffsets.editSpan(
                 for: .delete, range: .line(count: 1), in: focusedText(threeLines, caret: 6))
                 == .range(NSRange(location: 6, length: 2)))
-        // ② 잘라낸 뒤 문서는 `"l1\nl2\n"`이고 캐럿은 빈 마지막 줄(6)이다. 구분 개행이 이미
-        //    있으므로 `p`는 개행을 합성하지 않고 그 자리에 붙인다 → `l1\nl2\nl3`.
+        // ② After the cut the document is `"l1\nl2\n"` and the caret is on the empty last line (6).
+        //    The separating newline already exists, so `p` does not synthesize a newline and pastes
+        //    right there → `l1\nl2\nl3`.
         #expect(
             FocusedTextOffsets.pasteInsertion(
                 before: false, wise: .linewise, in: focusedText(trailingNewline, caret: 6))
                 == .at(6))
     }
 
-    /// 길이가 2인 문서에서도 반올림이 어긋나지 않는다.
-    @Test("줄 종결자 5형태에서 범위가 같다", arguments: lineTerminators)
+    /// is 2 long, rounding does not slip.
+    @Test("Ranges agree across all 5 line terminator forms", arguments: lineTerminators)
     func lineTerminatorsAgreeForSpans(_ terminator: String) {
         let document = "ab\(terminator)cd"
         let width = terminator.utf16.count
@@ -1091,37 +1130,39 @@ struct FocusedTextOffsetsTests {
         let first = focusedText(document, caret: 0)
         let last = focusedText(document, caret: secondLine)
 
-        // `dd`는 종결자를 포함하고, `cc`는 줄을 남긴다.
+        // `dd` includes the terminator, and `cc` keeps the line.
         #expect(
             FocusedTextOffsets.editSpan(for: .delete, range: .line(count: 1), in: first)
                 == .range(NSRange(location: 0, length: secondLine)))
         #expect(
             FocusedTextOffsets.editSpan(for: .change, range: .line(count: 1), in: first)
                 == .range(NSRange(location: 0, length: 2)))
-        // 마지막 줄은 문서 끝까지다 — 앞 종결자는 흡수하지 않는다(빈 줄 1개가 남는다).
+        // The last line goes to the document end — the preceding terminator is not absorbed (one
+        // empty line remains).
         #expect(
             FocusedTextOffsets.editSpan(for: .delete, range: .line(count: 1), in: last)
                 == .range(NSRange(location: secondLine, length: 2)))
-        // `V` 진입도 종결자를 문다 — 열은 캐럿에서 줄 시작까지의 거리(0)다.
+        // `V` entry takes the terminator too — the column is the distance from the caret to the
+        // line start (0).
         #expect(
             FocusedTextOffsets.visualEntrySelection(linewise: true, in: first)
                 == .range(NSRange(location: 0, length: secondLine), anchor: 0, column: 0))
-        // 줄 끝 `diw`는 직전 글자의 런이다(종결자를 넘지 않는다).
+        // Line-end `diw` is the previous character's run (it does not cross the terminator).
         #expect(
             FocusedTextOffsets.editSpan(
                 for: .delete, range: .textObject(.word(.inner)), in: focusedText(document, caret: 2))
                 == .range(NSRange(location: 0, length: 2)))
-        // linewise `p`의 삽입점은 다음 줄 시작이다.
+        // The insertion point of linewise `p` is the next line start.
         #expect(
             FocusedTextOffsets.pasteInsertion(before: false, wise: .linewise, in: first)
                 == .at(secondLine))
     }
 
-    /// **비ASCII는 `keyword`** 다 — `FocusedText.RunClass`(비ASCII = `other`)와 정반대이며,
-    /// 그것이 이 계층이 별도 이름공간인 이유다. CJK 문서에서 `w`가 살아야 한다.
-    @Test("CJK는 하나의 단어 런이다")
+    /// **Non-ASCII is `keyword`** — the exact opposite of `FocusedText.RunClass` (non-ASCII = `other`),
+    /// which is why this layer is a separate namespace. `w` has to work in CJK documents.
+    @Test("CJK is a single word run")
     func cjkIsOneKeywordRun() {
-        let document = "한글 abc"  // 한0 글1 ␣2 a3 b4 c5, 문서 끝 6
+        let document = "한글 abc"  // 한0 글1 ␣2 a3 b4 c5, document end 6
         #expect(
             FocusedTextOffsets.caretTarget(for: .wordForward, in: focusedText(document, caret: 0))
                 == .caret(3))
