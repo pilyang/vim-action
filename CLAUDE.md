@@ -7,14 +7,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 macOS 메뉴바 백그라운드 앱 — 시스템 전역 Vim 키바인딩 (Swift/SwiftUI, Xcode).
 
 <!-- context-kit:workflow:start -->
-## 프로젝트 스킬 (필수 워크플로우)
+## Project skills (required workflow)
 
-- 구조·흐름을 파악하거나 구조에 영향을 주는 작업을 시작할 때는 **architecture 스킬**로 현재 구조를 먼저 읽고, 그 작업을 마치면 같은 턴에 구조 문서를 갱신합니다. 결정 기록이 없어도 구조 문서는 갱신합니다.
-- 이미 정해진 것을 바꾸려 하거나 이유가 궁금하면 **decisions 스킬**의 표를 먼저 봅니다. 결정은 스스로 기록하지 않습니다 — 작업 끝에 후보를 제안하고 승인받은 것만 기록합니다. 기록하지 않는 것이 기본값입니다.
-- 세션 시작 시나 작업을 이어받을 때는 **plans 스킬**로 활성 플랜을 먼저 확인하고, 멀티세션 작업의 플랜 기록·진행 상태 갱신·완료 정리도 plans 스킬로 관리합니다.
-- Vim 동작 사실과 기능의 동작 정의는 테스트가, 조절값은 코드 상수와 주석이, 컨벤션과 항상 지킬 규칙은 이 파일이 담당합니다 — decisions에 기록하지 않습니다.
+- To understand the structure or a flow, or before starting work that affects the structure, read the current structure with the **architecture skill** first. When that work finishes, update the structure documents in the same turn. Update them even when no decision is recorded.
+- Before changing something already decided, or when the reason is in question, look at the table of the **decisions skill** first. Do not record decisions on your own: at the end of the work propose candidates, and record only what is approved. Not recording is the default.
+- At the start of a session or when picking work up, check the active plans with the **plans skill** first. Recording a plan for multi-session work, updating its progress and cleaning it up when finished also go through the plans skill.
+- Facts about Vim behaviour and the definition of how a feature behaves live in the tests, tuning values in the code constants and their comments, conventions and always-on rules in this file — none of them is recorded in decisions.
 <!-- context-kit:workflow:end -->
-- 위 세 스킬의 규칙(각 `SKILL.md`, `references/_template.md`, 이 절)은 [context-kit](https://github.com/pilyang/context-kit)으로 관리합니다. 규칙을 최신 기준으로 올릴 때는 context-kit 의 upgrade 를 쓰고, 이 저장소가 일부러 다르게 둔 것은 각 스킬의 "프로젝트 조정" 섹션에 적습니다.
+- The rules of the three skills above (each `SKILL.md`, `references/_template.md`, this section) are maintained with [context-kit](https://github.com/pilyang/context-kit). To bring the rules up to the latest baseline, use context-kit's upgrade; what this repository deliberately does differently goes in each skill's "Project adjustments" section.
 
 ## 자주 쓰는 명령
 

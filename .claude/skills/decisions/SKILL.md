@@ -1,130 +1,133 @@
 ---
 name: decisions
 description: >
-  VimAction(macOS 전역 Vim 키바인딩 앱)의 무게 있는 기술 결정 — 근거와 기각한 대안 — 을 기록·조회하는 skill.
-  Use whenever: (1) 이미 정해진 것을 바꾸거나 되돌리려 할 때 — 구조, 실행 전략, 엔진 출력 계약, 안전장치, 설정 스키마,
-  빌드·배포 방식을 건드리기 BEFORE, 사용자가 "decision" 이라고 말하지 않아도 먼저 아래 표를 확인한다;
-  (2) 왜 그렇게 정했는지 물을 때 — "왜 X 로 결정했었지?", "예전에 어떻게 하기로 했더라?", "이거 언제 바뀐 거야?";
-  (3) 대안을 비교해 하나를 기각했거나, "~하기로 했어", "X 대신 Y 로 바꾸자", "이 결정 기록해줘" 라고 할 때.
-  기록은 사용자 승인 후에만 한다. 현재 구조 자체는 architecture skill, 진행 중인 작업은 plans skill 이 담당한다.
+  The weighty technical decisions of VimAction (a macOS app for system-wide Vim key bindings) — the reasons
+  and the rejected alternatives — recorded and looked up.
+  Use whenever: (1) something already decided is about to be changed or reverted — BEFORE touching
+  the structure, the execution strategy, the engine output contract, the safety mechanisms, the config schema,
+  build and distribution, check the table below first, even when the user never says "decision";
+  (2) someone asks why it was decided that way — "why did we go with X?", "왜 X 로 결정했었지?",
+  "예전에 어떻게 하기로 했더라?", "이거 언제 바뀐 거야?";
+  (3) alternatives were compared and one was rejected, or the user says "let's switch from X to Y",
+  "record this decision", "X 대신 Y 로 바꾸자", "이 결정 기록해줘".
+  Recording happens only after the user approves. The current structure itself belongs to the architecture skill, work in progress to the plans skill.
 metadata:
-  context-kit-baseline: "1"
-  context-kit-language: "ko"
+  context-kit-baseline: "2"
+  context-kit-language: "en"
 ---
 
-# Decisions — 되돌리면 안 되는 선택의 근거
+# Decisions — the reasons behind choices that must not be reverted
 
-목적: 코드·테스트·구조 문서를 다 읽어도 알 수 없는 "왜"를 보존한다.
-문서가 늘수록 필요한 결정을 찾기 어려워지고 매번 읽는 양이 늘어난다. 그래서 적게 기록한다. 기록하지 않는 것이 기본값이다.
+Purpose: keep the "why" that cannot be learned even after reading the code, the tests and the structure documents.
+The more documents there are, the harder the needed decision is to find and the more there is to read each time. So record little. Not recording is the default.
 
-역할 분담:
-- 이 skill: "왜 그렇게 정했는가"
-- architecture skill: "지금 구조가 어떤가"
-- plans skill: "지금 무엇을 하는 중인가"
+Division of roles:
+- This skill: "why it was decided that way"
+- architecture skill: "what is the structure now"
+- plans skill: "what is being worked on now"
 
-## 기록 기준
+## Recording criteria
 
-판정 질문: "이 기록이 없으면, 코드·테스트·architecture·CLAUDE.md 를 다 읽은 작업자가 이것을 실수로 보고 되돌릴까?"
+The question: "Without this record, would someone who has read the code, the tests, architecture and CLAUDE.md take this for a mistake and revert it?"
 
-아래 세 조건을 **전부** 만족할 때만 기록한다.
+Record only when **all three** conditions hold.
 
-1. 이유가 저장소 어디에서도 읽히지 않는다. 코드, 테스트, architecture, CLAUDE.md 에 근거가 이미 있으면 기록하지 않는다
-2. 되돌릴 유인이 실제로 있다. 더 흔하거나 더 그럴듯해 보이는 대안이 존재한다. 대안이 없는 선택은 결정이 아니다
-3. 더 가벼운 자리에 담을 수 없다. 아래 표를 위에서부터 시도하고, 끝까지 내려온 것만 여기에 쓴다
+1. The reason cannot be read anywhere in the repository. If the code, the tests, architecture or CLAUDE.md already carry it, do not record
+2. There is a real pull to revert it. A more common or more plausible-looking alternative exists. A choice with no alternative is not a decision
+3. It does not fit in a lighter place. Try the table below from the top; only what reaches the bottom is written here
 
-| 내용 | 담을 자리 |
+| Content | Where it goes |
 |---|---|
-| 동작이 이렇다는 사실 | 테스트 (엔진은 `VimEngineTests` 픽스처) |
-| 코드 한 지점의 이유 | 코드 주석 |
-| 구조 옆에 붙는 이유 1~3줄 | architecture 의 why 노트 |
-| 항상 지켜야 하는 규칙 | CLAUDE.md |
-| 위 어디에도 안 들어가는 것 | decisions |
+| The fact that the behaviour is this | A test (for the engine, the `VimEngineTests` fixtures) |
+| The reason for one spot in the code | A code comment |
+| One to three lines of reason beside a structure | A why note in architecture |
+| A rule that always holds | CLAUDE.md |
+| What fits in none of the above | decisions |
 
-마지막 줄에 해당하는 경우: 기각한 대안을 근거와 함께 설명해야 해서 3줄을 넘는다, 여러 구조 문서에 걸친다, 붙일 구조가 없는 방향성 결정이다.
+What reaches the last row: explaining the rejected alternatives with their reasons takes more than three lines, it spans several structure documents, or it is a decision about direction with no structure to attach to.
 
-기록하는 것:
-- 그럴듯한 대안을 근거를 갖고 기각한 구조·방향 선택
-- 실측이 근거인 선택. 측정 조건과 수치를 남긴다
-- 코드에 보이지 않는 외부 제약(macOS·TCC 동작, 앱별 AX 구현의 거짓말, 서명·배포 요건 등)이 근거인 선택
-- Vim 의 동작과 일부러 다르게 가기로 한 선택. 이유가 남아야 나중에 버그로 고쳐지지 않는다
+Record:
+- A choice of structure or direction where a plausible alternative was rejected for a reason
+- A choice whose reason is a measurement. Keep the conditions and the numbers
+- A choice whose reason is an outside constraint the code does not show (macOS and TCC behaviour, the lies of an app's AX implementation, signing and distribution requirements)
+- A choice to deliberately differ from Vim's behaviour. The reason must remain, or it will later be fixed as a bug
 
-기록하지 않는 것:
-- Vim 동작을 그대로 따르는 것, 기능의 동작 정의 → 테스트나 architecture
-- 조절값(타임아웃, 반경, 횟수) → 코드 상수와 그 자리의 주석. 실측으로 대안을 기각한 경우만 위 "실측이 근거인 선택"으로 기록한다
-- 도그푸딩에서 본 현상 자체 → 재현 테스트나 architecture 의 불변식·제약
-- 진행 순서, PR 분해, 일정 → plans
-- 컨벤션 → CLAUDE.md
-- 문서·skill 유지보수 규칙 → 해당 SKILL.md 에 직접 반영
+Do not record:
+- Following Vim's behaviour as it is, or the definition of how a feature behaves → a test or architecture
+- Tuning values (timeouts, radii, counts) → the constant in the code and a comment beside it. Record only when a measurement rejected an alternative, under "a choice whose reason is a measurement"
+- A phenomenon seen while dogfooding → a test that reproduces it, or the invariants and constraints in architecture
+- Order of work, how it is split into pull requests, schedule → plans
+- Conventions → CLAUDE.md
+- Rules for maintaining documents and skills → written directly into that SKILL.md
 
-## 기록 절차
+## Recording procedure
 
-1. 스스로 기록하지 않는다. 작업 끝에 후보를 "결정 한 줄 + 세 조건을 왜 만족하는지" 로 제안하고, 사용자가 승인한 것만 쓴다. 사용자가 "기록해줘" 라고 해도 기준에 못 미치면 더 가벼운 자리를 먼저 제안한다
-2. 후보는 PR 하나에 보통 0개다. 2개 이상이면 기능의 동작 정의가 섞였는지 먼저 의심한다
-3. `references/_template.md` 를 복사해 `references/yyyymmdd_<kebab-case-slug>.md` 로 만든다. 날짜는 결정일이고 `date +%Y%m%d` 로 확인한다
-4. 문서 하나 = 결정 하나, 40줄 이내. 결정·근거·기각한 대안만 담는다. 검토 과정의 서사, 코드 경로 나열, PR 번호는 넣지 않는다. 40줄을 넘으면 서사나 두 번째 결정이 섞였는지 먼저 확인한다
-5. 아래 표의 맞는 영역 섹션에 행을 추가한다. 섹션 안에서는 파일명 순서(= 결정일 순)로 끼워 넣는다. 끝에 덧붙이지 않는다: 여러 branch 가 각자 끝에 덧붙이면 같은 줄을 고치게 되어 충돌한다
-6. 구조에 영향이 있으면 같은 턴에 architecture 의 reference 를 갱신하고 why 노트에서 이 문서를 링크한다
+1. Do not record on your own. At the end of the work, propose a candidate as "one line of decision, plus why it meets the three conditions", and write only what the user approves. Even when the user says "record this", if it falls short of the criteria, propose the lighter place first
+2. One pull request usually has zero candidates. With two or more, first suspect that the definition of a feature's behaviour has mixed in
+3. Copy `references/_template.md` to `references/yyyymmdd_<kebab-case-slug>.md`. The date is the day of the decision; confirm it with `date +%Y%m%d`
+4. One document is one decision, up to 40 lines. It holds only the decision, the reasons and the rejected alternatives. No story of the review, no list of code paths, no pull request numbers. Past 40 lines, first check whether narrative or a second decision has mixed in
+5. Add a row to the matching area section of the table below. Within a section, insert it in file-name order (which is decision-date order). Do not append at the end: branches that each append end up editing the same line and conflict
+6. If the structure is affected, update the architecture reference in the same turn and link this document from its why note
 
-## 결정이 바뀔 때
+## When a decision changes
 
-결정을 바꾸는 것도 기록과 같다. 사용자 승인 후에만 한다. 제안할 때 아래 판정 결과와 처리 방식을 함께 보여주고, 사용자가 다른 쪽을 고르면 그대로 따른다.
+Changing a decision is the same as recording one: only after the user approves. When proposing, show the result of the test below together with the handling it leads to. If the user picks the other handling, follow that.
 
-판정 — 옛 결정 문서가 릴리스에 나간 적이 있는가:
+The test — has the old decision document gone out in a release:
 
 ```bash
-git tag --contains $(git log --diff-filter=A --format=%h -1 -- <옛 결정 문서 경로>)
+git tag --contains $(git log --diff-filter=A --format=%h -1 -- <old decision document path>)
 ```
 
-출력이 없으면 미릴리스, 태그가 나오면 릴리스됨이다. 아직 커밋되지 않은 문서도 미릴리스다.
+No output means it is not yet in effect; a tag means it is in effect. A document that is not committed yet is also not yet in effect.
 
-| 상황 | 처리 |
+| Situation | Handling |
 |---|---|
-| 미릴리스 결정이 바뀜 | 같은 파일을 새 결정으로 다시 쓴다. 주제나 결정일이 달라졌으면 `git mv` 로 이름을 바꾼다 |
-| 미릴리스 결정이 사라짐 | 파일과 표의 행을 삭제한다 |
-| 릴리스된 결정이 뒤집힘 (일부만 뒤집혀도 같다) | 새 문서를 쓰고, 옛 문서에 마킹 1줄을 넣고, 표에서 옛 행을 지운다. 옛 파일은 남긴다 |
+| A decision not yet in effect changes | Rewrite the same file as the new decision. If the topic or the decision date changed, rename it with `git mv` |
+| A decision not yet in effect goes away | Delete the file and its row in the table |
+| A decision in effect is overturned (the same when only part is overturned) | Write a new document, put a one-line marking on the old one, remove the old row from the table. The old file stays |
 
-미릴리스 결정을 다시 쓸 때:
-- 시행된 적이 없으므로 `이전 결정` 섹션은 쓰지 않는다
-- 버린 안이 그럴듯한 대안이면 `기각한 대안` 표에 한 줄로 남긴다
+When rewriting a decision not yet in effect:
+- It was never in force, so do not write a `Previous decision` section
+- If the dropped option is a plausible alternative, keep it as one row in the `Rejected alternatives` table
 
-릴리스된 결정을 뒤집을 때:
-- 새 문서가 그 주제의 현재 결정 **전체**를 담는다. 옛 문서에서 여전히 유효한 부분과, 여전히 기각 상태인 대안을 새 문서로 옮긴다. 부분 supersede 는 만들지 않는다
-- 새 문서의 `이전 결정` 섹션에 옛 문서를 링크하고 무엇이었고 왜 바꿨는지 2~3줄로 적는다
-- 옛 문서 맨 위에 `> Superseded by [yyyymmdd_new.md](yyyymmdd_new.md)` 1줄을 넣는다. 본문은 그대로 둔다
-- 표의 행에 "(…는 부분 supersede)" 같은 꼬리표를 붙이지 않는다
-- 예외 — 옛 문서가 독립된 결정 여럿을 한 파일에 담고 있어 통째로 대체할 수 없으면, 옛 문서를 표에 남기고 그 행을 남은 유효 내용으로 다시 쓴다. 옛 문서 맨 위에는 `> Superseded (partial) by [...](...) — <뒤집힌 부분>` 을 넣는다
+When overturning a decision in effect:
+- The new document holds the **whole** current decision on that topic. Move over what is still valid in the old document and the alternatives that are still rejected. Do not create partial supersedes
+- In the new document's `Previous decision` section, link the old document and write in two or three lines what it was and why it changed
+- Put one line at the very top of the old document: `> Superseded by [yyyymmdd_new.md](yyyymmdd_new.md)`. Leave its body as it is
+- Do not hang tails such as "(… partly superseded)" on rows of the table
+- Exception — when the old document holds several independent decisions in one file and cannot be replaced as a whole, keep it in the table and rewrite its row to what remains valid. At the very top of the old document put `> Superseded (partial) by [...](...) — <the part overturned>`
 
-어느 경우든 파일 이름을 바꾸거나 삭제하거나 표에서 지우기 전에, 그 파일을 가리키는 링크를 찾아 함께 고친다. 인용은 소스 주석에도 있으므로 저장소 전체를 검색한다:
+In every case, before renaming or deleting a file or removing its row, find the links that point at it and fix them together. Citations also live in source comments, so search the whole repository:
 
 ```bash
-git grep -n "<옛 파일명>"
+git grep -n "<old file name>"
 ```
 
-architecture 의 why 노트가 옛 문서를 가리키면 새 문서로 바꾼다.
+If a why note in architecture points at the old document, point it at the new one.
 
-## 조회
+## Looking up
 
-- 아래 표에서 관련 문서만 골라 읽는다. 전부 읽지 않는다
-- 표에 있는 문서가 현재 유효한 결정이다. 표에 없으면 기록된 결정이 없는 것이다. 코드를 보고 이유를 추측해서 답하지 않는다. 없다고 말한다
-- 표에 없는 `references/` 의 파일은 뒤집힌 결정이다. "그때 왜 그랬다가 바뀌었는지" 를 조사할 때만 직접 찾아 읽는다. 삭제된 문서는 git 에서 본다: `git log --diff-filter=D --name-only -- .claude/skills/decisions/references`
+- Pick only the related documents from the table below. Do not read them all
+- The documents in the table are the decisions currently valid. If it is not in the table, no decision is recorded. Do not answer by guessing a reason from the code. Say there is none
+- A file in `references/` that is not in the table is an overturned decision. Read it directly only when investigating "why was it that way then, and why did it change". Deleted documents are in git: `git log --diff-filter=D --name-only -- .claude/skills/decisions/references`
 
-## 작성 규칙
+## Writing rules
 
-- 기본 언어는 한국어. 기술 용어, 타입·함수 이름, 코드 구문은 English 를 유지한다
-- 표의 행은 60자 안팎의 결정 한 줄이다. 근거, 대안, 변경 이력은 문서에만 둔다
-- bullet 한 항목 = 한 줄. 대안 비교는 표
-- 표가 40행을 넘으면 새 결정을 쓰기 전에 사용자에게 알리고 확인을 받는다. 상한이 아니라 기록 기준이 새고 있을 수 있다는 신호다
+- A row of the table is one line of about 60 characters stating the decision. Reasons, alternatives and change history stay in the document
+- One bullet is one line. Comparing alternatives is a table
+- When the table passes 40 rows, tell the user before writing a new one and ask them to confirm. It is not a limit; it is a sign that the recording criteria may be leaking
 
-## 프로젝트 조정
+## Project adjustments
 
-이 파일의 규칙을 바꾸면 무엇을 왜 바꿨는지 여기에 적는다. 여기에 적은 내용이 위 규칙보다 우선한다.
+When a rule in this file is changed, write here what changed and why. What is written here overrides the rules above.
 
-- 용어: 기각한 대안, 이전 결정, 릴리스됨(시행 중), 미릴리스(아직 시행 전)
-- 2026-12-13 에 옛 문서들을 주제별로 합쳐 다시 썼다. 그때 추가된 파일은 위 판정 명령으로는 미릴리스로 보일 수 있다. 문서의 `결정일` 이 마지막 릴리스 태그의 날짜보다 앞이면 릴리스됨으로 판정한다. 다음 릴리스 태그가 붙으면 이 줄을 지운다
+- The old documents were merged by topic and rewritten on 2026-12-13. A file added then can test as not yet in effect under the command above. If the document's `Decided` date is earlier than the date of the last release tag, judge it in effect. Delete this line when the next release tag is made
+- The description carries its trigger phrases in both English and Korean. The documents are in English, but the user talks to the agent in Korean
 
-## Decision 표
+## Decision table
 
-영역별 섹션: 영역 이름을 `###` 제목으로 두고 그 아래에 같은 머리글의 표를 둔다. 섹션 안은 파일명 순. 맞는 섹션이 없으면 새로 만든다.
+One section per area: a `###` heading with the area's name, then its own table with the header below. Within a section, file-name order. When no section fits, make a new one.
 
 ### 빌드·설정·배포
 

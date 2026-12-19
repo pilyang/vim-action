@@ -1,30 +1,30 @@
-# <플랜 제목>
+# <Plan title>
 
-<!-- 파일명: <kebab-case-slug>.md. 날짜는 적지 않는다. 진행에 따라 계속 고치고, 완료·폐기되면 삭제한다. 이 주석은 지운다. -->
+<!-- File name: <kebab-case-slug>.md. No dates. Keep editing as the work advances; delete when it is finished or dropped. Delete this comment. -->
 
-## 목표
+## Goal
 
-이 작업이 끝나면 무엇이 되어 있어야 하는가. 한두 문장.
+What must be true when this work is finished. One or two sentences.
 
-## 완료된 것
+## Done
 
-<!-- 단계마다 결과 한 줄. PR 번호·커밋 해시·날짜·경위는 적지 않는다. -->
+<!-- One line of result per step. No pull request numbers, commit hashes, dates or story. -->
 
-- [x] <완료된 단계>
+- [x] <finished step>
 
-## 남은 것
+## Remaining
 
-<!-- 다음에 할 것이 맨 위. 세션·마일스톤 수준으로 쓴다. -->
+<!-- The next thing to do is at the top. Write at session or milestone level. -->
 
-- [ ] <다음 단계>
+- [ ] <next step>
 
-## 진행 중 컨텍스트
+## Context in progress
 
-다음 세션이 이어받는 데 필요한 것만: 막힌 지점, 시도했다 안 된 것, 주의사항, 임시 상태(작업 branch·worktree, 사용자의 답을 기다리는 것). 플랜이 끝난 뒤에도 유효할 내용은 여기 두지 않고 맞는 자리로 옮긴다. 없으면 "없음".
+Only what the next session needs to pick the work up: blocked points, what was tried and did not work, cautions, temporary state (a work branch or worktree, an answer awaited from the user). What will still be true after the plan ends does not stay here; move it to the place that fits. If there is nothing, write "None".
 
-## 관련 링크
+## Related links
 
-<!-- 결정은 링크만 둔다. 내용은 decisions 문서에 있다. -->
+<!-- Decisions are links only. Their content is in the decisions documents. -->
 
-- architecture: [<파일명>](../../architecture/references/<파일명>.md)
-- decisions: [<파일명>](../../decisions/references/<파일명>.md)
+- architecture: [<file name>](../../architecture/references/<file name>.md)
+- decisions: [<file name>](../../decisions/references/<file name>.md)

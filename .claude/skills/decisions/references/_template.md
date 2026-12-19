@@ -1,23 +1,23 @@
-# <결정 한 줄>
+# <The decision in one line>
 
-<!-- 파일명: yyyymmdd_<kebab-case-slug>.md — 날짜는 결정일. 40줄 이내. 이 주석은 지운다. -->
+<!-- File name: yyyymmdd_<kebab-case-slug>.md — the date is the day of the decision. Up to 40 lines. Delete this comment. -->
 
-- **결정일**: YYYY-MM-DD
+- **Decided**: YYYY-MM-DD
 
-## 결정
+## Decision
 
-- 무엇을 정했는가. 한두 줄
+- What was decided. One or two lines
 
-## 근거
+## Reasons
 
-- 왜 이 선택인가. 저장소에서 읽히지 않는 맥락만: 외부 제약(macOS·TCC·앱별 AX 동작), 실측 결과(조건과 수치), Vim 과 다르게 가는 이유
+- Why this choice. Only the context that cannot be read in the repository: outside constraints (macOS, TCC, an app's AX behaviour), measurements (conditions and numbers), the reason for differing from Vim
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| <대안> | <한 줄> |
+| <alternative> | <one line> |
 
-## 이전 결정 <!-- 릴리스된 결정을 뒤집을 때만. 아니면 섹션 삭제 -->
+## Previous decision <!-- Only when overturning a decision in effect. Otherwise delete the section -->
 
-- [yyyymmdd_old.md](yyyymmdd_old.md) — 이전에는 무엇이었고 왜 바꿨는지 2~3줄. 옛 문서 맨 위 마킹과 표의 행 제거를 같은 변경에서 함께 한다
+- [yyyymmdd_old.md](yyyymmdd_old.md) — what it was before and why it changed, in two or three lines. Mark the top of the old document and remove its row from the table in the same change
