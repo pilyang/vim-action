@@ -1,0 +1,136 @@
+.claude/skills/decisions/references/20260801_element-family-resolution.md
+  s_5f5431b164ed7c::t_9760be463fd2e7 1,3,5,7-11,13,15-23,25,27,29-38
+.claude/skills/decisions/references/20260814_probe-electron-tree-wake.md
+  s_5f5431b164ed7c::t_952639d9b0a5e8 1,3,5,7-10,12,14-21,23,25,27-32
+.claude/skills/decisions/references/20260831_stroke-pacing-scope.md
+  s_5f5431b164ed7c::t_4991a8fdcae5ea 1,3,5,7-9,11,13-19,21,23,25-31,33,35
+.claude/skills/architecture/references/keyboard-adapter-visual.md
+  s_5f5431b164ed7c::t_8af51210296dc2 9,11,13,15,19-28,30-31,37,41,43,45,47,49-54,56-58,60,62-63,65,67-68,70,72,74,76-82,84-85,87,89,91-92,94,96-98,100,102-104,106,108,110,112-115,119-122,124,126-127,129,131-134
+.claude/skills/architecture/references/mode-engine.md
+  s_5f5431b164ed7c::t_8af51210296dc2 7,9,13,15-19,24,26,28,30,32-37,39,41,43,45-47,49,51,53-55,57-59,61,63-66,68-69,71,73,75,77,79-81,83,85,87,89-91,93,95-99,101,103,105,109-114,116,118,120-124,126,128,130
+.claude/skills/architecture/evals/evals.json
+  s_5f5431b164ed7c::t_f1e6f310a10234 8,11-15,22,25-28,35,37,40-43,50,52,55-57,61
+.claude/skills/decisions/references/20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md
+  s_5f5431b164ed7c::t_8af51210296dc2 9,20,32
+  s_5f5431b164ed7c::t_50c1b6b0f65a84 1,3,5,7-8,10-14,16,18-19,21-24,26,28,30-31,33-39
+.claude/skills/decisions/references/20260730_scroll-arrow-repetition.md
+  s_5f5431b164ed7c::t_9212b462f6fbc6 1,3,5,7,9,11-12,14,16-20,22-24,26,28,30-34
+.claude/skills/plans/references/normal-mode-exit-key-allowlist.md
+  s_5f5431b164ed7c::t_fd21fd5cb143b0 1,3,5,7,9,11,13-16,18,20,22,24,26
+.claude/skills/decisions/references/20260802_config-files-user-owned-yaml.md
+  s_5f5431b164ed7c::t_072f3c05ce34b2 1,3,5,7-12,14,16-23,25,27,29-37
+.claude/skills/decisions/references/20260818_auto-probe-default-deny-signals.md
+  s_5f5431b164ed7c::t_952639d9b0a5e8 1,3,5,7-11,14,16-25,27,29,31-37
+  s_5f5431b164ed7c::t_8af51210296dc2 12
+.claude/skills/decisions/references/20260906_mode-indicator-anchor-ladder.md
+  s_5f5431b164ed7c::t_4991a8fdcae5ea 1,3,5,7-11,13,15,17,19-24,26-29,31,33,35-40
+.claude/skills/decisions/references/20260812_deployment-target-macos-14.md
+  s_5f5431b164ed7c::t_efb0271098d582 1,3,5,7-9,11,13-17,19,21,23-27
+.claude/skills/architecture/references/focus-and-dispatch-reads.md
+  s_5f5431b164ed7c::t_4020703f17449e 11,13,15,19-26,29,31,33-37,39,41,43-46,48-49,51,53,55-59,61,63,65,67,69-73,75-78,80,82,84,86,88-91,93-97,99,101,103-106,108-109,111,113,115,117-133
+.claude/skills/decisions/references/20260726_secure-input-delivery-only-revive-first.md
+  s_5f5431b164ed7c::t_e774e6c411d1b8 1,3,5,7-10,12,14-20,22,24,26-30
+.claude/skills/architecture/references/reentrancy-and-safety.md
+  s_5f5431b164ed7c::t_77d1ae867f76bd 11,13,15,19,23-24,26-27,30,32,34-36,38,40,42,44,46,50,52-54,59-67,69,71,73-75,77,79,81,83,85,87,89-91,93,95,97-99,101,103-105,107,109,111-113,115,119-123,126-129,131,133,135-136,138,140,144-145,148-149,153-160,162,164,166,168-171,173,175,177-186,188,190,192-199
+.claude/skills/decisions/references/20260818_auto-probe-layer1-deny-list-and-browser-class.md
+  s_5f5431b164ed7c::t_952639d9b0a5e8 1,3,5,7-10,12,14-17,19-25,27,29,31-36
+  s_5f5431b164ed7c::t_8af51210296dc2 18
+.claude/skills/plans/SKILL.md
+  s_5f5431b164ed7c::t_4f00f048435530 80-82
+.claude/skills/architecture/references/app-shell.md
+  s_5f5431b164ed7c::t_f0f179a8b1b02e 13,15,17,19,23,28-30,33,35-37,39-44,46,48,50-53,55-61,63,65,67-71,73,75,77-82,84,86,88-91,93,95-101,103,105,107,109-112,114,116
+.claude/skills/architecture/references/event-tap-and-translation.md
+  s_5f5431b164ed7c::t_566efb92c4dfd3 9,11,13,15-21,23,25,27,29,31-34,36-38,40,42,44
+.claude/skills/architecture/references/keyboard-adapter.md
+  s_5f5431b164ed7c::t_68600a9644b5ac 10,14,16,20,22-30,32,35,37-38,40,42,44,46-48,50-51,53,57-61,63,65,67-68,70,73-75,77,79-81,83,85-88,90-92,94,96,98-101,103,105-109,111,113,115,117,119-126,128-132,134,138,140-144,146,148,150-154,156-158,160,162,164-170,174,176-184,186,188,190-192,194,196-200
+  s_5f5431b164ed7c::t_8af51210296dc2 12,31,72,136,172
+.claude/skills/decisions/references/20260809_settings-storage-boundary-and-ui-writes.md
+  s_5f5431b164ed7c::t_d055ac9be2df11 1,3,5,7-16,18,20-25,28,30,32-40
+  s_5f5431b164ed7c::t_8af51210296dc2 26
+.claude/skills/decisions/SKILL.md
+  s_5f5431b164ed7c::t_8af51210296dc2 181
+  s_5f5431b164ed7c::t_938a4b57c43a5a 204,220
+  s_5f5431b164ed7c::t_4f00f048435530 132,134,136-140,142,144,146-147,149,151,153-154,156,158,160,162,164,166-167,169,171,173-174,176,178,180,182-183,185,187,189,191,193,195-198,200,202,205-207,209,211,213-214,216,218,221-222
+.claude/skills/decisions/references/20260806_non-qwerty-command-key-handling.md
+  s_5f5431b164ed7c::t_26cfc404ce7832 1,3,5,7-11,13,15-20,22,24,26-33
+.claude/skills/decisions/references/20260801_kill-switch-trigger-semantics.md
+  s_5f5431b164ed7c::t_ebd44ca631860e 1,3,5,7-13,15,17-24,26,28,30-40
+.claude/skills/decisions/references/20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md
+  s_5f5431b164ed7c::t_cd02a6bdca4767 1,3,5,7-12,14,16-25,27,29,31-38
+.claude/skills/decisions/references/20260902_count-policy-expressibility.md
+  s_5f5431b164ed7c::t_4991a8fdcae5ea 1,3,5,7,9-12,14-18,20,22-25,27,29,31-37
+.claude/skills/architecture/references/strategy-dispatch.md
+  s_5f5431b164ed7c::t_8af51210296dc2 87
+  s_5f5431b164ed7c::t_099f504630867b 10,12,14,16,18-23,25,27-29,31,33,37-41,43-44,47-48,52-53,55,57,59,61-64,66-69,71,73,75-78,80,82,84-86,88
+.claude/skills/decisions/references/20260806_paste-wise-resolution.md
+  s_5f5431b164ed7c::t_d055ac9be2df11 1,3,5,7-9,11,13-17,19,21,23-28,30,32,34-40
+.claude/skills/decisions/references/20260802_profile-override-model-v1.md
+  s_5f5431b164ed7c::t_eae0c911b0ece3 1,3,5,7-13,15,17-25,27,29,31-38
+.claude/skills/decisions/references/20260726_kill-switch-tap-installation-lifecycle.md
+  s_5f5431b164ed7c::t_ef2a2883e07c45 1,3,5,7-14,16,18-27,29,31,33-40
+.claude/skills/architecture/references/system-overview.md
+  s_5f5431b164ed7c::t_566efb92c4dfd3 8,10,15-18,21,23-25,28,30,32,34,36-51
+.claude/skills/decisions/references/20260813_ax-write-failure-whitelist-no-fallback-axes.md
+  s_5f5431b164ed7c::t_cd02a6bdca4767 1,3,5,7,9-32,34-39
+.claude/skills/decisions/references/20260914_mode-indicator-display-policy.md
+  s_5f5431b164ed7c::t_4991a8fdcae5ea 1,3,5,7-11,13,15-22,24,26,28-33
+.claude/skills/decisions/references/20260803_keyboard-refinement-stale-read-direction.md
+  s_5f5431b164ed7c::t_7ae1a70b83a6c2 1,3,5,7-11,13,15-23,25,27,29-38
+.claude/skills/decisions/references/20260813_normal-cancel-escape-modifier-policy.md
+  s_5f5431b164ed7c::t_cd02a6bdca4767 1,3,5,7-15,17,19-24,26,28,30-39
+.claude/skills/architecture/SKILL.md
+  s_5f5431b164ed7c::t_4f00f048435530 105-117
+.claude/skills/architecture/references/mode-indicator-overlay.md
+  s_5f5431b164ed7c::t_2dde5931ab3b37 12,14,16,18-19,21-27,29,31,35-38,40-41,43,46,48-52,54,56-58,60,62,64-81,83-84,86,88-90,92-97,99,102-104,106,108,110,112-191
+  s_5f5431b164ed7c::t_27ca090f92305d 42
+.claude/skills/decisions/references/20260802_app-icon-icon-composer-only.md
+  s_5f5431b164ed7c::t_7ab8c562ad645c 1,3,5,7-9,11,13-19,21,23,25-27
+.claude/skills/decisions/references/20260810_ax-offset-semantics-caret-model-vim-exact.md
+  s_5f5431b164ed7c::t_efb0271098d582 1,3,5,7,9-11,13-17,19,21-26,28,30,32-40
+.claude/skills/decisions/references/20260809_ax-writes-position-delegates-commands.md
+  s_5f5431b164ed7c::t_d055ac9be2df11 1,3,5,7-14,16,18-25,27,29,31-40
+.claude/skills/architecture/references/auto-strategy-probe.md
+  s_5f5431b164ed7c::t_df32d863170ed2 10,12,16-24,26-30,34-37,39,41,43,45,47-51,53-59,61,63,65,67-70,72-77,80,82,84,86-90,92,94-96,98,100,102,104,106,108-111
+  s_5f5431b164ed7c::t_8af51210296dc2 78,101,112
+.claude/skills/decisions/evals/evals.json
+  s_5f5431b164ed7c::t_f1e6f310a10234 8,11-13,20,23-26,33,36-37,44,46,49-54,61,63,66-69,76,79-82,89,92-93
+.claude/skills/decisions/references/20260725_tap-main-runloop-and-callback-light.md
+  s_5f5431b164ed7c::t_8a8c2603b18d71 1,3,5,7-12,14,16-24,26,28,30-32
+.claude/skills/decisions/references/20260726_undo-unit-cmdz-policy.md
+  s_5f5431b164ed7c::t_3da3370b27a40b 1,3,5,7-8,10,12-13,15,17-21,23-24,26,28,30
+.claude/skills/architecture/references/ax-adapter.md
+  s_5f5431b164ed7c::t_f06bb4490d068d 11,13,17-20,22,24-26,29,31,33-37,39,41,43,45,47-70,72-74,76,78,80-85,87,89,91-94,96,98-104,106-110,112,114,116,118,120-141,143-200
+.claude/skills/decisions/references/20260802_ax-reads-off-main-50ms-timeout.md
+  s_5f5431b164ed7c::t_df3177947fb96f 1,3,5,7-11,13,15-23,25,27,29-37
+.claude/skills/decisions/references/20260803_keyboard-linewise-visual-lines-soft-wrap-accepted.md
+  s_5f5431b164ed7c::t_8af51210296dc2 1,25
+  s_5f5431b164ed7c::t_6ced845e4f4de0 3,5,7-10,12,14-19,21,23,26-27
+.claude/skills/plans/references/m5-ax-adapter.md
+  s_5f5431b164ed7c::t_b3ea69e7290342 1,3,5,7,9-15,17,19-22,24,26-36,38
+.claude/skills/decisions/references/20260723_visual-output-contract.md
+  s_5f5431b164ed7c::t_e751fd4023a81e 1,3,5,7-13,15,17-21,23,25,27-35
+.claude/skills/architecture/references/profiles-and-config.md
+  s_5f5431b164ed7c::t_79d39bb33e06f9 15,17,21-28,31,33,35-38,40-42,44,46,48-50,52-53,55,57,59,61,63-68,73,75,78-85,87,89,91,93-98,100,102,104-108,110,112,114-118,120,122,124,126-128,130-134,136,138,140,142,144-149,151,153,155,157,159-165,167,169,171-177,179-190,192-198
+  s_5f5431b164ed7c::t_8af51210296dc2 51,135,178,191
+.claude/skills/decisions/references/20260810_ax-visual-session-path-pinned-no-stateless-fallback.md
+  s_5f5431b164ed7c::t_efb0271098d582 1,3,5,7-8,10-11,14,16-21,25,27,29-37
+  s_5f5431b164ed7c::t_8af51210296dc2 9,12,22-23
+.claude/skills/plans/references/english-migration.md
+  s_5f5431b164ed7c::t_124587e4bcb258 12,25-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a44c365eed945cd7102dad81a43be2f54ffa7c4b",
+  "prompts": {},
+  "sessions": {
+    "s_5f5431b164ed7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc412791-3ba2-453f-82fe-8da09b2b575d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "pilyang <pilyang.dev@gmail.com>"
+    }
+  }
+}
