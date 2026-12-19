@@ -7,82 +7,82 @@ paths:
   - VimAction/KeyboardAdapter.swift
 ---
 
-# 전략 디스패치
+# Strategy dispatch
 
-엔진이 낸 `VimAction` 마다 앱별 프로파일과 auto 판정으로 **Accessibility 어댑터** 또는 **Keyboard 어댑터** 중 하나를 고른다. Keyboard 어댑터는 계열이 둘이다: `key-mapping`(요소 인식, 기본값)과 `force-text`(요소 감지 우회, 최후 수단).
+For every `VimAction` the engine emits, the per-app profile and the auto verdict pick either the **Accessibility adapter** or the **Keyboard adapter**. The Keyboard adapter has two families: `key-mapping` (element-aware, the default) and `force-text` (bypasses element detection, a last resort).
 
-> **why:** 단일 전략은 기각했다. AX 만으로는 AX 지원을 거짓말하는 앱에서 동작하지 않고, Keyboard 만으로는 AX 를 올바르게 구현한 앱의 정밀성을 버린다. `force-text` 는 `AXRole` 마저 거짓말하는 앱용이고, 요소 감지를 버리는 비용이 커서 명시 선택 전용이다.
+> **why:** A single strategy was rejected. AX alone does not work in apps that lie about their AX support, and Keyboard alone throws away the precision of apps that implement AX correctly. `force-text` is for apps that lie even about `AXRole`, and since giving up element detection costs a lot, it is only chosen explicitly.
 
-| 주제 | 문서 |
+| Topic | Document |
 |---|---|
-| auto 프로브 — 판정 계층·수명·강등·관측 | [auto-strategy-probe.md](auto-strategy-probe.md) |
-| Accessibility 어댑터 — 쓰기·하이브리드·오프셋·Visual 경로 고정 | [ax-adapter.md](ax-adapter.md) |
-| Keyboard 어댑터 — 걸러내기·네 매퍼·정확화 | [keyboard-adapter.md](keyboard-adapter.md) |
-| 포커스 리졸버·디스패치 경로 AX 읽기 | [focus-and-dispatch-reads.md](focus-and-dispatch-reads.md) |
-| 프로파일 스키마 | [profiles-and-config.md](profiles-and-config.md) |
-| 실행·재진입 | [reentrancy-and-safety.md](reentrancy-and-safety.md) |
+| auto probe — verdict layers, lifetime, demotion, observation | [auto-strategy-probe.md](auto-strategy-probe.md) |
+| Accessibility adapter — writes, hybrid, offsets, pinning the Visual path | [ax-adapter.md](ax-adapter.md) |
+| Keyboard adapter — filtering, the four mappers, refinement | [keyboard-adapter.md](keyboard-adapter.md) |
+| Focus resolver and AX reads on the dispatch path | [focus-and-dispatch-reads.md](focus-and-dispatch-reads.md) |
+| Profile schema | [profiles-and-config.md](profiles-and-config.md) |
+| Execution and reentrancy | [reentrancy-and-safety.md](reentrancy-and-safety.md) |
 
-## 앱 수준 게이트
+## App-level gate
 
-- 판정은 탭 콜백의 **엔진 진입 전**이다. 위치는 마커 가드·마스터 토글 가드 뒤, 번역 앞
-- 최전면 앱이 `config.yaml` 의 앱별 off 목록이면 번역·엔진 없이 원본 키를 통과시킨다. 엔진 모드는 동결한다(리셋 없음)
-- 최전면 bundleID 는 `@MainActor` 캐시(`FrontmostAppGate`)를 `NSWorkspace` 앱 활성화 알림이 갱신하고, 콜백은 캐시만 읽는다
+- The check happens in the tap callback **before entering the engine**. Its position is after the marker guard and the master toggle guard, before translation
+- If the frontmost app is in the per-app off list of `config.yaml`, the original key passes through without translation or the engine. The engine mode is frozen (no reset)
+- The frontmost bundleID lives in a `@MainActor` cache (`FrontmostAppGate`) refreshed by `NSWorkspace` app activation notifications; the callback only reads the cache
 
-> **why:** 디스패치 시점 게이트는 키를 삼킨 뒤 실행만 막아 "죽은 키"가 된다. 관련 결정: [20260802_config-files-user-owned-yaml.md](../../decisions/references/20260802_config-files-user-owned-yaml.md)
+> **why:** A gate at dispatch time would swallow the key and then only block execution, turning it into a "dead key". Related decision: [20260802_config-files-user-owned-yaml.md](../../decisions/references/20260802_config-files-user-owned-yaml.md)
 
-## 선택 플로우 (VimAction 마다)
+## Selection flow (per VimAction)
 
 ```mermaid
 flowchart TD
-    VA[VimAction 수신] --> P{"설정 조회<br/>(앱별 on/off는 config.yaml,<br/>전략은 프로파일)"}
-    P -->|"앱 off"| Pass[통과 후 중단]
-    P -->|"strategy: accessibility"| AX[Accessibility 어댑터]
-    P -->|"strategy: keyboard"| KB[Keyboard 어댑터]
-    P -->|"strategy: auto"| Probe{"판정 캐시 조회<br/>(비동기 프로브)"}
+    VA[VimAction received] --> P{"Config lookup<br/>(per-app on/off in config.yaml,<br/>strategy in the profile)"}
+    P -->|"app off"| Pass[Pass through, then stop]
+    P -->|"strategy: accessibility"| AX[Accessibility adapter]
+    P -->|"strategy: keyboard"| KB[Keyboard adapter]
+    P -->|"strategy: auto"| Probe{"Verdict cache lookup<br/>(async probe)"}
     Probe -->|trusted| AX
-    Probe -->|"pending / untrusted"| KM["Keyboard 어댑터<br/>family = key-mapping"]
-    AX --> Override{"요소별 재정의? (예정)"}
+    Probe -->|"pending / untrusted"| KM["Keyboard adapter<br/>family = key-mapping"]
+    AX --> Override{"Per-element override? (planned)"}
     KB --> Override
     KM --> Override
-    Override -->|"per_element 매칭"| Re[재정의된 전략으로 교체]
-    Override -->|없음| Exec[ActionExecutor로 실행]
+    Override -->|"per_element match"| Re[Replace with the overriding strategy]
+    Override -->|none| Exec[Execute through ActionExecutor]
     Re --> Exec
 ```
 
-- `per_element` 요소별 재정의는 (예정) — 스키마 미결 ([profiles-and-config.md](profiles-and-config.md))
-- 콜백은 선언된 전략과 auto 판정을 실효 전략으로 접어 `DispatchContext` 에 싣는다. 실행 계층에 `.auto` 는 도달하지 않는다
+- The `per_element` per-element override is (planned) — the schema is undecided ([profiles-and-config.md](profiles-and-config.md))
+- The callback folds the declared strategy and the auto verdict into an effective strategy and carries it in `DispatchContext`. `.auto` never reaches the execution layer
 
-## AX 실행 계획의 판정 — 단일 지점
+## Deciding the AX execution plan — a single point
 
-판정은 `usesAXWrite(_:family:strategy:profile:)` 한 곳이다(`strategy:` 는 접힌 실효 전략). 넷 중 하나라도 걸리면 keyboard 경로다:
+The decision is made in one place, `usesAXWrite(_:family:strategy:profile:)` (`strategy:` is the folded effective strategy). If any one of the four applies, it is the keyboard path:
 
-| # | 조건 | 이유 |
+| # | Condition | Reason |
 |---|---|---|
-| 1 | 실효 전략이 accessibility 가 아님 | auto 는 접힌 판정 기준 ([auto-strategy-probe.md](auto-strategy-probe.md)) |
-| 2 | 계열이 `.nonText`·`.unresolved` | 원본 family 기준 — force-text 치환은 keyboard 쪽에만 닿는다 |
-| 3 | `j`·`k` | 오프셋 대입은 희망 열을 잃는다 ([ax-adapter.md](ax-adapter.md) 위임 표) |
-| 4 | 프로파일 `motions:` 에 그 액션이 이름한 모션 항목이 있음 | strokes 재정의든 disable 이든 사용자 지시라 AX 가 덮어쓰지 않는다 (스크롤 사다리와 같은 우선순위) |
+| 1 | The effective strategy is not accessibility | auto is judged by the folded verdict ([auto-strategy-probe.md](auto-strategy-probe.md)) |
+| 2 | The family is `.nonText` or `.unresolved` | Based on the original family — the force-text substitution only affects the keyboard side |
+| 3 | `j` or `k` | Assigning an offset loses the desired column ([ax-adapter.md](ax-adapter.md) delegation table) |
+| 4 | The profile's `motions:` has an entry for the motion the action names | Whether a strokes override or a disable, it is a user instruction, so AX does not overwrite it (the same priority as the scroll ladder) |
 
-- 넷째 가드의 대상은 "범위가 이름한 모션"까지다 — `dw` 의 `w`, `cw` 의 리타깃 `e`, `dk` 의 `k`
-- `dd`·`diw` 가 내부적으로 쓰는 조합(`lineStart` 등)은 대상이 아니다. 거기까지 보려면 `EditKeyMapper` 의 조립표가 어댑터로 복사돼 두 곳이 갈라진다
-- `.openLine`·`.paste` 에는 넷째 가드의 대상이 없다. 접두의 내부 분해는 이름한 모션이 아니고, 지시할 수 있는 `open_line`·`paste` 스트로크는 위임분에 남아 매퍼를 그대로 지난다
-- `actions:` disable 은 `mapping` 최상단이라 이 판정보다 앞이다
+- The fourth guard covers only "the motion the range names" — the `w` of `dw`, the retargeted `e` of `cw`, the `k` of `dk`
+- The combinations that `dd` and `diw` use internally (`lineStart` and so on) are not covered. Covering them would copy `EditKeyMapper`'s assembly table into the adapter and the two places would diverge
+- `.openLine` and `.paste` have nothing for the fourth guard to cover. The internal decomposition of the prefix is not a named motion, and the `open_line` and `paste` strokes that can be instructed stay in the delegated part and go through the mapper as they are
+- An `actions:` disable is at the very top of `mapping`, so it comes before this decision
 
-> **why:** AX 가 사용자 재정의를 조용히 덮으면 사용자가 그 지시가 먹었는지 반증할 수 없다.
+> **why:** If AX silently overwrote a user override, the user could not disprove whether that instruction took effect.
 
-## 불변식·제약
+## Invariants and constraints
 
-- AX 호출은 콜백·메인 스레드에 들어오지 않는다 — 리졸버는 전용 큐, 디스패치 경로 읽기는 게시 큐, 프로브는 프로브 전용 큐. 타임아웃은 경로 불문 50ms 단일 상수 ([focus-and-dispatch-reads.md](focus-and-dispatch-reads.md))
-- 읽기는 분기의 근거이지 스트로크 수의 근거가 아니다 — **keyboard 경로 전용**. AX 경로는 읽기·쓰기가 같은 큐에서 동기이고 오프셋이 실행 수단 그 자체라 적용되지 않는다 ([keyboard-adapter.md](keyboard-adapter.md), [ax-adapter.md](ax-adapter.md))
-- `force-text` 는 프로파일에서 명시적으로만 선택한다. 자동 감지가 고르는 일은 없고, 치환은 keyboard 실행 쪽에만 닿는다
-- auto 판정 캐시는 프로브로는 trusted 방향으로만 움직인다. 반증은 런타임 증거뿐이고 강등은 pid 수명 sticky, 왕복 없음 ([auto-strategy-probe.md](auto-strategy-probe.md))
+- AX calls never enter the callback or the main thread — the resolver uses a dedicated queue, dispatch-path reads use the post queue, and the probe uses its own probe queue. The timeout is a single 50ms constant regardless of path ([focus-and-dispatch-reads.md](focus-and-dispatch-reads.md))
+- A read is grounds for a branch, not grounds for a stroke count — **keyboard path only**. It does not apply to the AX path, where reads and writes are synchronous on the same queue and the offset is the execution means itself ([keyboard-adapter.md](keyboard-adapter.md), [ax-adapter.md](ax-adapter.md))
+- `force-text` is only ever selected explicitly in a profile. Auto detection never picks it, and the substitution only affects the keyboard execution side
+- Probes only move the auto verdict cache in the trusted direction. Only runtime evidence disproves it, and demotion is sticky for the pid's lifetime, with no round trip ([auto-strategy-probe.md](auto-strategy-probe.md))
 
-## 미결 질문
+## Open questions
 
-결정되면 decisions 에 기록하고 이 문서를 갱신한다.
+Once decided, record it in decisions and update this document.
 
-- 일회성 Accessibility → Keyboard 다운그레이드 수정 키(kindaVim 의 `fn` 방식) — 채택 여부와 키 선택
-- 기상 상태의 Slack 에서 keyboard 혼용 정확화(디스패치 경로 읽기)도 살아나는가. "Slack 은 읽기 실패 상시 폴백" 전제가 수면 상태 측정이었다. auto 도그푸딩에서 함께 관측 후 판단
-- AX 로 pin 된 Visual 세션 × 런타임 강등: 강등돼도 pin 이 세션 수명이라 그 세션의 확장·전환은 재진입(`Esc` → `v`) 전까지 `.skipped`(DEBUG 전용)로 남는다 — 이 모서리에서는 "다음 액션부터 keyboard"가 성립하지 않는다
-  - 무상태 폴백 금지·pin 수명과 충돌 없이 낙하시킬 경로가 없어 코드 수정은 보류. 방향은 "현행 수용 + auto 도그푸딩 실빈도 관측 후 판단"(사용자 확정). 스킵 `.info` 승격은 실증 없이 하지 않는다
-  - 유일한 파괴 축(`.edit(op, .selection)`)은 위임 직전 가드가 강등과 무관하게 닫아, 잔여는 무해한 no-op 스킵뿐이다 ([ax-adapter.md](ax-adapter.md))
+- A one-shot Accessibility → Keyboard downgrade modifier key (kindaVim's `fn` approach) — whether to adopt it and which key
+- Does the keyboard-mixed refinement (dispatch-path reads) also come alive in Slack in the wake state? The premise "Slack always falls back on read failure" was measured in the sleep state. Observe it together during auto dogfooding, then judge
+- A Visual session pinned to AX × runtime demotion: even after demotion the pin lasts for the session, so that session's extensions and switches stay `.skipped` (DEBUG only) until re-entry (`Esc` → `v`) — at this edge, "keyboard from the next action on" does not hold
+  - There is no path to drop down without conflicting with the stateless fallback ban and the pin lifetime, so the code change is on hold. The direction is "accept the current behaviour + observe the real frequency in auto dogfooding, then judge" (confirmed by the user). The skip is not promoted to `.info` without proof
+  - The only destructive axis (`.edit(op, .selection)`) is closed by the guard right before delegation regardless of demotion, so what remains is only harmless no-op skips ([ax-adapter.md](ax-adapter.md))

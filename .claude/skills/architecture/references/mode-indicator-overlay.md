@@ -9,183 +9,183 @@ paths:
   - VimAction/ModeIndicatorBorderPanel.swift
 ---
 
-# 온스크린 모드 인디케이터 (오버레이)
+# On-screen mode indicator (overlay)
 
-## 표시 모델
+## Display model
 
-| 겹 | 언제 | 어디 |
+| Layer | When | Where |
 |---|---|---|
-| 순간 표시 (flash) | 모든 모드 전환 (Insert 진입 포함), ~1초 뒤 페이드아웃 | 캐럿 아래. 캐럿이 없으면 요소 → 창 사다리 |
-| 상시 표시 | Insert 가 아닌 동안 (Normal·Visual·V-LINE) | 스타일에 따라: 배지(기본, 요소 모서리) / 창 테두리(포커스 창 rect) / 화면 테두리(포커스 창이 있는 디스플레이) |
+| Flash | Every mode change (including entering Insert), fades out after ~1 second | Below the caret. Without a caret, the element → window ladder |
+| Persistent display | While not in Insert (Normal, Visual, V-LINE) | By style: badge (default, at the element corner) / window border (the focused window rect) / screen border (the display holding the focused window) |
 
-- 상시 표시는 Settings 에서 끌 수 있다("Only when the mode changes") — 그러면 flash 만 남는다
-- 테두리 두 스타일은 강조색 프레임 + 오른쪽 위 모서리 라벨이다. 어느 스타일이든 flash 는 캐럿/요소 사다리를 탄다
-- 전부 Settings Indicator 탭 토글 하나로 꺼진다
-- 갱신은 이벤트 기반만이다 — 타이머 폴링도, 키마다 재배치도 없다
-- 색은 모드별 셋(Normal·Insert·Visual — VISUAL·V-LINE 공유)이고 투명도는 색의 알파다. 셋 다 미설정이 기본이고 그때는 시스템 강조색으로 그린다
-- Insert 에는 상시 표시가 없으므로 Insert 색이 보이는 곳은 INSERT flash 뿐이다
-- 알약 배경·테두리 선·모서리 라벨이 그 색을 쓰고, 글씨는 불투명하게 남는다
+- The persistent display can be turned off in Settings ("Only when the mode changes") — then only the flash remains
+- The two border styles are an accent-colored frame + a label at the top-right corner. Whatever the style, the flash follows the caret/element ladder
+- All of it is turned off by the one toggle in the Settings Indicator tab
+- Updates are event-driven only — no timer polling and no repositioning on every key
+- There are three colors, one per mode (Normal, Insert, Visual — VISUAL and V-LINE share one), and opacity is the color's alpha. All three unset is the default, and then the system accent color is used
+- Insert has no persistent display, so the Insert color is seen only in the INSERT flash
+- The pill background, the border stroke and the corner label use that color; the text stays opaque
 
-> **why:** 메뉴바 글리프는 시야 밖이다. 전환 확인과 사후 인지를 둘 다 풀려고 두 겹이고, 순간 표시만·테두리는 opt-out 대체안이다. 관련 결정: [20260914_mode-indicator-display-policy.md](../../decisions/references/20260914_mode-indicator-display-policy.md)
+> **why:** The menu bar glyph is out of sight. There are two layers to cover both confirming a change and noticing the mode afterwards; flash-only and the borders are opt-out alternatives. Related decision: [20260914_mode-indicator-display-policy.md](../../decisions/references/20260914_mode-indicator-display-policy.md)
 
-## 흐름
+## Flow
 
 ```mermaid
 graph LR
-    T1["① EventTapController.updateMode<br/>(탭 콜백 동기 구간)"] --> R
-    T2["② FocusedElementResolver<br/>포커스·앱 활성화·창 이동/리사이즈"] --> R
-    T3["③ AppState.trackIndicatorLadder<br/>(withObservationTracking 재무장)"] --> R
-    T4["④ isEnabled·isPersistentEnabled·style.didSet (Settings)"] --> R
+    T1["① EventTapController.updateMode<br/>(synchronous part of the tap callback)"] --> R
+    T2["② FocusedElementResolver<br/>focus, app activation, window move/resize"] --> R
+    T3["③ AppState.trackIndicatorLadder<br/>(withObservationTracking re-arm)"] --> R
+    T4["④ isEnabled, isPersistentEnabled, style.didSet (Settings)"] --> R
     T5["⑤ didChangeScreenParameters"] --> R
-    R["ModeIndicatorController.reconcile<br/>presentation(순수) + token·pending 코얼레싱"]
-    R -->|전용 큐 .utility| G["ModeIndicatorGeometryReader.read(pid, includesCaret, includesWindow)<br/>요소 rect → (없거나 창 테두리면) 창 rect, flash면 캐럿 rect"]
-    G -->|rect만 메인 홉| L["ModeIndicatorLayout (순수)<br/>panelFrame(ladder) · windowBorderLayout · screenBorderLayout"]
-    L --> P["flash 패널 / 배지 패널 / 테두리 패널<br/>비활성화 NSPanel 3개"]
+    R["ModeIndicatorController.reconcile<br/>presentation (pure) + token/pending coalescing"]
+    R -->|dedicated queue .utility| G["ModeIndicatorGeometryReader.read(pid, includesCaret, includesWindow)<br/>element rect → (if none, or window border) window rect, caret rect if flash"]
+    G -->|only rects hop to main| L["ModeIndicatorLayout (pure)<br/>panelFrame(ladder), windowBorderLayout, screenBorderLayout"]
+    L --> P["flash panel / badge panel / border panel<br/>3 non-activating NSPanels"]
 ```
 
-| # | 계기 | 경로 | 하는 일 |
+| # | Trigger | Path | What it does |
 |---|---|---|---|
-| ① | 모드 전환 | `updateMode` → `onModeChange` → `modeDidChange` | flash + 상시 표시, 항상 읽는다 (캐럿 포함) |
-| ② | 포커스 요소 변경·앱 활성화·창 이동·리사이즈 | `FocusedElementResolver.onFocusGeometryChanged` → (`EventTapController` 통로) → `anchorDidChange` | 상시 표시가 보여야 할 때만 읽는다 (캐럿 없이) |
-| ③ | 사다리 변화 (탭 고장·마스터 off·킬스위치·앱별 disabled·Secure Input·설정 리로드) | `AppState.trackIndicatorLadder()` 재무장 루프 → `stateDidChange` | 표시할 것이 실제로 달라졌을 때만 읽는다 |
-| ④ | Settings 토글·상시 표시·스타일 | `isEnabled`·`isPersistentEnabled`·`style` 의 didSet (색 셋은 여기 없다) | 마지막 입력으로 다시 판정 — 아래 설정 변경 표 |
-| ⑤ | 디스플레이 재구성 | `NSApplication.didChangeScreenParametersNotification` → `anchorDidChange` | ②와 같다 |
+| ① | Mode change | `updateMode` → `onModeChange` → `modeDidChange` | Flash + persistent display, always reads (caret included) |
+| ② | Focused element change, app activation, window move, resize | `FocusedElementResolver.onFocusGeometryChanged` → (through `EventTapController`) → `anchorDidChange` | Reads only when the persistent display should be visible (no caret) |
+| ③ | Ladder change (tap failure, master off, kill switch, per-app disabled, Secure Input, config reload) | `AppState.trackIndicatorLadder()` re-arm loop → `stateDidChange` | Reads only when what to show has actually changed |
+| ④ | Settings toggle, persistent display, style | didSet of `isEnabled`, `isPersistentEnabled` and `style` (the three colors are not here) | Decides again from the last inputs — see the settings change table below |
+| ⑤ | Display reconfiguration | `NSApplication.didChangeScreenParametersNotification` → `anchorDidChange` | Same as ② |
 
-| 설정 변경 (④) | 결과 |
+| Settings change (④) | Result |
 |---|---|
-| 토글 off / on | 즉시 숨김 / 즉시 복귀 |
-| 상시 표시 off | `showsBadge` 가 접혀 Insert 와 같은 경로 — 앵커 이벤트에 AX 왕복 0건 |
-| 스타일 변경 | `Presentation` 에 실린 스타일로 `desired != current` 가 되어, 상시 표시가 있으면 다시 읽어 새 형태로 그린다. 이전 형태는 즉시 감춘다 |
+| Toggle off / on | Hidden at once / back at once |
+| Persistent display off | `showsBadge` folds and it takes the same path as Insert — zero AX round trips on anchor events |
+| Style change | The style carried in `Presentation` makes `desired != current`, so if there is a persistent display it reads again and draws the new form. The previous form is hidden at once |
 
-## 컴포넌트
+## Components
 
-| 구성 요소 | 격리 | 책임 |
+| Component | Isolation | Responsibility |
 |---|---|---|
-| `ModeIndicatorController` (`AppState` 소유) | `@MainActor @Observable` | 다섯 트리거의 합류점. 판정 `presentation(isEnabled:isPersistentEnabled:style:inputs:)`(순수), 조율 `reconcile(flashes:rereadGeometry:)` 하나. 설정 여섯과 전용 큐의 소유자 |
-| `ModeIndicatorGeometryReader` | `nonisolated` | pid 만 받아 요소·창·캐럿 rect 를 읽는다. 50ms 타임아웃은 `AXRead` 상속 |
-| `ModeIndicatorLayout` | `nonisolated` 순수 | 앵커 사다리, 캐럿 유효성, 배치·flip·클램프, 테두리 레이아웃 |
-| `ModeIndicatorColor` | `nonisolated` 순수 | 저장 문자열 ↔ 색, 모드 → 색 표 |
-| `ModeIndicatorPanel` × 2 | `@MainActor` | flash·배지 알약 |
-| `ModeIndicatorBorderPanel` × 1 | `@MainActor` | 창·화면 테두리 공용 패널 |
+| `ModeIndicatorController` (owned by `AppState`) | `@MainActor @Observable` | Where the five triggers meet. One verdict `presentation(isEnabled:isPersistentEnabled:style:inputs:)` (pure) and one coordinator `reconcile(flashes:rereadGeometry:)`. Owner of the six settings and the dedicated queue |
+| `ModeIndicatorGeometryReader` | `nonisolated` | Takes only a pid and reads the element, window and caret rects. The 50ms timeout is inherited from `AXRead` |
+| `ModeIndicatorLayout` | `nonisolated` pure | Anchor ladder, caret validity, placement, flip and clamp, border layouts |
+| `ModeIndicatorColor` | `nonisolated` pure | Stored string ↔ color, the mode → color table |
+| `ModeIndicatorPanel` × 2 | `@MainActor` | The flash and badge pills |
+| `ModeIndicatorBorderPanel` × 1 | `@MainActor` | One panel shared by the window and screen borders |
 
-- 컨트롤러의 설정 여섯: `isEnabled`·`isPersistentEnabled`·`style: ModeIndicatorPresentationStyle`·`normalColor`·`insertColor`·`visualColor`
-- 전용 큐는 `dev.pilyang.VimAction.mode-indicator-geometry`(`.utility`)다
-- `pending` 한 칸이 최신 요청만 들고, 읽기는 동시에 하나다. 표시를 바꾸는 트리거가 `token` 을 올려 늦게 착지한 읽기를 버린다
-- 상시 표시 패널의 숨김은 `hidePersistentPanels(keeping:)` 한 자리다. 테두리 패널이 지금 어느 스타일로 떠 있는지는 `borderPanelStyle` 이 기억한다
-- 색 변경만은 `reconcile` 이 아니라 `repaintColors()` 가 받는다 — `current.mode` 의 색을 떠 있는 패널 셋에 바로 밀어 넣는다
-- 라벨 문자열 `Mode.overlayLabel` 과 모드별 상시 표시 여부 `Mode.showsPersistentBadge`(Insert 만 false)는 `AppState.swift` 에 있다. 설정의 상시 표시 off 는 판정에서 이 값에 AND 될 뿐이다
-- `ModeIndicatorPresentationStyle`(`badge`/`windowBorder`/`screenBorder`, raw 문자열이 UserDefaults 값, `usesBorderPanel` 이 테두리 둘을 묶는다)은 `ModeIndicatorController.swift` 에 있다. 알약 외양 enum `ModeIndicatorStyle`(flash/badge)과는 다른 축이다
+- The controller's six settings: `isEnabled`, `isPersistentEnabled`, `style: ModeIndicatorPresentationStyle`, `normalColor`, `insertColor`, `visualColor`
+- The dedicated queue is `dev.pilyang.VimAction.mode-indicator-geometry` (`.utility`)
+- A single `pending` slot holds only the latest request, and only one read runs at a time. Triggers that change the display bump `token`, which discards reads that land late
+- Hiding the persistent display panels happens in one place, `hidePersistentPanels(keeping:)`. `borderPanelStyle` remembers which style the border panel is currently shown in
+- Only color changes are taken by `repaintColors()` instead of `reconcile` — it pushes the color of `current.mode` straight into the three panels on screen
+- The label string `Mode.overlayLabel` and whether each mode has a persistent display, `Mode.showsPersistentBadge` (false only for Insert), live in `AppState.swift`. The persistent-display-off setting is only ANDed with this value in the verdict
+- `ModeIndicatorPresentationStyle` (`badge`/`windowBorder`/`screenBorder`; the raw string is the UserDefaults value; `usesBorderPanel` groups the two borders) lives in `ModeIndicatorController.swift`. It is a different axis from the pill appearance enum `ModeIndicatorStyle` (flash/badge)
 
-### 앵커 사다리·배치
+### Anchor ladder and placement
 
-| 알약 | `Ladder` | 단 |
+| Pill | `Ladder` | Rungs |
 |---|---|---|
-| flash | `caretFirst` | 캐럿 → 요소 → 창 → 없음 |
-| 상시 표시 | `elementFirst` | 요소 → 창 → 없음 |
+| Flash | `caretFirst` | caret → element → window → none |
+| Persistent display | `elementFirst` | element → window → none |
 
-| 단 | 배치 |
+| Rung | Placement |
 |---|---|
-| 캐럿 | 캐럿 아래 왼쪽 정렬, 4pt |
-| 요소 | 요소 바깥 오른쪽 위, 4pt |
-| 창 | 창 안쪽 오른쪽 위, 12/6pt |
+| Caret | Below the caret, left-aligned, 4pt |
+| Element | Outside the element at the top right, 4pt |
+| Window | Inside the window at the top right, 12/6pt |
 
-- 면적 있는 rect 만 한 단이다. 배치 뒤 AX→AppKit flip → 클램프 순이다
-- 캐럿 유효성(`isUsableCaret`)은 순수 계층 소유다: 높이 > 0(폭 0 허용), 요소 rect 와 다름, 요소 rect 가 쓸 만하면 그 안에 걸침
-- `screenBorderLayout`: 상시 사다리 앵커가 속한 화면의 `visibleFrame` 과 그 안 오른쪽 위 라벨 프레임(인셋 = 선 굵기 4 + 8)
-- `windowBorderLayout`: 사다리 없이 창 rect 자체(flip 만, 클램프 없음)와 같은 규칙의 라벨. 창이 없거나 면적이 없으면 nil(폴백 없음)
-- 창 테두리 라벨은 앵커 화면 `visibleFrame` 으로 민 뒤 창 frame 안으로 한 번 더 민다 (라벨보다 좁은 창)
-- 화면은 호출자가 `Screen`(frame + visibleFrame) 배열로 넘긴다
+- Only a rect with area counts as a rung. After placement comes the AX→AppKit flip, then the clamp
+- Caret validity (`isUsableCaret`) is owned by the pure layer: height > 0 (zero width allowed), different from the element rect, and overlapping the element rect when the element rect is usable
+- `screenBorderLayout`: the `visibleFrame` of the screen holding the persistent ladder's anchor, and the label frame at the top right inside it (inset = stroke width 4 + 8)
+- `windowBorderLayout`: the window rect itself without a ladder (flip only, no clamp) and a label under the same rule. nil when there is no window or it has no area (no fallback)
+- The window border label is pushed inside the anchor screen's `visibleFrame` and then once more inside the window frame (for windows narrower than the label)
+- The caller passes the screens as an array of `Screen` (frame + visibleFrame)
 
-### 기하 읽기
+### Geometry read
 
 - pid → `AXRead.focusedElement` → `AXPosition`+`AXSize`
-- 요소 rect 가 쓸 만하지 않거나 `includesWindow`(= 창 테두리 스타일의 상시 표시)일 때 `AXFocusedWindow` 를 한 번 읽는다
-- `includesCaret`(= 요청에 flash 가 있음)일 때만 캐럿을 읽는다: `AXSelectedTextRange` 의 `loc` 으로 `AXBoundsForRange (loc,1)` → 안 되고 `loc>0` 이면 `(loc-1,1)` → `AXSelectedTextMarkerRange`(불투명 CFType, 변환 없음) + `AXBoundsForTextMarkerRange`
-- 첫 쓸 만한 것에서 멈춘다. 길이 0 범위는 쓰지 않고 `AXNumberOfCharacters` 도 미리 묻지 않는다
+- `AXFocusedWindow` is read once when the element rect is not usable or when `includesWindow` (= the persistent display in the window border style)
+- The caret is read only when `includesCaret` (= the request has a flash): `AXBoundsForRange (loc,1)` with the `loc` of `AXSelectedTextRange` → if that fails and `loc>0`, `(loc-1,1)` → `AXSelectedTextMarkerRange` (an opaque CFType, not converted) + `AXBoundsForTextMarkerRange`
+- It stops at the first usable one. Zero-length ranges are not used, and `AXNumberOfCharacters` is not asked first
 
-> **why:** 캐럿은 앱 계열에 따라 없고(Chromium 브라우저는 셋 다 빈 값), 요소 rect 는 사실상 보편, 창 rect 는 항상 있다. 앱 계열별 실측표와 캐럿 순서의 근거: [20260906_mode-indicator-anchor-ladder.md](../../decisions/references/20260906_mode-indicator-anchor-ladder.md)
+> **why:** Depending on the app family there is no caret (Chromium browsers return empty for all three), the element rect is nearly universal, and the window rect always exists. The measurement table by app family and the reasons for the caret order: [20260906_mode-indicator-anchor-ladder.md](../../decisions/references/20260906_mode-indicator-anchor-ladder.md)
 
-### 패널
+### Panels
 
-| 패널 | 폰트 / 창 층 | 표시 |
+| Panel | Font / window level | Display |
 |---|---|---|
-| flash 알약 | bold 12pt / `.statusBar` | `flash` — 0.15/0.7/0.3s 페이드 |
-| 배지 알약 | semibold 10pt / `.statusBar - 1` | `show` — 애니메이션·타이머 없음 |
-| 테두리 | 배지와 같은 층 | `show`/`hide` 는 배지와 같은 계약(멱등, 무애니메이션) |
+| Flash pill | bold 12pt / `.statusBar` | `flash` — 0.15/0.7/0.3s fade |
+| Badge pill | semibold 10pt / `.statusBar - 1` | `show` — no animation, no timer |
+| Border | Same level as the badge | `show`/`hide` follow the same contract as the badge (idempotent, no animation) |
 
-- `ModeIndicatorStyle` 이 알약의 폰트·여백·radius·창 층을 가른다. 알약 둘은 각각 첫 표시에서 lazy 생성된다
-- 알약의 `flash`/`show` 는 색을 함께 받고, `setColor(_:)` 는 기하를 건드리지 않고 색만 갈아 끼운다
-- 테두리 패널은 호출자가 준 frame(창 rect 또는 디스플레이 `visibleFrame`)을 덮는 패널 **하나**에 테두리(`ModeIndicatorBorderView`)와 모서리 라벨(`ModeIndicatorPillView(style: .badge)` 서브뷰)을 함께 그린다
-- 테두리 모서리 반경은 선 굵기의 2배로 두 스타일 공통이다. `setColor(_:)` 가 선과 라벨의 색을 한 자리에서 세운다
-- 테두리 패널은 테두리 스타일을 고른 뒤 첫 표시에서 lazy 생성된다. 두 스타일이 인스턴스 하나를 나눠 쓰고, 어느 형태인지는 컨트롤러가 기억한다
-- `ModeIndicatorPanel.makeOverlayPanel(level:)` 이 비활성화 패널 설정의 **유일한** 생성 지점이다: `NSPanel(.borderless, .nonactivatingPanel)`, `ignoresMouseEvents`, `hidesOnDeactivate = false`, `collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]`
+- `ModeIndicatorStyle` sets the pill's font, padding, radius and window level. Each of the two pills is created lazily on its first display
+- The pill's `flash`/`show` take the color along, and `setColor(_:)` swaps only the color without touching geometry
+- The border panel is **one** panel covering the frame the caller gives (the window rect or the display's `visibleFrame`), drawing both the border (`ModeIndicatorBorderView`) and the corner label (a `ModeIndicatorPillView(style: .badge)` subview)
+- The border corner radius is twice the stroke width, common to both styles. `setColor(_:)` sets the color of the stroke and the label in one place
+- The border panel is created lazily on its first display after a border style is chosen. The two styles share one instance, and the controller remembers which form it is in
+- `ModeIndicatorPanel.makeOverlayPanel(level:)` is the **only** place the non-activating panel setup is created: `NSPanel(.borderless, .nonactivatingPanel)`, `ignoresMouseEvents`, `hidesOnDeactivate = false`, `collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]`
 
-### 색
+### Color
 
-- 저장 형식은 sRGB `#RRGGBBAA` 대문자 8자리다 (`color(fromHex:)`·`hex(from:)`). `#` 필수·8자리 hex 만 받고 대소문자는 관용하며, 그 밖은 전부 미설정으로 접힌다
-- 직렬화는 sRGB 변환 뒤 성분을 `0...1` 로 clamp 하고 반올림한다
-- 모드 → 색 표(`color(for:normal:insert:visual:)`): `.normal` → Normal, `.insert` → Insert, `.visualChar`/`.visualLine` → Visual
+- The storage format is sRGB `#RRGGBBAA`, 8 uppercase digits (`color(fromHex:)`, `hex(from:)`). Only a leading `#` and 8 hex digits are accepted, case is tolerated, and everything else folds into unset
+- Serialization converts to sRGB, then clamps the components to `0...1` and rounds them
+- The mode → color table (`color(for:normal:insert:visual:)`): `.normal` → Normal, `.insert` → Insert, `.visualChar`/`.visualLine` → Visual
 
-## 불변식·제약
+## Invariants and constraints
 
-- **훅은 탭 콜백의 동기 구간에서 불린다.** 거기서 하는 일은 판정(순수)·`pending` 대입·`queue.async` 1회까지다. AX 호출과 `NSScreen` 조회는 전부 큐/메인 홉 뒤다
-- **AX 는 전용 큐에서만, pid 만 건너간다.** `AXUIElement` 는 큐 경계를 넘지 않고 돌아오는 것은 rect 뿐이다
-- **리졸버 `readQueue` 를 재사용하지 않는다** — 콜드 앱에서 이 읽기는 flash 면 캐럿 변형까지 AX 호출 11회×50ms 까지 걸리고, 리졸버 큐는 키 디스패치가 의존하는 포커스 계열 캐시를 먹인다
-- **상시 표시는 캐럿을 따라다니지 않는다.** 캐럿은 flash 가 있는 요청(`pendingFlash`)에서만 읽고, 그 필요는 `pump()` 가 `includesCaret` 으로 리더에 명시적으로 넘긴다
-- flash 를 세우는 유일한 경로(`modeDidChange`)가 항상 토큰을 올려 새 읽기를 띄우므로, 캐럿 없이 띄운 읽기로 flash 가 그려지는 일은 없다. 예산: flash 한 번에 AX 호출 최대 5회가 더 든다
-- **창 rect 도 같은 규칙이다** — `includesWindow` 는 `showsBadge && style == .windowBorder` 일 때만 참이라 Insert·순간 표시만인 요청은 창 왕복 셋을 내지 않는다
-- `inFlight.request == desired` 비교에 스타일이 실려 있어, 창 없이 띄운 읽기가 창 테두리 요청에 재사용되지 않는다
-- **캐럿 유효성은 `isUsableCaret` 한 벌이다.** 리더가 다음 변형을 시도할지도 같은 술어로 판정한다 — 두 벌이면 리더가 넘긴 것을 사다리가 버린다
-- `(loc-1,1)` 이 줄 첫머리에서 개행 문자라 rect 가 이전 줄 끝에 오는 quirk 는 수용한다. Chromium 브라우저는 조용히 요소 단으로 내려간다 — `AXEnhancedUserInterface` 를 세우지 않는다
-- **표시 조건은 메뉴바 사다리와 동일하다.** `MenuBarIndicator.resolve` 가 `.mode` 가 아니면 즉시 세 패널 모두 `hide()`. 읽는 도중 사다리를 벗어나면 토큰 불일치로 그 읽기를 버린다
-- **상시 표시의 숨김은 스타일 불문 `hidePersistentPanels(keeping:)` 한 자리다.** 배지의 모든 숨김 사유(Insert·사다리 이탈·토글 off·pid 없음·자기 pid·앵커 없음·스타일 변경)가 테두리에도 적용된다
-- 스타일이 바뀌면 이전 형태의 패널은 `reconcile` 에서 즉시 감춰지고 새 형태는 읽기가 착지한 뒤 그려진다
-- 테두리 패널은 두 테두리가 나눠 쓰므로 `keeping` 이 테두리라도 지금 떠 있는 형태(`borderPanelStyle`)와 다르면 감춘다 — 창↔화면 테두리 전환도 같은 계약이다
-- **자기 pid 경로가 곧 설정 창의 경로다.** 설정 창이 열려 있거나 메뉴바 아이콘을 누르면 VimAction 이 최전면이라 리졸버가 우리 pid 에 붙는다
-- 그때 `reconcile` 은 읽지도 `current` 를 건드리지도 않는다. 다만 거짓말은 지운다(Insert 면 상시 표시 숨김, 스타일·상시 표시 설정이 바뀌면 이전 형태 숨김)
-- 그리고 **떠 있던 읽기를 무효화한다**: 토큰 증가·`pending` 비움·밀린 flash 만료. 이전 앱을 향해 떠 있던 읽기가 착지해 방금 감춘 것을 되살리면 안 된다 (`inFlight` 는 `finish` 만 비운다)
-- 그래서 Picker 의 새 형태는 사용자가 앱으로 돌아가는 앵커 이벤트(`anchorDidChange` — 앱 활성화 알림은 pid 가 같아도 온다)에서 그려진다. `stateDidChange` 만으로 복귀하는 경로가 생기면 `current` 가 이미 그 값이라 다시 그리지 않아 깨진다
-- **자기 자신(VimAction) pid 는 앵커로 삼지 않는다.** 사다리는 비자신 캐시 축이라 여전히 `.mode` 다 — 그대로 두면 배지가 우리 설정 창에 붙는다. 감추지는 않는다(메뉴를 열 때마다 깜빡이면 더 나쁘다)
-- **사다리 관찰 루프는 레벨 트리거다.** `onChange` 는 willSet 에서(킬스위치 경로면 메인 밖에서도) 불리므로 거기서는 홉만 걸고, 재무장이 현재 값을 다시 읽어 수렴한다
-- 그래서 `reconcile` 은 직전 이벤트가 아니라 자기 현재 표시(`current`)와만 비교한다
-- 관찰 블록은 값만 만들고 부수효과가 없어야 한다. 컨트롤러 메서드를 그 안에서 부르면 내부 상태까지 추적돼 루프가 스스로를 깨운다 — 그래서 `isEnabled`·`isPersistentEnabled`·`style` 외 저장 프로퍼티는 전부 `@ObservationIgnored`
-- **flash 요청은 `pending` 과 따로 산다.** 같이 담으면 읽는 사이에 온 앵커·사다리 이벤트가 덮어써 정당한 flash 가 사라진다(Cmd-Tab 직후 Esc)
-- 붙일 앵커가 없어 그리지 못한 flash 는 **버린다** — 들고 있으면 한참 뒤 앵커 이벤트에 얹혀 엉뚱한 때 번쩍인다
-- flash 사다리가 상시 사다리를 포함하므로 "flash 프레임 없음 = 앵커 없음"이다. 반대(캐럿만 있고 요소·창이 없음)는 flash 만 뜨고 상시 표시는 감춘다
-- **아무것도 안 바뀐 reconcile 은 토큰을 올리지 않고, 같은 상태를 같은 토큰으로 읽는 중이면 새 읽기를 띄우지 않는다**(`needsGeometryRead` 가 그 판정의 순수 소유자다)
-- 후자가 없으면 모드 전환마다 읽기가 두 번 난다 — 사다리 루프의 재무장이 `mode` 의 willSet 에서 예약돼 전환 읽기가 착지하기 전에 오고, 밀린 flash 때문에 판정이 참이 되기 때문이다
-- **패널은 절대 앱을 활성화하지 않는다.** `orderFrontRegardless()` 만 쓰고 `makeKey…`·`NSApp.activate` 계열은 없다 — 활성화되면 `FrontmostAppGate` 의 최전면 캐시가 자기 자신으로 덮인다. 화면을 덮는 테두리 패널도 `ignoresMouseEvents` 라 클릭을 먹지 않는다
-- **pid 출처는 리졸버**(`EventTapController.observedProcessID`)다 — 디스패치 경로와 같은 앱을 겨눈다. `FrontmostAppGate` 가 아니다
-- **좌표 변환은 전역 flip 하나**: `y' = NSScreen.screens[0].frame.maxY - (y + h)`. 보조 디스플레이(AX x 음수)에서도 그대로다
-- **클램프는 `visibleFrame`, 화면 선택은 `frame`.** 텍스트 뷰가 창 전체인 앱을 최대화하면 "요소 위쪽 바깥" 규칙이 알약을 메뉴바·노치 뒤로 보낸다. 화면 선택까지 `visibleFrame` 이면 메뉴바 띠 안의 앵커가 자기 디스플레이를 못 찾고 주 화면으로 튄다
-- 화면 테두리도 같은 축이다: 앵커 rect(요소 또는 창)와 `frame` 이 겹치는 화면을 고르고(AX 를 더 읽지 않는다, 없으면 첫 화면) 그 화면의 `visibleFrame` 을 두른다 — `frame` 을 두르면 위 변이 메뉴바, 아래 변이 Dock 뒤에 숨는다
-- 창 테두리는 이 축을 타지 않는다 — 창 rect 를 그대로 두르고(화면 밖으로 나간 만큼 잘린다) 라벨만 민다
-- **앵커가 없으면 재시도하지 않는다** — 그것이 답이고, 다음 앵커 이벤트가 다시 부른다
-- **색 변경은 기하 재읽기를 내지 않는다.** 색은 `Presentation` 에 싣지 않고(실으면 기하가 그대로인데 AX 왕복이 난다) `needsGeometryRead` 도 보지 않는다 — 색 셋의 didSet 은 영속 + `repaintColors()` 뿐이다
-- 그래서 자기 pid 경로(설정 창이 열린 상태)에서도 색이 즉시 반영된다 — `current` 가 화면에 남아 있는 이전 앱의 표시 그대로이고, 재도색은 그 값으로 돈다
-- **`Presentation` 은 라벨이 아니라 모드를 싣는다** — 떠 있는 패널에 색을 밀어 넣으려면 어느 모드를 보여 주는지 알아야 한다. `label` 은 `mode.overlayLabel` 파생이라 동등성 의미는 같다
-- **글씨 색은 실효 배경색(사용자 색, 미설정이면 강조색)에서 파생된다** — 흰 글씨 대비가 3:1 아래인 밝은 색(노랑 1.41:1·초록·주황·그래파이트)에서만 검은 글씨다
-- 글씨 색 판정은 알파를 보지 않는다 — 성분 셋으로만 휘도를 내므로 반투명 배경이어도 라벨은 불투명한 흑·백이다
-- 색만으로 구분하지 않는다 — 라벨 텍스트는 항상 동반되고, 테두리의 모서리 라벨도 같은 알약 뷰라 규칙이 하나다
-- **flash 가 배지 위에 그려지는 것은 창 층의 차이로 보장된다**(flash `.statusBar`, 상시 표시 `.statusBar - 1`). 캐럿이 없는 앱에서는 flash 가 배지를 완전히 덮는다
-- 캐럿이 있는 앱에서는 flash 가 캐럿 아래·배지가 요소 모서리라 전환 직후 1초간 같은 라벨 둘이 함께 보인다 — flash 는 캐럿부터라는 결정의 직접 결과다
-- 순수 계층(판정·읽기 코얼레싱·사다리·배치·색 변환·대비)은 `ModeIndicatorLayoutTests`·`ModeIndicatorControllerTests`·`ModeIndicatorColorTests` 의 표로 고정된다
-- 테스트에서는 아무 일도 하지 않는다 — 배선이 `bootstrap()` 의 XCTest 가드 뒤이고, 입력이 밀린 적 없으면 판정이 막히며, 패널은 첫 표시에서야 만들어진다
-- 자기 pid 경로는 그 전제 위에서 테스트가 직접 부른다(읽지도 그리지도 않아 `token` 만 관측된다 — 그래서 `token` 은 `private(set)`)
+- **The hooks are called in the synchronous part of the tap callback.** What happens there is limited to the verdict (pure), assigning `pending` and one `queue.async`. Every AX call and every `NSScreen` query comes after the queue/main hop
+- **AX runs only on the dedicated queue, and only the pid crosses over.** `AXUIElement` does not cross the queue boundary; only rects come back
+- **The resolver's `readQueue` is not reused** — in a cold app this read can take up to 11 AX calls × 50ms when a flash adds the caret variants, and the resolver queue feeds the focus family cache that key dispatch depends on
+- **The persistent display does not follow the caret.** The caret is read only for requests with a flash (`pendingFlash`), and `pump()` passes that need to the reader explicitly as `includesCaret`
+- The only path that raises a flash (`modeDidChange`) always bumps the token and starts a new read, so a flash is never drawn from a read started without the caret. Budget: one flash costs at most 5 more AX calls
+- **The window rect follows the same rule** — `includesWindow` is true only when `showsBadge && style == .windowBorder`, so Insert and flash-only requests do not make the three window round trips
+- The style is carried in the `inFlight.request == desired` comparison, so a read started without the window is not reused for a window border request
+- **Caret validity is one set, `isUsableCaret`.** The reader also uses the same predicate to decide whether to try the next variant — with two sets, the ladder would drop what the reader handed over
+- The quirk where `(loc-1,1)` at the start of a line is a newline character and the rect lands at the end of the previous line is accepted. Chromium browsers quietly drop to the element rung — `AXEnhancedUserInterface` is not set
+- **The display condition is the same as the menu bar ladder.** When `MenuBarIndicator.resolve` is not `.mode`, all three panels are `hide()`n at once. If the ladder is left during a read, that read is discarded by the token mismatch
+- **Hiding the persistent display happens in one place, `hidePersistentPanels(keeping:)`, whatever the style.** Every reason the badge hides (Insert, leaving the ladder, toggle off, no pid, own pid, no anchor, style change) applies to the borders too
+- When the style changes, the panel of the previous form is hidden at once in `reconcile`, and the new form is drawn after the read lands
+- The two borders share the border panel, so even when `keeping` is a border, it is hidden if it differs from the form currently shown (`borderPanelStyle`) — switching window↔screen border follows the same contract
+- **The own-pid path is the Settings window's path.** While the Settings window is open or the menu bar icon is clicked, VimAction is frontmost, so the resolver attaches to our pid
+- Then `reconcile` neither reads nor touches `current`. It does, however, erase lies (hides the persistent display in Insert; hides the previous form when the style or persistent display setting changes)
+- And it **invalidates the read in flight**: bumps the token, empties `pending` and expires the pending flash. A read in flight toward the previous app must not land and bring back what was just hidden (only `finish` clears `inFlight`)
+- So the Picker's new form is drawn on the anchor event when the user returns to the app (`anchorDidChange` — the app activation notification arrives even when the pid is the same). If a path came back through `stateDidChange` alone, `current` would already hold that value and nothing would be redrawn, which breaks
+- **VimAction's own pid is not used as an anchor.** The ladder runs on the non-self cache axis, so it is still `.mode` — left alone, the badge would attach to our own Settings window. It is not hidden either (flickering every time the menu opens is worse)
+- **The ladder observation loop is level-triggered.** `onChange` is called at willSet (and, on the kill switch path, even off main), so there it only schedules a hop, and the re-arm reads the current value again and converges
+- So `reconcile` compares only with its own current display (`current`), not with the previous event
+- The observation block must only produce values and have no side effects. Calling a controller method inside it tracks the internal state too, and the loop wakes itself — so every stored property other than `isEnabled`, `isPersistentEnabled` and `style` is `@ObservationIgnored`
+- **Flash requests live separately from `pending`.** Held together, an anchor or ladder event arriving during the read would overwrite it and a legitimate flash would vanish (Esc right after Cmd-Tab)
+- A flash that could not be drawn for lack of an anchor is **discarded** — held on to, it would ride a much later anchor event and flash at the wrong time
+- The flash ladder contains the persistent ladder, so "no flash frame = no anchor". The reverse (a caret but no element or window) shows only the flash and hides the persistent display
+- **A reconcile in which nothing changed does not bump the token, and if the same state is being read with the same token, no new read is started** (`needsGeometryRead` is the pure owner of that check)
+- Without the latter, every mode change would read twice — the ladder loop's re-arm is scheduled at the willSet of `mode` and arrives before the change's read lands, and the pending flash makes the check true
+- **Panels never activate the app.** Only `orderFrontRegardless()` is used, with nothing from the `makeKey…` or `NSApp.activate` families — if activated, `FrontmostAppGate`'s frontmost cache would be overwritten with ourselves. The border panel that covers the screen is also `ignoresMouseEvents`, so it does not eat clicks
+- **The pid comes from the resolver** (`EventTapController.observedProcessID`) — it targets the same app as the dispatch path. Not `FrontmostAppGate`
+- **The coordinate conversion is one global flip**: `y' = NSScreen.screens[0].frame.maxY - (y + h)`. It holds unchanged on secondary displays (negative AX x)
+- **Clamp to `visibleFrame`, choose the screen by `frame`.** When an app whose text view fills the window is maximized, the "outside above the element" rule sends the pill behind the menu bar or the notch. If the screen choice also used `visibleFrame`, an anchor inside the menu bar strip would not find its own display and would jump to the main screen
+- The screen border is on the same axis: pick the screen whose `frame` overlaps the anchor rect (element or window) (no further AX reads; the first screen if none), and frame that screen's `visibleFrame` — framing `frame` would hide the top edge behind the menu bar and the bottom edge behind the Dock
+- The window border does not use this axis — it frames the window rect as is (cut off by however much leaves the screen) and only pushes the label
+- **No retry when there is no anchor** — that is the answer, and the next anchor event calls it again
+- **A color change does not cause a geometry re-read.** Colors are not carried in `Presentation` (carried there, they would cost an AX round trip with unchanged geometry) and `needsGeometryRead` does not look at them either — the didSet of the three colors is only persistence + `repaintColors()`
+- So colors take effect at once even on the own-pid path (with the Settings window open) — `current` is still the display of the previous app left on screen, and the repaint runs with that value
+- **`Presentation` carries the mode, not the label** — to push a color into a panel on screen, it has to know which mode it is showing. `label` is derived from `mode.overlayLabel`, so equality means the same
+- **The text color is derived from the effective background color (the user's color, or the accent color when unset)** — text is black only on light colors where white text contrast falls below 3:1 (yellow 1.41:1, green, orange, graphite)
+- The text color check ignores alpha — it computes luminance from the three components alone, so even on a translucent background the label is opaque black or white
+- Color is never the only distinction — the label text is always there, and the border's corner label is the same pill view, so there is one rule
+- **That the flash is drawn above the badge is guaranteed by the difference in window level** (flash `.statusBar`, persistent display `.statusBar - 1`). In apps without a caret the flash covers the badge completely
+- In apps with a caret the flash is below the caret and the badge at the element corner, so for 1 second after a change two identical labels are visible together — a direct result of the decision that the flash starts from the caret
+- The pure layer (verdict, read coalescing, ladder, placement, color conversion, contrast) is pinned by the tables in `ModeIndicatorLayoutTests`, `ModeIndicatorControllerTests` and `ModeIndicatorColorTests`
+- Under tests it does nothing — the wiring is behind the XCTest guard of `bootstrap()`, the verdict is blocked when no input has ever been pushed, and panels are created only on first display
+- Tests call the own-pid path directly on that premise (it neither reads nor draws, so only `token` is observed — which is why `token` is `private(set)`)
 
-> **why:** 훅·AX 배치 규칙은 탭 콜백을 가볍게 두는 불변식 때문이다. 키마다 재배치하는 상시 캐럿 추적은 "메인 상시 부하" 재검토 조건에 걸린다. 관련 결정: [20260725_tap-main-runloop-and-callback-light.md](../../decisions/references/20260725_tap-main-runloop-and-callback-light.md)
+> **why:** The rules for hooks and AX placement come from the invariant that keeps the tap callback light. Persistent caret tracking that repositions on every key would meet the "constant load on main" review condition. Related decision: [20260725_tap-main-runloop-and-callback-light.md](../../decisions/references/20260725_tap-main-runloop-and-callback-light.md)
 
-### 알려진 한계
+### Known limitations
 
-- **킬스위치 발동 중에는 상시 표시가 남는다.** 발동 상황은 메인이 굳은 상황이라 `orderOut` 이 불릴 수 없다 — 그동안 배지(또는 테두리)는 "NORMAL" 을 계속 주장한다
-- **Secure Input 진입은 워치독 폴링으로만 관측**되므로 상시 표시가 한 틱만큼 늦게 사라진다 (메뉴바와 같은 지연)
-- **창 드래그 추종은 알림이 오는 만큼이다.** 창 기하 변경 알림은 여러 건 몰려 오고 1-in-flight 코얼레싱이 버스트를 접는다 — 창 테두리에서는 테두리가 창을 뒤따라오는 지연이 보인다
-- **두 디스플레이에 걸친 창의 라벨은 `NSScreen.screens` 순서로 화면을 고른다** — 최대 교집합이 아니다
-- **Visual 선택의 캐럿은 선택 시작(`loc`)이다** — 선택을 뒤로 늘린 상태의 flash 는 선택 시작 아래에 뜬다
-- **전체화면 앱 위의 테두리는 위 변이 메뉴바 띠만큼 내려온다** — `visibleFrame` 은 메뉴바가 자동 숨김이어도 그 띠를 뺀다
+- **While the kill switch is tripped, the persistent display stays.** It trips when main is frozen, so `orderOut` cannot be called — meanwhile the badge (or border) keeps claiming "NORMAL"
+- **Entering Secure Input is observed only by the watchdog polling**, so the persistent display disappears one tick late (the same delay as the menu bar)
+- **Following a window drag is only as good as the notifications.** Window geometry change notifications arrive in bunches, and the 1-in-flight coalescing folds the burst — with the window border, a lag of the border trailing the window is visible
+- **For a window spanning two displays, the label's screen is chosen in `NSScreen.screens` order** — not by largest intersection
+- **The caret of a Visual selection is the selection start (`loc`)** — with the selection extended backwards, the flash appears below the selection start
+- **A border over a full-screen app has its top edge lowered by the height of the menu bar strip** — `visibleFrame` excludes that strip even when the menu bar auto-hides
 
-## 관련
+## Related
 
-- 표시 사다리: [reentrancy-and-safety.md](reentrancy-and-safety.md)(메뉴바 글리프 우선순위) — 오버레이는 그 사다리의 두 번째 소비자다
-- pid 출처·읽기 큐 규율·리졸버 알림: [focus-and-dispatch-reads.md](focus-and-dispatch-reads.md)
-- 앱 셸·설정 토글·Picker·UserDefaults 키: [app-shell.md](app-shell.md), [profiles-and-config.md](profiles-and-config.md)
+- Display ladder: [reentrancy-and-safety.md](reentrancy-and-safety.md) (menu bar glyph priority) — the overlay is the second consumer of that ladder
+- pid source, read queue discipline, resolver notifications: [focus-and-dispatch-reads.md](focus-and-dispatch-reads.md)
+- App shell, settings toggles, Pickers, UserDefaults keys: [app-shell.md](app-shell.md), [profiles-and-config.md](profiles-and-config.md)

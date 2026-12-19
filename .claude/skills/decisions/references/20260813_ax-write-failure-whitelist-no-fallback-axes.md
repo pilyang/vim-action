@@ -1,39 +1,39 @@
-# AX 쓰기 실패는 화이트리스트로 분류하고 폴백 없이 execute 를 접는다
+# AX write failures are classified by a whitelist and fold execute without fallback
 
-- **결정일**: 2026-08-13
+- **Decided**: 2026-08-13
 
-## 결정
+## Decision
 
-| `AXError` | 처리 |
+| `AXError` | Handling |
 |---|---|
-| `.failure` | 실패 보고 — AX 경로의 유일한 보고 케이스 |
-| `.illegalArgument` | 관측 전용 — 번들 ID 를 실은 상시 요약 로그 |
-| `.attributeUnsupported` `.notImplemented` `.parameterizedAttributeUnsupported` `.noValue` | 미지원 스킵 |
-| `.invalidUIElement` `.cannotComplete` | 경합 스킵 |
-| `.apiDisabled` | 보고 아님 — 권한 모니터 전담, error 로그 |
-| 그 밖의 코드 | 보고하지 않는 스킵 + error 로그 |
+| `.failure` | Failure report — the only reporting case on the AX path |
+| `.illegalArgument` | Observation only — an always-on summary log carrying the bundle ID |
+| `.attributeUnsupported` `.notImplemented` `.parameterizedAttributeUnsupported` `.noValue` | Unsupported skip |
+| `.invalidUIElement` `.cannotComplete` | Contention skip |
+| `.apiDisabled` | Not reported — owned by the permission monitor, error log |
+| Any other code | Skip without report + error log |
 
-- 실패 축은 셋이다: 오프셋 증명 실패(`.unproven`, 쓰기 전)는 액션을 통째로 keyboard 에 위임하고(맨 `Cmd-V`/`Return` 만 내보내지 않는다), 요소·읽기 실패(쓰기 전)는 `Mapping.axUnavailable` 로 건너뛰고, 쓰기 후 실패는 폴백 없이 무동작이다
-- `.success` 가 아닌 모든 결과와 `.axUnavailable` 은 execute 의 나머지를 접는다
-- 사전 경계 검증(`provenWriteRange`) 탈락은 보고가 아니라 즉시 error 로그 + 건너뛰기다. 실패 시각은 게시 큐에서 캡처해 넘긴다
+- There are three failure axes: an offset proof failure (`.unproven`, before the write) delegates the whole action to keyboard (it does not send a bare `Cmd-V`/`Return`); an element or read failure (before the write) skips with `Mapping.axUnavailable`; a failure after the write is a no-op without fallback
+- Every result other than `.success`, and `.axUnavailable`, folds the rest of execute
+- A rejection by the pre-write boundary check (`provenWriteRange`) is not a report but an immediate error log + skip. The failure time is captured on the post queue and passed along
 
-## 근거
+## Reasons
 
-- 순수 AX 경로에서 보고와 스킵은 사용자에게 같은 무동작이다. 기준은 "우리 실행 코드의 고장을 가리키는가" 하나다
-- `.cannotComplete` 는 헤더가 "not necessarily failed" 라고 적는다. 자동저장으로 잠깐 바쁜 앱에서 `j` 오토리핏이면 1초 5건이 쌓여 가로채기 전체가 꺼지고, 자동 트립은 UserDefaults 에 영속돼 재시작 뒤에도 꺼져 있다
-- 폴백 금지 ⓐ `.cannotComplete` 가 "이미 수행 + 응답 유실"이면 keyboard 재실행은 이중 삭제다 ⓑ keyboard 시퀀스는 캐럿 상대인데 AX 실패가 그 기준을 알 수 없게 만든다. 조용한 폴백은 `strategy` 설정이 실제로 먹는지도 확인할 수 없게 만든다
-- `.unproven` 은 창이 있는데 답을 못 한 것이라 keyboard 가 대신할 수 있다. 읽기 실패는 물어볼 창이 없는 것이라 위임하면 AX 전략이 조용히 무효가 된다
-- 읽기 실패는 한 키 입력 안에서 일시적이지 않다. 요소를 안 여는 앱에서 `100j` 가 100 × 50ms = 5초 동안 게시 큐를 잡는다. 중단 래치는 새 키가 올 때만 끊는다
-- 메인 홉 착지 시각으로 세면 메인 스톨 뒤 몰려 착지한 보고가 1초 창에 겹쳐 거짓 트립한다
-- 재심사 실측(2026-08-11~13): 유일한 비-0 표본(TextEdit `[18,21)` 범위 쓰기 3/3 거부)의 조건을 겨냥해 TextEdit 범위 쓰기 약 460회 + 캐럿 90회, Notion 121회를 돌려 `.illegalArgument` 0건. 약 580회 쓰기에서 `.cannotComplete` 0건. 프로덕션 도그푸딩도 0건이다
+- On the pure AX path a report and a skip are the same no-op to the user. The single criterion is "does it point to a fault in our execution code"
+- The header says `.cannotComplete` is "not necessarily failed". With `j` autorepeat in an app briefly busy autosaving, 5 a second pile up and turn off interception as a whole, and an automatic trip persists in UserDefaults, so it is still off after a restart
+- No fallback: ⓐ if `.cannotComplete` means "already performed + response lost", re-running it on keyboard is a double delete ⓑ keyboard sequences are relative to the caret, and an AX failure makes that reference unknowable. A silent fallback also makes it impossible to confirm that the `strategy` setting actually takes effect
+- `.unproven` means there was a window but no answer, so keyboard can stand in. A read failure means there is no window to ask, so delegating would silently void the AX strategy
+- A read failure is not transient within one key press. In an app that does not open its element, `100j` holds the post queue for 100 × 50ms = 5 seconds. The abort latch cuts only when a new key arrives
+- Counting by the landing time on the main hop, reports that land in a bunch after a main stall overlap in the 1-second window and trip falsely
+- Re-review measurement (2026-08-11~13): aimed at the conditions of the only non-zero sample (TextEdit `[18,21)` range writes rejected 3/3), about 460 TextEdit range writes + 90 caret writes and 121 in Notion gave 0 `.illegalArgument`. 0 `.cannotComplete` in about 580 writes. Production dogfooding also gave 0
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| 넓은 분류(`.success` 외 전부 보고) | AX 를 반쯤 지원하는 앱 + 오토리핏이 가로채기 전체 off 오탐을 낸다 |
-| `.illegalArgument` 보고 승격 / `.cannotComplete` 재분류 | 재현 불가·표본 0 이라 소음과 킬스위치 오발동 축만 생긴다. 재개 조건: 관측 로그에 비-0 표본이 다시 나오면 |
-| `.move` 에 한정한 폴백 | 규칙이 액션별로 갈리고 가장 깨끗한 관측 표본(모션)이 사라진다 |
-| 읽기 실패 시 그 액션만 스킵 | 5초 큐 점유가 남는다 |
-| 읽기 실패를 `.unproven` 으로 접어 위임 | AX 전략이 조용히 무효가 되고 거짓말 감지가 볼 표본이 사라진다 |
-| 쓰기 후 실패에도 "접두 실패 = keyboard 낙하" | 접두가 이미 캐럿을 옮겼을 수 있어 상대 시퀀스가 엉뚱한 자리에서 파괴한다 |
+| Broad classification (report everything other than `.success`) | Apps with half AX support + autorepeat produce false positives that turn interception off as a whole |
+| Promote `.illegalArgument` to a report / reclassify `.cannotComplete` | Not reproducible, 0 samples, so it only adds noise and an axis for kill switch misfires. Reopen when: a non-zero sample shows up again in the observation log |
+| Fallback limited to `.move` | The rule splits per action, and the cleanest observation samples (motions) disappear |
+| Skip only that action on a read failure | The 5-second queue hold remains |
+| Fold read failures into `.unproven` and delegate | The AX strategy is silently voided, and lie detection loses the samples it looks at |
+| "Prefix failure = drop to keyboard" for failures after the write too | The prefix may already have moved the caret, so the relative sequence destroys text in the wrong place |

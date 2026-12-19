@@ -129,94 +129,94 @@ When a rule in this file is changed, write here what changed and why. What is wr
 
 One section per area: a `###` heading with the area's name, then its own table with the header below. Within a section, file-name order. When no section fits, make a new one.
 
-### 빌드·설정·배포
+### Build, config and distribution
 
-| 결정 | 문서 |
+| Decision | Document |
 |---|---|
-| 설정은 ~/.config 의 사용자 소유 YAML — 시딩, 병합 없음, 수동 리로드 | [20260802_config-files-user-owned-yaml.md](references/20260802_config-files-user-owned-yaml.md) |
-| App Icon 은 Icon Composer `.icon` 단독 — legacy 는 회색 플레이트 강제 | [20260802_app-icon-icon-composer-only.md](references/20260802_app-icon-icon-composer-only.md) |
-| 프로파일 재정의는 모션 단위 + 액션 자기 키, disable 은 매핑 값 | [20260802_profile-override-model-v1.md](references/20260802_profile-override-model-v1.md) |
-| 설정 저장소 경계 — 파일=YAML, 앱 상태=UserDefaults, UI 쓰기는 라인 편집뿐 | [20260809_settings-storage-boundary-and-ui-writes.md](references/20260809_settings-storage-boundary-and-ui-writes.md) |
-| 배포 타깃은 macOS 14.0 — 코드 무변경 하한, CI 하한 게이트, cask arm64 가드 | [20260812_deployment-target-macos-14.md](references/20260812_deployment-target-macos-14.md) |
+| Config is user-owned YAML in ~/.config — seeded, no merge, manual reload | [20260802_config-files-user-owned-yaml.md](references/20260802_config-files-user-owned-yaml.md) |
+| App Icon is an Icon Composer `.icon` alone — legacy forces a gray plate | [20260802_app-icon-icon-composer-only.md](references/20260802_app-icon-icon-composer-only.md) |
+| Profile overrides are per motion + the action's own key; disable is a mapping value | [20260802_profile-override-model-v1.md](references/20260802_profile-override-model-v1.md) |
+| Settings storage boundary — file=YAML, app state=UserDefaults, UI writes are line edits only | [20260809_settings-storage-boundary-and-ui-writes.md](references/20260809_settings-storage-boundary-and-ui-writes.md) |
+| Deployment target is macOS 14.0 — floor with no code change, CI floor gate, cask arm64 guard | [20260812_deployment-target-macos-14.md](references/20260812_deployment-target-macos-14.md) |
 
-### 앱 셸 — 온스크린 모드 인디케이터
+### App shell — on-screen mode indicator
 
-| 결정 | 문서 |
+| Decision | Document |
 |---|---|
-| 인디케이터 앵커는 캐럿→요소→창 사다리, 갱신은 이벤트로만 | [20260906_mode-indicator-anchor-ladder.md](references/20260906_mode-indicator-anchor-ladder.md) |
-| 인디케이터는 전환 flash + 비-Insert 상시 표시, 순간 표시만은 opt-out | [20260914_mode-indicator-display-policy.md](references/20260914_mode-indicator-display-policy.md) |
+| Indicator anchor is a caret→element→window ladder, updated only by events | [20260906_mode-indicator-anchor-ladder.md](references/20260906_mode-indicator-anchor-ladder.md) |
+| Indicator flashes on a switch + always shows outside Insert; only the flash can be opted out | [20260914_mode-indicator-display-policy.md](references/20260914_mode-indicator-display-policy.md) |
 
-### 이벤트 탭 — 진입·번역·수명
+### Event tap — entry, translation and lifetime
 
-| 결정 | 문서 |
+| Decision | Document |
 |---|---|
-| 탭은 메인 런루프에 두고 콜백 경량 불변식으로 생존을 지킨다 | [20260725_tap-main-runloop-and-callback-light.md](references/20260725_tap-main-runloop-and-callback-light.md) |
-| Secure Input 은 배달만 막는다 — 되살리기를 먼저, SEI 는 표시 구분 | [20260726_secure-input-delivery-only-revive-first.md](references/20260726_secure-input-delivery-only-revive-first.md) |
+| The tap lives on the main run loop; the light-callback invariant keeps it alive | [20260725_tap-main-runloop-and-callback-light.md](references/20260725_tap-main-runloop-and-callback-light.md) |
+| Secure Input only blocks delivery — revive first; SEI is a display distinction | [20260726_secure-input-delivery-only-revive-first.md](references/20260726_secure-input-delivery-only-revive-first.md) |
 
-### 엔진 — 모드·문법·취소
+### Engine — modes, grammar and cancel
 
-| 결정 | 문서 |
+| Decision | Document |
 |---|---|
-| Normal 취소·탈출은 매핑보다 먼저, 미매핑 modifier 콤보는 통과·탈출 2택 | [20260813_normal-cancel-escape-modifier-policy.md](references/20260813_normal-cancel-escape-modifier-policy.md) |
+| Normal checks cancel/escape before mappings; unmapped modifier combos: pass-through or escape | [20260813_normal-cancel-escape-modifier-policy.md](references/20260813_normal-cancel-escape-modifier-policy.md) |
 
-### 엔진 — 출력 계약 (VimAction 어휘)
+### Engine — output contract (VimAction vocabulary)
 
-| 결정 | 문서 |
+| Decision | Document |
 |---|---|
-| Visual 은 selection 계열 액션으로 출력하고 진입·전환·이탈을 명시 신호로 낸다 | [20260723_visual-output-contract.md](references/20260723_visual-output-contract.md) |
-| 카운트는 Vim 의미를 출력으로 표현할 수 있는가로 처리를 정한다 | [20260902_count-policy-expressibility.md](references/20260902_count-policy-expressibility.md) |
+| Visual outputs selection-family actions and signals entry, switch and exit explicitly | [20260723_visual-output-contract.md](references/20260723_visual-output-contract.md) |
+| Count handling depends on whether the output can express Vim's meaning | [20260902_count-policy-expressibility.md](references/20260902_count-policy-expressibility.md) |
 
-### 킬스위치·폭주 방어
+### Kill switch and runaway protection
 
-| 결정 | 문서 |
+| Decision | Document |
 |---|---|
-| 킬 탭은 전용 스레드의 HID 능동 탭, 워치독 대신 활성화 검증 | [20260726_kill-switch-tap-installation-lifecycle.md](references/20260726_kill-switch-tap-installation-lifecycle.md) |
-| 킬스위치는 단방향 off, 메인과 무관하게 끊고 영속, 꾹 눌러도 발동 | [20260801_kill-switch-trigger-semantics.md](references/20260801_kill-switch-trigger-semantics.md) |
+| The kill tap is an active HID tap on its own thread; it verifies enabling instead of a watchdog | [20260726_kill-switch-tap-installation-lifecycle.md](references/20260726_kill-switch-tap-installation-lifecycle.md) |
+| Kill switch is one-way off, cuts independently of main, persists, fires even when held | [20260801_kill-switch-trigger-semantics.md](references/20260801_kill-switch-trigger-semantics.md) |
 
-### 실행 계층 — 배선·매퍼·키 시퀀스
+### Execution layer — wiring, mappers and key sequences
 
-| 결정 | 문서 |
+| Decision | Document |
 |---|---|
-| 스크롤은 ↓/↑ 반복 — 페이지 키는 다음 모션에 원위치(실측) | [20260730_scroll-arrow-repetition.md](references/20260730_scroll-arrow-repetition.md) |
-| 비-QWERTY 는 논리 ANSI 키코드를 게시 직전 역조회 치환, 실패 시 보류 | [20260806_non-qwerty-command-key-handling.md](references/20260806_non-qwerty-command-key-handling.md) |
-| 붙여넣기 wise 는 우리 편집 기억(델타-1) 우선, 끝 개행은 외부 복사 폴백 | [20260806_paste-wise-resolution.md](references/20260806_paste-wise-resolution.md) |
-| 5ms 스트로크 페이싱은 착지 의존 그룹만 — 스크롤·카운트 버스트 제외 | [20260831_stroke-pacing-scope.md](references/20260831_stroke-pacing-scope.md) |
+| Scroll repeats ↓/↑ — page keys snap back on the next motion (measured) | [20260730_scroll-arrow-repetition.md](references/20260730_scroll-arrow-repetition.md) |
+| Non-QWERTY: logical ANSI keycodes reverse-looked-up just before posting; held back on failure | [20260806_non-qwerty-command-key-handling.md](references/20260806_non-qwerty-command-key-handling.md) |
+| Paste wise: our edit memory (delta-1) first, trailing newline as fallback for outside copies | [20260806_paste-wise-resolution.md](references/20260806_paste-wise-resolution.md) |
+| 5ms stroke pacing only for landing-dependent groups — not scroll or count bursts | [20260831_stroke-pacing-scope.md](references/20260831_stroke-pacing-scope.md) |
 
-### 실행 계층 — Visual 시퀀스
+### Execution layer — Visual sequences
 
-| 결정 | 문서 |
+| Decision | Document |
 |---|---|
-| keyboard Visual 은 앵커 상태로 재앵커, 증명 못 하면 무상태 폴백 | [20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md](references/20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md) |
+| keyboard Visual re-anchors from anchor state; stateless fallback when it cannot prove | [20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md](references/20260805_keyboard-visual-anchor-reanchor-stateless-fallback.md) |
 
-### 실행 계층 — AX 어댑터
+### Execution layer — AX adapter
 
-| 결정 | 문서 |
+| Decision | Document |
 |---|---|
-| AX 는 위치·범위만 쓰고 명령은 위임 — 쓰기 → 게시 순서와 되읽어 검증 | [20260809_ax-writes-position-delegates-commands.md](references/20260809_ax-writes-position-delegates-commands.md) |
-| AX 오프셋은 캐럿 모델·논리 줄, 표가 침묵하면 Vim 정확값 | [20260810_ax-offset-semantics-caret-model-vim-exact.md](references/20260810_ax-offset-semantics-caret-model-vim-exact.md) |
-| AX Visual 세션은 진입 시 경로 고정 — 세션 중 무상태 폴백 금지 | [20260810_ax-visual-session-path-pinned-no-stateless-fallback.md](references/20260810_ax-visual-session-path-pinned-no-stateless-fallback.md) |
-| AX 쓰기 실패는 화이트리스트 분류·폴백 없음·`.success` 외 중단 | [20260813_ax-write-failure-whitelist-no-fallback-axes.md](references/20260813_ax-write-failure-whitelist-no-fallback-axes.md) |
+| AX writes only position/range and delegates commands — write → post order, read-back verification | [20260809_ax-writes-position-delegates-commands.md](references/20260809_ax-writes-position-delegates-commands.md) |
+| AX offsets follow the caret model and logical lines; Vim-exact where the table is silent | [20260810_ax-offset-semantics-caret-model-vim-exact.md](references/20260810_ax-offset-semantics-caret-model-vim-exact.md) |
+| AX Visual session pins its path on entry — no stateless fallback mid-session | [20260810_ax-visual-session-path-pinned-no-stateless-fallback.md](references/20260810_ax-visual-session-path-pinned-no-stateless-fallback.md) |
+| AX write failures: whitelist classification, no fallback, stop on anything but `.success` | [20260813_ax-write-failure-whitelist-no-fallback-axes.md](references/20260813_ax-write-failure-whitelist-no-fallback-axes.md) |
 
-### 실행 계층 — auto 전략·프로브
+### Execution layer — auto strategy and probe
 
-| 결정 | 문서 |
+| Decision | Document |
 |---|---|
-| auto 판정은 pid 수명 비동기 캐시, 반증은 `.axUnavailable` 런타임 강등뿐 | [20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md](references/20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md) |
-| 프로브 콜드 실패 시 `AXManualAccessibility` 를 pid 당 1회 쓰고 백오프 재시도 | [20260814_probe-electron-tree-wake.md](references/20260814_probe-electron-tree-wake.md) |
-| auto 프로브는 요소·기하·읽기·settable 을 값 변경 없이 실증 | [20260818_auto-probe-default-deny-signals.md](references/20260818_auto-probe-default-deny-signals.md) |
-| auto 계층 1 — 실측 거부 목록과 https 핸들러 브라우저는 AX 무접촉 untrusted | [20260818_auto-probe-layer1-deny-list-and-browser-class.md](references/20260818_auto-probe-layer1-deny-list-and-browser-class.md) |
+| auto verdict: async pid-lifetime cache, refuted only by `.axUnavailable` runtime demotion | [20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md](references/20260813_auto-verdict-pid-lifetime-and-runtime-demotion.md) |
+| On a cold probe failure, write `AXManualAccessibility` once per pid and retry with backoff | [20260814_probe-electron-tree-wake.md](references/20260814_probe-electron-tree-wake.md) |
+| auto probe proves element, geometry, read and settable without changing values | [20260818_auto-probe-default-deny-signals.md](references/20260818_auto-probe-default-deny-signals.md) |
+| auto layer 1 — measured deny list and https-handler browsers are untrusted with no AX contact | [20260818_auto-probe-layer1-deny-list-and-browser-class.md](references/20260818_auto-probe-layer1-deny-list-and-browser-class.md) |
 
-### 수용 엣지 — keyboard 경로
+### Accepted edges — keyboard path
 
-| 결정 | 문서 |
+| Decision | Document |
 |---|---|
-| undo 는 `Cmd-Z` 위임 — 합성 편집은 1 undo 단위(실측), change 만 2단위 수용 | [20260726_undo-unit-cmdz-policy.md](references/20260726_undo-unit-cmdz-policy.md) |
-| keyboard linewise 는 시각 줄 — 소프트 랩 수용, 단락 바인딩 실측이 재개 조건 | [20260803_keyboard-linewise-visual-lines-soft-wrap-accepted.md](references/20260803_keyboard-linewise-visual-lines-soft-wrap-accepted.md) |
+| undo delegates to `Cmd-Z` — a synthetic edit is 1 undo unit (measured); only change accepts 2 | [20260726_undo-unit-cmdz-policy.md](references/20260726_undo-unit-cmdz-policy.md) |
+| keyboard linewise is visual lines — soft wrap accepted; measured paragraph bindings reopen it | [20260803_keyboard-linewise-visual-lines-soft-wrap-accepted.md](references/20260803_keyboard-linewise-visual-lines-soft-wrap-accepted.md) |
 
-### 전략 디스패치·요소 리졸버
+### Strategy dispatch and element resolver
 
-| 결정 | 문서 |
+| Decision | Document |
 |---|---|
-| 요소 계열은 속성 노출로 판별, 모르면 `.textArea`, 전환 직후만 `.unresolved` | [20260801_element-family-resolution.md](references/20260801_element-family-resolution.md) |
-| AX 호출은 메인 밖 — 리졸버 전용 큐, 디스패치 읽기는 게시 큐 lazy, 타임아웃 50ms | [20260802_ax-reads-off-main-50ms-timeout.md](references/20260802_ax-reads-off-main-50ms-timeout.md) |
-| keyboard 정확화에서 읽기는 분기의 근거, 스트로크 수의 근거가 아니다 | [20260803_keyboard-refinement-stale-read-direction.md](references/20260803_keyboard-refinement-stale-read-direction.md) |
+| Element family from exposed attributes; unknown → `.textArea`, `.unresolved` only after a switch | [20260801_element-family-resolution.md](references/20260801_element-family-resolution.md) |
+| AX calls off main — resolver's own queue, dispatch reads lazy on the post queue, 50ms timeout | [20260802_ax-reads-off-main-50ms-timeout.md](references/20260802_ax-reads-off-main-50ms-timeout.md) |
+| In keyboard refinement, reads choose the branch, not the stroke count | [20260803_keyboard-refinement-stale-read-direction.md](references/20260803_keyboard-refinement-stale-read-direction.md) |

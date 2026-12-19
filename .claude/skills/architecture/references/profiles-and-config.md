@@ -12,187 +12,187 @@ paths:
   - VimAction/Preferences.swift
 ---
 
-# 프로파일과 설정
+# Profiles and config
 
-## 흐름
+## Flow
 
 ```mermaid
 flowchart LR
-    B["번들 yaml 3개<br/>(BundledConfig)"] -->|"seed: 없는 파일만"| F["~/.config/vim-action/<br/>config.yaml · profiles/&lt;bundle-id&gt;.yaml"]
-    F --> L["VimActionConfig 로더<br/>(Yams)"]
-    L -->|"스냅샷 + ConfigWarning/ConfigError"| S["ConfigStore"]
-    S -->|"apps: false 항목"| G["FrontmostAppGate<br/>disabledBundleIDs"]
-    S -->|"로드 시 1회 변환"| R["ResolvedProfile"]
-    R -->|"profileProvider → DispatchContext"| A["어댑터 · 매퍼"]
-    M["메뉴바 'Reload Config'"] --> S
-    T["메뉴바 'Disable for This App'"] -->|"settingAppEnabled 라인 편집"| F
+    B["3 bundled yaml files<br/>(BundledConfig)"] -->|"seed: missing files only"| F["~/.config/vim-action/<br/>config.yaml, profiles/&lt;bundle-id&gt;.yaml"]
+    F --> L["VimActionConfig loader<br/>(Yams)"]
+    L -->|"snapshot + ConfigWarning/ConfigError"| S["ConfigStore"]
+    S -->|"apps: false entries"| G["FrontmostAppGate<br/>disabledBundleIDs"]
+    S -->|"converted once at load"| R["ResolvedProfile"]
+    R -->|"profileProvider → DispatchContext"| A["adapters and mappers"]
+    M["menu bar 'Reload Config'"] --> S
+    T["menu bar 'Disable for This App'"] -->|"settingAppEnabled line edit"| F
 ```
 
-## 컴포넌트
+## Components
 
-| 항목 | 책임 |
+| Item | Responsibility |
 |---|---|
-| `VimActionConfig` 타깃 | 스키마 타입·파서·로더·시딩 정책·`settingAppEnabled`. 의존은 `VimEngine` + Yams 뿐이고 Yams 는 이 타깃에만 붙는다 |
-| `ConfigStore` (`@MainActor @Observable`) | seam 실구현(`ConfigLoader.FileSystem.live`·`ConfigSeeder.FileSystem.live`), 번들 리소스 읽기, 경고·에러 os.log 의 단일 지점(카테고리 `config`) |
-| `ResolvedProfile` | `AppProfile` 을 로드 시 1회 실행용 Sendable 값으로 변환한다. `ConfigKeyStroke`→`KeyStroke` 는 exhaustive, append 상속은 `motionOverride(for:)` 경유로 베이킹한다 |
-| 앱 타깃 | 키 표현 → `CGKeyCode` 변환, 리로드 트리거, 번들 리소스, 실제 파일시스템 |
+| `VimActionConfig` target | Schema types, parser, loader, seeding policy and `settingAppEnabled`. Its only dependencies are `VimEngine` and Yams, and Yams is attached to this target alone |
+| `ConfigStore` (`@MainActor @Observable`) | The live seam implementations (`ConfigLoader.FileSystem.live`, `ConfigSeeder.FileSystem.live`), reading bundle resources, and the single point of os.log for warnings and errors (category `config`) |
+| `ResolvedProfile` | Converts `AppProfile` once at load into a Sendable value for execution. `ConfigKeyStroke`→`KeyStroke` is exhaustive, and append inheritance is baked in through `motionOverride(for:)` |
+| App target | Key notation → `CGKeyCode` conversion, reload triggers, bundle resources, the real file system |
 
-- `VimActionConfig` 는 os.log 도 파일시스템도 모른다. 경고·에러는 값(`ConfigWarning`/`ConfigError`)으로 반환하고, 읽기·쓰기는 주입된 클로저 seam 으로만 한다
-- 매퍼는 설정 어휘(`VimActionConfig`)를 모른다. `ResolvedProfile` 만 본다
-- `ConfigStore` init 은 IO 를 하지 않는다(XCTest·프리뷰에서도 생성된다). IO 는 `seedAndLoad()`(bootstrap, XCTest 가드 뒤)와 `reload()`(메뉴)뿐이다
+- `VimActionConfig` knows neither os.log nor the file system. It returns warnings and errors as values (`ConfigWarning`/`ConfigError`), and reads and writes only through injected closure seams
+- The mappers do not know the config vocabulary (`VimActionConfig`). They see only `ResolvedProfile`
+- `ConfigStore` init does no IO (it is also created under XCTest and in previews). The only IO is `seedAndLoad()` (bootstrap, behind the XCTest guard) and `reload()` (menu)
 
-> **why:** 설정 계층이 SPM 타깃인 것은 엔진과 같은 `swift test` headless 루프로 실제 `~/.config` 없이 테스트하고, Yams 의존을 타깃 경계 안에 가두기 위해서다. 앱 타깃에 두는 안은 `KeyStroke` 재사용 이점뿐이라 기각했다.
+> **why:** The config layer is an SPM target so that it is tested in the same headless `swift test` loop as the engine, without the real `~/.config`, and so that the Yams dependency stays inside the target boundary. Putting it in the app target only gained reuse of `KeyStroke`, so it was rejected.
 
-## 파일과 읽기 모델
+## Files and the read model
 
-- 루트는 `~/.config/vim-action/` 이다. `config.yaml` 하나, 앱당 `profiles/<bundle-id>.yaml` 하나가 각각 그 자체로 최종값이다
-- 시딩은 파일 단위다. 없는 파일만 복사하고 있으면 내용을 보지 않는다. 동봉 대상은 `config.yaml`(터미널·Vim 확장 에디터류 off 목록)과 Slack·Notion 프로파일이다
-- 병합은 없다. 기본값은 값의 부재로 표현되고 코드 폴백(매퍼 키 테이블, scroll 사다리)이 쓰인다. 값의 출처 계층이라는 개념이 없다
-- `config.yaml` 이 앱별 on/off 를 단일 소유한다. `profiles/` 는 특수 앱의 동작 재정의 전용이고, 대부분의 앱은 프로파일이 필요 없어야 정상이다
-- 수용한 대가: 이후 버전은 기존 파일 안의 항목을 갱신하지 못한다. 새 프로파일 파일은 시딩으로 들어온다
-- 지운 프로파일 파일은 다음 실행에 부활한다. 프로파일을 안 쓰려면 내용을 비우거나 `config.yaml` 에서 그 앱을 off 한다
+- The root is `~/.config/vim-action/`. One `config.yaml` and one `profiles/<bundle-id>.yaml` per app; each is the final value on its own
+- Seeding is per file. It copies only files that are missing, and does not look inside a file that exists. What ships is `config.yaml` (an off list of terminals and editors with Vim extensions) and the Slack and Notion profiles
+- There is no merging. A default is expressed by the absence of a value, and the code fallback (the mapper key table, the scroll ladder) is used. There is no notion of layers that a value comes from
+- `config.yaml` alone owns per-app on/off. `profiles/` is only for behaviour overrides of special apps; most apps should need no profile
+- The accepted cost: later versions cannot update entries inside existing files. New profile files come in through seeding
+- A deleted profile file comes back on the next launch. To stop using a profile, empty its content or turn that app off in `config.yaml`
 
-> **why:** 파일이 SSOT 이고 사용자가 편집자다. 병합이면 사용자가 기본값을 지울 수 없고 "내 파일에 없는 값"이 적용된다. 관련 결정: [20260802_config-files-user-owned-yaml.md](../../decisions/references/20260802_config-files-user-owned-yaml.md)
+> **why:** The file is the SSOT and the user is its editor. With merging, the user could not delete a default, and "values not in my file" would apply. Related decision: [20260802_config-files-user-owned-yaml.md](../../decisions/references/20260802_config-files-user-owned-yaml.md)
 
-## 스키마 v1
+## Schema v1
 
-`config.yaml` 은 `apps:` bundle-id → bool 맵 하나다. 맵에 없는 앱은 기본 on 이다(판정은 앱 게이트 몫).
+`config.yaml` is a single `apps:` map of bundle-id → bool. An app not in the map is on by default (the verdict belongs to the app gate).
 
-| 프로파일 필드 | 값 | 의미 |
+| Profile field | Value | Meaning |
 |---|---|---|
-| `name` | 문자열 | 표시용 |
-| `strategy` | `accessibility` / `keyboard` / `auto` | 미지정이면 `AppProfile.defaultStrategy`(`auto`). auto 는 프로브 판정이다 ([auto-strategy-probe.md](auto-strategy-probe.md)) |
-| `keyboard_family` | `key_mapping`(기본) / `force_text` | force_text 는 keyboard 실행의 요소 걸러내기를 우회해 항상 TextArea 시퀀스를 낸다. 명시 전용이고 자동 감지는 절대 고르지 않는다 |
-| `scroll` | `half_page_lines` / `full_page_lines`, 1...200 정수 | 명시하면 AX 뷰포트 정확값보다 우선하고 그 extent 는 AX 읽기를 생략한다 |
-| `motions` | 모션명 → 키 시퀀스 또는 `disabled` | 모션 단위 재정의. 이동·편집·Visual 에 자동 전파된다 |
-| `actions` | `open_line`·`paste`·`undo`·`redo`·`scroll` → 키 시퀀스 또는 `disabled` | 그 액션 자기 키만 교체한다. `scroll` 은 `disabled` 만 받는다 |
+| `name` | string | For display |
+| `strategy` | `accessibility` / `keyboard` / `auto` | Unset means `AppProfile.defaultStrategy` (`auto`). auto is decided by the probe ([auto-strategy-probe.md](auto-strategy-probe.md)) |
+| `keyboard_family` | `key_mapping` (default) / `force_text` | force_text bypasses the element filtering of keyboard execution and always emits the TextArea sequences. Explicit only; automatic detection never picks it |
+| `scroll` | `half_page_lines` / `full_page_lines`, integer 1...200 | When set, it wins over the exact AX viewport value, and that extent skips the AX read |
+| `motions` | motion name → key sequence or `disabled` | Per-motion override. Propagates automatically to movement, editing and Visual |
+| `actions` | `open_line`, `paste`, `undo`, `redo`, `scroll` → key sequence or `disabled` | Replaces only that action's own keys. `scroll` accepts only `disabled` |
 
 ```yaml
 motions:
   document_end: [cmd-down]
-  document_start: disabled   # gg·dgg·vgg 가 전부 정직한 스킵
+  document_start: disabled   # gg, dgg and vgg all become honest skips
 actions:
-  open_line: [shift-return]  # o = 줄 끝 + Shift-Return, O = 줄 시작 + Shift-Return + 위
+  open_line: [shift-return]  # o = line end + Shift-Return, O = line start + Shift-Return + up
 ```
 
-- disable 의 실행 의미는 매퍼 `nil`(미지원 스킵)과 같다. 무로그 삼킴은 생기지 않는다
-- 빈 배열 `[]` 은 disable 이 아니라 warn+무시다. 오타 가드이자 "지원 ⟹ 빈 시퀀스 아님" 매퍼 불변식 보호다
-- 같은 모션을 이동·편집·Visual 에서 따로 재정의하는 축은 없다. 액션이 바꾸는 것은 자기 키뿐이고 위치 접두는 항상 모션 조회를 탄다
-- append 전용 모션(`charRightForAppend`/`lineEndForAppend`)은 어휘에 없고 `char_right`/`line_end` 의 재정의·disable 을 상속한다
-- 재정의된 `undo`·`redo`·`paste` 도 비-QWERTY 에서는 보류된다. 레이아웃 가드가 프로파일을 보지 않는다(과보수, 수용)
-- 키워드는 전부 소문자 snake_case 다. 토큰은 `[modifier-]key`, modifier 는 `cmd`/`opt`/`ctrl`/`shift`(순서 무관)
-- 키 이름 v1 11종: `left` `right` `up` `down` `return` `escape` `tab` `home` `end` `page_up` `page_down`. 문자 키는 v1 에서 제외한다
-- YAML 비노출: `chunkStrokes`/`chunkInterval`(실행 중단 래치의 안전장치 — 코드 상수), 마스터 토글·Normal 탈출 옵션(아래 경계)
+- Disable means the same at execution as a mapper `nil` (unsupported skip). No silent unlogged swallow arises
+- An empty array `[]` is not a disable but warn+ignore. It guards against typos and protects the mapper invariant "supported ⟹ not an empty sequence"
+- There is no axis to override the same motion separately for movement, editing and Visual. An action changes only its own keys, and a position prefix always goes through the motion lookup
+- The append-only motions (`charRightForAppend`/`lineEndForAppend`) are not in the vocabulary and inherit the override or disable of `char_right`/`line_end`
+- Overridden `undo`, `redo` and `paste` are still held back on non-QWERTY layouts. The layout guard does not look at the profile (overly conservative, accepted)
+- All keywords are lowercase snake_case. A token is `[modifier-]key`, and the modifiers are `cmd`/`opt`/`ctrl`/`shift` (in any order)
+- Key names in v1, 11 of them: `left` `right` `up` `down` `return` `escape` `tab` `home` `end` `page_up` `page_down`. Character keys are excluded in v1
+- Not exposed in YAML: `chunkStrokes`/`chunkInterval` (the safety device of the execution abort latch — code constants), the master toggle and the Normal escape option (see the boundary below)
 
-> **why:** 모션 단위·자기 키 교체·disable 의 매핑 값 통일, 소문자 표기의 근거와 기각한 대안: [20260802_profile-override-model-v1.md](../../decisions/references/20260802_profile-override-model-v1.md). scroll 우선순위는 AX 가 뷰포트를 오보하는 앱(번들 Notion 12/24)의 워크어라운드를 겸한다 — AX 가 이기면 오보 앱에서 사용자가 고칠 수단이 사라진다
+> **why:** Per-motion overrides, replacing only an action's own keys, using the mapping value for disable, the reasons for lowercase notation and the rejected alternatives: [20260802_profile-override-model-v1.md](../../decisions/references/20260802_profile-override-model-v1.md). The scroll priority doubles as the workaround for apps whose AX misreports the viewport (bundled Notion 12/24) — if AX won, users would lose the means to fix it in misreporting apps
 
-## 로더 강건성
+## Loader robustness
 
-| 입력 | 처리 |
+| Input | Handling |
 |---|---|
-| 미지 키·모션명·액션명·키 토큰, 비소문자 토큰 | 그 항목만 warn+무시. 전방 호환 — 남은 필드(`per_element`)가 여기로 접힌다 |
-| 어휘 밖 `strategy`·`keyboard_family` 값 | 그 항목 `invalidValue` warn+무시. 형제 필드와 파일은 산다 |
-| scroll 범위 밖·비정수 | 그 항목 warn+무시 |
-| 시퀀스 안 토큰 하나가 깨짐 | 그 항목(모션이든 액션이든) 전체를 버린다. 반쯤 맞는 시퀀스를 만들지 않는다 |
-| 파일 통째 파싱 실패 | 그 파일만 부재 취급 + error 반환 |
-| 한 매핑 안의 키 중복 | 파일 통째 실패. Yams `compose` 가 관용 옵션 없이 던진다(v1 수용 — 우회하려면 이벤트 단위 파싱을 직접 짜야 한다) |
+| Unknown key, motion name, action name or key token; non-lowercase token | Only that entry is warn+ignored. Forward compatibility — the remaining field (`per_element`) folds into this |
+| `strategy` or `keyboard_family` value outside the vocabulary | That entry gets an `invalidValue` warning and is ignored. Sibling fields and the file survive |
+| scroll out of range or not an integer | That entry is warn+ignored |
+| One token inside a sequence is broken | The whole entry (motion or action) is dropped. No half-right sequence is built |
+| The whole file fails to parse | Only that file is treated as absent + an error is returned |
+| Duplicate keys inside one mapping | The whole file fails. Yams `compose` throws with no lenient option (accepted in v1 — getting around it means writing event-level parsing by hand) |
 
-- 키 중복은 손편집에서 흔한데 그 파일이 통째로 없는 것이 된다. `config.yaml` 이면 off 해 둔 앱이 전부 켜진다. 그래서 앱은 이 error 를 로그에만 남기지 않고 사용자에게 보인다
+- Duplicate keys are common in hand editing, and the whole file then counts as missing. For `config.yaml`, every app that was turned off comes back on. So the app does not leave this error only in the log; it shows it to the user
 
-## 적용과 리로드
+## Applying and reloading
 
-- 경고·에러는 로드마다 항상 최신으로 노출한다
-- 스냅샷 적용은 에러가 없거나 최초 로드일 때다. 최초는 부분 스냅샷도 적용하고(직전 유효가 없다), 이후 리로드 실패는 직전 유효를 유지한다
-- 메뉴에 설정 상태 라인(`configStatusText`)이 상시 있다. NSAlert 는 'Reload Config' 실패 때만 띄운다(`NSApp.activate` 선행). 시작 시 에러는 팝업하지 않는다
-- bootstrap 에서 설정 로드가 탭 설치보다 먼저다. 빈 게이트로 탭이 서는 창을 닫는다
-- 앱별 off 는 `FrontmostAppGate.disabledBundleIDs` 로 간다(`AppState` 가 로드·리로드 때 푸시). 순수 판정은 `isDisabled(_:disabledBundleIDs:)` 다
+- Warnings and errors are always shown as of the latest load
+- A snapshot is applied when there are no errors or on the first load. The first load applies even a partial snapshot (there is no previous valid one); a later reload that fails keeps the previous valid one
+- The menu always has a config status line (`configStatusText`). An NSAlert appears only when 'Reload Config' fails (`NSApp.activate` first). Errors at startup do not pop up
+- In bootstrap, the config load comes before the tap install. This closes the window in which the tap stands with an empty gate
+- Per-app off goes to `FrontmostAppGate.disabledBundleIDs` (`AppState` pushes it on load and reload). The pure verdict is `isDisabled(_:disabledBundleIDs:)`
 
-> **why:** 최초 로드에 부분 적용이 없으면 `config.yaml` 하나가 깨졌을 때 성한 프로파일까지 전부 무시된다. 로더의 파일 단위 독립성을 앱 적용 계층이 다시 깨지 않는다.
+> **why:** Without partial application on the first load, one broken `config.yaml` would make even the sound profiles be ignored. The app's application layer does not undo the loader's per-file independence.
 
-## 디스패치 경로의 소비
+## Consumption on the dispatch path
 
-- `handleKeyDown` 이 키 입력 시점에 `profileProvider(frontmostBundleID)`(딕셔너리 읽기 — 콜백 경량)로 스냅샷을 떠 `DispatchContext`(family + profile)로 sink 에 싣는다
-- 재정의·disable 의 단일 조회 지점은 `MotionKeyMapper.keyStrokes(for:profile:)`(옵셔널 반환)다. 편집·Visual, 명령 접두(paste 위치·o/O·scroll 반복), yank collapse 까지 전파된다
-- disabled 는 `nil` 상향 전파로 복합 액션을 통째로 스킵한다. Visual 세션 메커니즘(진입·wise 전환·collapse)은 리터럴 유지다
-- 어댑터의 `Mapping.disabledByProfile` 이 미지원과 별도로 집계된다(분류는 `.empty` 재조회). `.edit` 의 paste-wise 기억은 게시 확정 뒤에만 남는다
-- scroll 줄 수는 `CommandKeyMapper` 가 정한다: 프로파일 명시값 > AX 정확값 > 코드 상수 15/30
+- `handleKeyDown` takes a snapshot at key input with `profileProvider(frontmostBundleID)` (a dictionary read — keeps the callback light) and carries it to the sink as `DispatchContext` (family + profile)
+- The single lookup point for overrides and disables is `MotionKeyMapper.keyStrokes(for:profile:)` (optional return). It propagates to editing, Visual, command prefixes (paste position, o/O, scroll repeat) and yank collapse
+- disabled propagates `nil` upward and skips a compound action as a whole. The Visual session mechanics (entry, wise switch, collapse) stay literal
+- The adapter's `Mapping.disabledByProfile` is counted separately from unsupported (classified by re-looking up `.empty`). The paste-wise memory of `.edit` is kept only after the post is confirmed
+- The scroll line count is decided by `CommandKeyMapper`: explicit profile value > exact AX value > code constants 15/30
 
-## UI 와 파일 쓰기
+## UI and file writes
 
-- Settings 창은 읽기 전용이다. Apps 탭 `Configuration` 섹션이 상태·에러 목록·경고 수·off 앱·프로파일 목록과 config.yaml/폴더 열기만 보여 준다. 실행 중인 앱 목록·앱별 토글은 없다 (탭 구성은 [app-shell.md](app-shell.md))
+- The Settings window is read-only. The `Configuration` section of the Apps tab shows only the status, the error list, the warning count, the apps turned off, the profile list, and opening config.yaml or the folder. There is no list of running apps and no per-app toggle (tab layout in [app-shell.md](app-shell.md))
 
-| 쓰기 경로 | 방식 | 기존 파일 |
+| Write path | How | Existing file |
 |---|---|---|
-| 번들 시딩 `ConfigSeeder.seed()` | 없는 파일만 생성 | 절대 덮어쓰지 않는다 |
-| 프로파일 scaffold `ConfigStore.prepareProfileFile(for:)` | 같은 `seed` 경로 | 시더가 `.skippedExisting` 으로 지킨다 |
-| 앱별 on/off `ConfigStore.setAppEnabled` | `settingAppEnabled(in:bundleID:enabled:)` 라인 편집, `ConfigSeeder.FileSystem.writeFile` seam 만 쓰고 `seed()` 를 거치지 않는다 | 그 줄만 고친다 |
+| Bundle seeding `ConfigSeeder.seed()` | Creates only missing files | Never overwritten |
+| Profile scaffold `ConfigStore.prepareProfileFile(for:)` | The same `seed` path | The seeder guards it with `.skippedExisting` |
+| Per-app on/off `ConfigStore.setAppEnabled` | `settingAppEnabled(in:bundleID:enabled:)` line edit; uses only the `ConfigSeeder.FileSystem.writeFile` seam and does not go through `seed()` | Only that line changes |
 
-- 라인 편집은 값 토큰 교체 / 한 줄 삽입 / 파일 끝 `apps:` 블록 추가뿐이고, 들여쓰기·후행 주석·후행 개행 유무를 보존한다. 재활성화는 줄 삭제가 아니라 값 교체(`false`→`true`)다
-- 안전 계약 ① 에러 상태(마지막 로드에 `ConfigError`)면 스토어가 거부하고, 메뉴 토글은 그 상태에서 `.disabled` 다
-- 안전 계약 ② `nil` = 손대지 않음: 최상위 `apps:` 중복, 항목 중복, `apps: {}` flow 형태, `[A-Za-z0-9._-]` 밖의 bundle id, 원본이 이미 파싱 불가
-- 안전 계약 ② 반환 직전에 결과를 `GlobalConfigParser` 로 파싱해 "에러 없음 + apps 맵 == 원본 + 이 항목"을 증명한 뒤에만 돌려준다
-- 안전 계약 ③ 어느 단계에서 막히든 NSAlert(`NSApp.activate` 선행) + `openConfigFile()` 로 폴백한다
-- scaffold 템플릿(`profileScaffoldYAML`)은 전부 주석이라 생성만으로는 동작이 바뀌지 않고, 생성 후 자동 리로드도 없다
-- bundle id 가 파일 경로가 되는 유일한 지점이라 scaffold 는 `/`·선행 `.`·빈 문자열을 거부한다
+- A line edit is only a value token replacement / a one-line insertion / an `apps:` block appended at the end of the file, and it preserves indentation, trailing comments and whether there is a trailing newline. Re-enabling is a value replacement (`false`→`true`), not a line deletion
+- Safety contract ① In the error state (a `ConfigError` on the last load) the store refuses, and the menu toggle is `.disabled` in that state
+- Safety contract ② `nil` = leave untouched: a duplicated top-level `apps:`, a duplicated entry, the `apps: {}` flow form, a bundle id outside `[A-Za-z0-9._-]`, an original that already fails to parse
+- Safety contract ② Right before returning, the result is parsed with `GlobalConfigParser`, and it is returned only after proving "no errors + apps map == original + this entry"
+- Safety contract ③ Whichever step blocks it, it falls back to an NSAlert (`NSApp.activate` first) + `openConfigFile()`
+- The scaffold template (`profileScaffoldYAML`) is all comments, so creating it alone changes no behaviour, and there is no automatic reload after creation
+- This is the only point where a bundle id becomes a file path, so the scaffold rejects `/`, a leading `.` and the empty string
 
-> **why:** UI 는 편집자를 대체하지 않고 가장 잦은 한 줄만 대신 쳐 준다. 재직렬화 금지와 안전 계약 3종의 근거: [20260809_settings-storage-boundary-and-ui-writes.md](../../decisions/references/20260809_settings-storage-boundary-and-ui-writes.md)
+> **why:** The UI does not replace the editor; it only types the single most frequent line for the user. The reasons for the ban on re-serialization and for the three safety contracts: [20260809_settings-storage-boundary-and-ui-writes.md](../../decisions/references/20260809_settings-storage-boundary-and-ui-writes.md)
 
-## 메뉴바 항목
+## Menu bar items
 
-| 항목 | 동작 |
+| Item | Behavior |
 |---|---|
-| 권한 경고 행 | 미허용 시 최상단 ([app-shell.md](app-shell.md)) |
-| 설정 상태 라인 | `configStatusText`, 상시 |
-| Reload Config | 실패 시에만 NSAlert |
-| Open config.yaml | `openConfigFile()` (Settings 버튼과 Finder 폴백 공유) |
-| `Frontmost: <bundle-id>` | 비자신 캐시의 대상 앱 |
-| Disable for This App | 끄는 쪽이 체크된다. `isOn` 은 `disabledBundleIDs` 파생, 쓰기는 `AppState.setAppEnabled` 커스텀 `Binding` |
+| Permission warning row | At the very top when not granted ([app-shell.md](app-shell.md)) |
+| Config status line | `configStatusText`, always |
+| Reload Config | NSAlert only on failure |
+| Open config.yaml | `openConfigFile()` (shared with the Settings button and the Finder fallback) |
+| `Frontmost: <bundle-id>` | The target app from the non-self cache |
+| Disable for This App | The off side is checked. `isOn` is derived from `disabledBundleIDs`; the write is an `AppState.setAppEnabled` custom `Binding` |
 | Copy Bundle ID | `Clipboard.write` |
-| Open / Create Profile | 파일 유무에 따라 제목이 바뀐다 |
+| Open / Create Profile | The title changes with whether the file exists |
 
-- 'Disable for This App' 쓰기가 성공하면 기존 `reloadConfig()` 가 게이트 푸시까지 잇는다. 쓰기만으로는 반영되지 않는다
+- When the 'Disable for This App' write succeeds, the existing `reloadConfig()` carries it through to the gate push. The write alone does not take effect
 
-> **why:** 대상이 "지금 쓰던 앱"이라 Settings 창을 오가는 왕복 자체가 이 기능이 없애려는 마찰이다. 체크마크가 끄는 쪽인 것은 기본이 on 이고 사용자가 하는 일이 쓰지 않을 앱을 골라 끄는 것이라서다(`apps:` 맵과 같은 방향).
+> **why:** The target is "the app I was just using", so a round trip through the Settings window is itself the friction this feature removes. The checkmark is on the off side because the default is on and what the user does is pick the apps they will not use and turn them off (the same direction as the `apps:` map).
 
-## 비자신 캐시
+## Non-self cache
 
-- 메뉴 대상은 `FrontmostAppGate.lastNonSelfBundleID` 다. 메뉴 조작·`NSApp.activate`·Preferences 창이 VimAction 을 최전면으로 만들어도 대상 앱이 유지된다
-- 순수 파생은 `nonSelfTarget(bundleID:processID:selfBundleID:previous:)` 이고 (bundleID, pid) 짝을 함께 갱신한다. nil·자기 자신은 직전 값을 유지한다("지금은 알 수 없다")
-- pid 짝(`lastNonSelfProcessID`)은 메뉴의 auto 판정 표시("Strategy:" 줄)가 판정 캐시를 조회할 때 쓴다 ([auto-strategy-probe.md](auto-strategy-probe.md))
-- 게이트 판정은 이 캐시를 보지 않는다. 판정은 계속 `frontmostBundleID` 다
-- 메뉴바 글리프의 disabled 표시(`minus.square`, 우선순위는 [reentrancy-and-safety.md](reentrancy-and-safety.md) 완화책 ⑤)도 이 캐시를 본다. 그래서 아이콘을 눌러도 표시가 흔들리지 않고 체크마크와 항상 일치한다
-- 메뉴와 글리프가 캐시 변화를 그리도록 `FrontmostAppGate` 는 `@Observable` 이다. 핫 패스 읽기는 추적 스코프가 없으면 즉시 반환하는 `access` 뿐이고, 발화는 두 `update` 의 동등성 가드로 실제 전이에만 돈다
-- `deinit` 이 만지는 `observerToken` 에는 `@ObservationIgnored` 가 필수다
+- The menu target is `FrontmostAppGate.lastNonSelfBundleID`. The target app is kept even when menu interaction, `NSApp.activate` or the Preferences window bring VimAction to the front
+- The pure derivation is `nonSelfTarget(bundleID:processID:selfBundleID:previous:)`, and it updates the (bundleID, pid) pair together. nil or itself keeps the previous value ("unknown right now")
+- The pid half (`lastNonSelfProcessID`) is used when the menu's auto verdict display (the "Strategy:" line) looks up the verdict cache ([auto-strategy-probe.md](auto-strategy-probe.md))
+- The gate verdict does not look at this cache. The verdict stays on `frontmostBundleID`
+- The disabled display of the menu bar glyph (`minus.square`; priority in mitigation ⑤ of [reentrancy-and-safety.md](reentrancy-and-safety.md)) also looks at this cache. So clicking the icon does not make the display flicker, and it always matches the checkmark
+- `FrontmostAppGate` is `@Observable` so that the menu and the glyph redraw on cache changes. On the hot path the read is only `access`, which returns at once when there is no tracking scope, and notifications fire only on real transitions through the equality guards of the two `update`s
+- `@ObservationIgnored` is required on `observerToken`, which `deinit` touches
 
-## UserDefaults ↔ YAML 경계
+## UserDefaults ↔ YAML boundary
 
-| 저장소 | 내용 |
+| Store | Contents |
 |---|---|
-| YAML | 앱별 on/off, 프로파일 전부 |
-| UserDefaults | `interceptionEnabled`(마스터 토글), `normalModeEscapeEnabled`, 온스크린 인디케이터 6키 |
-| 시스템 소유 — 미러 없음 | 로그인 시 자동 시작(`SMAppService.mainApp.status`, [app-shell.md](app-shell.md)), Sparkle 자동 확인(영속은 Sparkle) |
+| YAML | Per-app on/off, all profiles |
+| UserDefaults | `interceptionEnabled` (master toggle), `normalModeEscapeEnabled`, the 6 on-screen indicator keys |
+| Owned by the system — no mirror | Launch at login (`SMAppService.mainApp.status`, [app-shell.md](app-shell.md)), Sparkle automatic checks (persisted by Sparkle) |
 
-- 인디케이터 키(소유자 `ModeIndicatorController`): `onScreenModeIndicatorEnabled`(기본 on), `onScreenModeIndicatorPersistentEnabled`(상시 표시, 기본 on — off 면 순간 표시만)
-- `onScreenModeIndicatorStyle`: `ModeIndicatorPresentationStyle` raw 문자열 `badge`/`windowBorder`/`screenBorder`, 기본 `badge`, 없는 값·모르는 값은 기본
-- `onScreenModeIndicatorNormalColor`·`InsertColor`·`VisualColor`: sRGB `#RRGGBBAA` 대문자 8자리. 키 부재가 기본(= 시스템 강조색)이고 못 읽는 값도 부재로 접힌다. 미설정으로 되돌리면 키를 지운다
-- 인디케이터 설정은 표시 취향이지 앱별 동작 정의가 아니다 — YAML 로 두면 Settings UI 가 YAML 을 써야 한다
+- Indicator keys (owner `ModeIndicatorController`): `onScreenModeIndicatorEnabled` (default on), `onScreenModeIndicatorPersistentEnabled` (persistent display, default on — off means flash only)
+- `onScreenModeIndicatorStyle`: the `ModeIndicatorPresentationStyle` raw string `badge`/`windowBorder`/`screenBorder`, default `badge`; a missing or unknown value means the default
+- `onScreenModeIndicatorNormalColor`, `InsertColor` and `VisualColor`: sRGB `#RRGGBBAA`, 8 uppercase digits. An absent key is the default (= the system accent color), and an unreadable value also folds into absent. Resetting to unset deletes the key
+- The indicator settings are display preferences, not per-app behaviour definitions — kept in YAML, the Settings UI would have to write YAML
 
-> **why:** 마스터 토글은 킬스위치가 전용 스레드에서 직접 영속하는 안전 경로라 파일 IO 에 의존시키지 않는다. 경계 기준: [20260809_settings-storage-boundary-and-ui-writes.md](../../decisions/references/20260809_settings-storage-boundary-and-ui-writes.md)
+> **why:** The master toggle is a safety path that the kill switch persists directly on its own thread, so it is not made to depend on file IO. The boundary criteria: [20260809_settings-storage-boundary-and-ui-writes.md](../../decisions/references/20260809_settings-storage-boundary-and-ui-writes.md)
 
-## 불변식·계약
+## Invariants and contracts
 
-- 설정 파서는 Yams 단일 의존이다. 다른 포맷·파서를 섞지 않고, Yams 의존은 `VimActionConfig` 타깃 밖으로 나가지 않는다
-- 병합은 없다. 번들 기본값은 시딩된 초기 내용일 뿐 런타임에 얹히지 않는다
-- 시딩 경로(`ConfigSeeder.seed()`)는 기존 파일을 절대 덮어쓰지 않는다. 시더를 타는 것은 번들 시딩과 scaffold 생성 둘뿐이다
-- 있는 파일을 고치는 유일한 경로는 앱별 on/off 라인 편집이고, 시더를 타지 않는 대신 안전 계약 3종을 갖는다
-- UI 는 사용자 파일을 재직렬화하지 않는다. 주석·키 순서·서식은 어떤 경로에서도 보존된다
-- 앱별 on/off 는 `config.yaml` 에만 존재한다. 같은 값이 두 곳에 살지 않는다
-- 설정 오류는 Vim 레이어를 통째로 죽이지 않는다. 항목 단위 무시 또는 직전 유효 설정 유지다
-- 설정이 만드는 "동작 없음"은 항상 정직한 스킵(매퍼 `nil` 경로)이다. 무로그 삼킴을 만들지 않는다
+- The config parser depends on Yams alone. No other format or parser is mixed in, and the Yams dependency does not leave the `VimActionConfig` target
+- There is no merging. The bundled defaults are only the seeded initial content and are not layered on at runtime
+- The seeding path (`ConfigSeeder.seed()`) never overwrites an existing file. Only two things go through the seeder: bundle seeding and scaffold creation
+- The only path that modifies an existing file is the per-app on/off line edit; it does not go through the seeder and instead carries the three safety contracts
+- The UI does not re-serialize user files. Comments, key order and formatting are preserved on every path
+- Per-app on/off exists only in `config.yaml`. The same value does not live in two places
+- A config error does not kill the Vim layer as a whole. It is either per-entry ignoring or keeping the previous valid config
+- A "no behaviour" produced by config is always an honest skip (the mapper `nil` path). It never creates a silent unlogged swallow
 
-## 미결
+## Open questions
 
-- `per_element` 필드 (예정). 사용자 문서화는 그 스키마가 확정될 때 하고, "강등이 반복되는 앱은 `strategy: keyboard` 명시" 안내를 포함한다 ([auto-strategy-probe.md](auto-strategy-probe.md))
-- `keyboard_family` 가 `strategy` 값이 아니라 별도 필드인 이유: [keyboard-adapter.md](keyboard-adapter.md)
-- auto 기본화 이후의 전역 off 수단(`config.yaml` 전역 전략 키)은 아직 없다
-- 소비자: [strategy-dispatch.md](strategy-dispatch.md) — 앱별 on/off·프로파일이 전략 선택 1단계다
+- The `per_element` field (planned). User documentation comes when its schema is settled, and includes the guidance "for an app that keeps getting demoted, set `strategy: keyboard` explicitly" ([auto-strategy-probe.md](auto-strategy-probe.md))
+- Why `keyboard_family` is a separate field rather than a `strategy` value: [keyboard-adapter.md](keyboard-adapter.md)
+- There is not yet a global off switch after auto became the default (a global strategy key in `config.yaml`)
+- Consumer: [strategy-dispatch.md](strategy-dispatch.md) — per-app on/off and profiles are step 1 of strategy selection

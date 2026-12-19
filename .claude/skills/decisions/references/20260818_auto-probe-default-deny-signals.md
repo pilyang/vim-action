@@ -1,37 +1,37 @@
-# auto 프로브는 요소·기하·읽기·settable 을 값 변경 없이 실증한다
+# The auto probe proves element, geometry, read and settable without changing any value
 
-- **결정일**: 2026-08-18
+- **Decided**: 2026-08-18
 
-## 결정
+## Decision
 
-- 판정은 default-deny 다. 계층 1([20260818_auto-probe-layer1-deny-list-and-browser-class.md](20260818_auto-probe-layer1-deny-list-and-browser-class.md)) 뒤에 요소 → 기하 → 읽기·settable 순으로 실증하고, 전부 통과해야 trusted 다
-- 요소: 포커스 요소가 있고 속성 이름 목록에 `AXSelectedTextRange` 가 있다. 리졸버 family 값은 재사용하지 않고 같은 검사를 다시 한다
-- 기하: 포커스 요소 `AXSize` 의 짧은 변이 4pt 미만이거나 크기를 못 읽으면 untrusted 다. 이 탈락은 확정 답변이라 재시도·트리 기상을 걸지 않는다
-- 읽기·settable: 실행 경로가 쓰는 읽기 3종(`selectedRange`·`characterCount`·`StringForRange` 창)이 성공하고 `AXUIElementIsAttributeSettable(AXSelectedTextRange)` 가 참이다
-- 값을 바꾸는 쓰기 왕복과 visible 정합 검사는 하지 않는다
-- 선택을 사실대로 보고하는지는 프로브가 볼 수 없다(프로브 시점에 살아 있는 선택이 없다). 런타임 Visual 자가 검증과 위임 직전 재검증 가드가 맡는다
+- The verdict is default-deny. After layer 1 ([20260818_auto-probe-layer1-deny-list-and-browser-class.md](20260818_auto-probe-layer1-deny-list-and-browser-class.md)) it proves element → geometry → read/settable in that order, and only passing all of them gives trusted
+- Element: there is a focused element and its attribute name list contains `AXSelectedTextRange`. The resolver's family value is not reused; the same check is done again
+- Geometry: if the short side of the focused element's `AXSize` is under 4pt, or the size cannot be read, it is untrusted. This rejection is a definite answer, so no retry or tree wake is attempted
+- Read/settable: the three reads the execution path uses (`selectedRange`, `characterCount`, the `StringForRange` window) succeed and `AXUIElementIsAttributeSettable(AXSelectedTextRange)` is true
+- No value-changing write round trip and no visible consistency check are done
+- Whether the app reports the selection truthfully is invisible to the probe (there is no live selection at probe time). The runtime Visual self-verification and the re-check guard right before delegation handle it
 
-## 근거
+## Reasons
 
-- 왕복의 무결성 비용: 적용을 증명하려면 값을 바꿔야 하고(멱등 재쓰기는 무시돼도 되읽기가 통과한다), 그 순간 캐럿 이동·활성 선택 파괴·IME 조합 개입·타이핑 레이스가 프로브의 위험이 된다
-- 캐럿 ±1 변형은 UTF-16 단위라 서로게이트 한가운데를 밟는데, Notion 은 mid-pair 쓰기를 보정 없이 받는다(실측)
-- "왕복은 판별력이 없다"는 근거로 쓰지 않는다. 표본(TextEdit·Notion)에 "읽기는 되고 쓰기는 안 되는 앱"이 없어 그 가설을 검정할 수 없었다
-- settable 은 읽기 전용이지만 선택은 되는 뷰(Mail 본문·PDF·콘솔류)를 값을 바꾸지 않고 가른다. 실패 방향이 keyboard(완전 기능)라 판별력이 입증되지 않아도 채택이 낫다
-- settable=true 가 적용까지 보장하지 않는 잔여는 런타임(되읽어 검증·런타임 강등)이 맡는다
-- visible 정합(`visible ≥ count`)은 문서 전체가 보이는 정상 상황에서 오탐이 실측됐다(Slack 65자 컴포저에서도 재현). 소비자인 스크롤은 `provenViewport` 가 하류에서 막는다
-- 기하 실측(2026-08-18, Arc 의 Google Docs): 포커스 요소 `AXTextArea` 625×1pt, 값은 제로폭 공백 2개. 요소·읽기·settable 을 통과하고 AX 범위 쓰기도 수락·되읽기 일치인데 화면 캐럿은 안 움직인다. 프로브·런타임 강등·되읽어 검증이 모두 못 보는 조용한 거짓말이다
-- 정상 텍스트 요소는 한 줄짜리도 16pt 이상이다(VS Code Monaco 800×23pt, AX 캐럿 쓰기가 화면에 반영됨). 4pt 는 1~2pt 미끼와 실제 입력 UI 사이 여백이 넓은 자리다
-- 숨은 입력 편집기(캔버스 렌더 + 숨은 contenteditable)는 앱이 아니라 클래스라 브라우저 클래스 축이 못 잡는 브라우저 밖 앱에도 나올 수 있다. 기하는 앱 무관 1회 읽기(웜 <1ms)로 덮는다
-- 잠든 트리·콜드 웜업은 요소 부재·미노출·읽기 실패로 나타나지 요소가 1pt 로 나타나지 않는다. 기하 탈락에 재시도·기상을 걸면 프로브가 최대 ~3s 를 헛되이 쓴다
+- The integrity cost of a round trip: proving that a write applies requires changing the value (an idempotent rewrite passes the read-back even when ignored), and at that moment caret movement, destruction of an active selection, interference with IME composition and typing races become the probe's risks
+- A caret ±1 variation is in UTF-16 units and steps into the middle of surrogates, and Notion accepts mid-pair writes without correction (measured)
+- "Round trips do not discriminate" is not used as a reason. The samples (TextEdit, Notion) had no "app that reads but cannot write", so that hypothesis could not be tested
+- settable separates views that are read-only but selectable (the Mail body, PDFs, console-like views) without changing a value. Its failure direction is keyboard (fully functional), so adopting it is better even without proven discrimination
+- The residue where settable=true does not guarantee that a write applies is handled at runtime (read-back verification, runtime demotion)
+- Visible consistency (`visible ≥ count`) was measured to give false positives in the normal situation where the whole document is visible (reproduced even in Slack's 65-character composer). Its consumer, scrolling, is blocked downstream by `provenViewport`
+- Geometry measured (2026-08-18, Google Docs in Arc): the focused element is an `AXTextArea` of 625×1pt whose value is two zero-width spaces. It passes element, read and settable, and AX range writes are accepted with a matching read-back, yet the on-screen caret does not move. It is a silent lie that the probe, runtime demotion and read-back verification all miss
+- Normal text elements are 16pt or more even for a single line (VS Code Monaco 800×23pt, where AX caret writes show on screen). 4pt sits in the wide gap between 1~2pt decoys and real input UI
+- Hidden-input editors (canvas rendering + a hidden contenteditable) are a class, not an app, so they can also appear in apps outside browsers, which the browser-class axis misses. Geometry covers them with one app-independent read (warm <1ms)
+- Sleeping trees and cold warm-up show up as a missing element, non-exposure or a read failure, not as a 1pt element. Putting a retry or wake on the geometry rejection would make the probe waste up to ~3s
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| 값 변경 쓰기 왕복(캐럿 ±1 후 복원) | 무결성 비용과 서로게이트 충돌. Docs 숨은 입력은 되읽기도 통과해 어차피 못 잡는다 |
-| 신호 3종(요소·읽기·settable)만 | Docs 숨은 입력이 세 신호와 런타임 안전망 두 겹을 전부 통과한다 |
-| 리졸버 family 값 재사용 | family 의 실패 폴백은 `.textArea`(허용 방향)라 요소 미노출 앱이 통과한다 |
-| visible 정합 검사 | 정상 전체 표시 문서에서 오탐, 하류 `provenViewport` 와 중복 |
-| `AXValue` 내용 휴리스틱(제로폭 공백만·글자 수 극소) | Docs 한 사례의 우연한 특징이라 클래스를 못 덮는다 |
-| `about:blank` iframe 등 트리 형태 휴리스틱 | 브라우저·Docs 종속 |
-| VS Code·Cursor 정적 등재 | 실측상 정직하다(AX 캐럿 쓰기가 화면에 반영, 실제 오프셋 노출) |
+| Value-changing write round trip (caret ±1, then restore) | The integrity cost and surrogate collisions. The Docs hidden input passes the read-back too, so it would not be caught anyway |
+| Only the three signals (element, read, settable) | The Docs hidden input passes all three signals and both layers of the runtime safety net |
+| Reusing the resolver's family value | The family's failure fallback is `.textArea` (the permissive direction), so apps that do not expose an element pass |
+| Visible consistency check | False positives on normal fully visible documents, and it duplicates the downstream `provenViewport` |
+| `AXValue` content heuristics (only zero-width spaces, a tiny character count) | Incidental features of one Docs case; they do not cover the class |
+| Tree-shape heuristics such as an `about:blank` iframe | Tied to browsers and Docs |
+| Statically listing VS Code and Cursor | Measured to be honest (AX caret writes show on screen, real offsets are exposed) |

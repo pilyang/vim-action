@@ -102,16 +102,16 @@ A row changes only when a document is added, deleted or renamed. The content is 
 
 | Document | Topic |
 |---|---|
-| [system-overview.md](references/system-overview.md) | 키 입력에서 실행까지의 전체 파이프라인과 컴포넌트별 책임 |
-| [event-tap-and-translation.md](references/event-tap-and-translation.md) | 메인 이벤트 탭의 배선·판정 순서와 `CGEvent` → `Key` 번역 |
-| [mode-engine.md](references/mode-engine.md) | 순수 Swift 모드 엔진의 `Key` → `VimAction` 계약과 불변식 |
-| [strategy-dispatch.md](references/strategy-dispatch.md) | 앱 수준 게이트와 AX / Keyboard 전략 선택 플로우 |
-| [auto-strategy-probe.md](references/auto-strategy-probe.md) | auto 전략의 판정 계층·캐시 수명·런타임 강등·관측 |
-| [ax-adapter.md](references/ax-adapter.md) | Accessibility 어댑터의 쓰기 통로·위임 표·되읽어 검증·Visual 세션 경로 |
-| [keyboard-adapter.md](references/keyboard-adapter.md) | Keyboard 어댑터의 요소 계열 걸러내기·force-text·게이트·편집/명령/모션 매퍼·정확화 표 |
-| [keyboard-adapter-visual.md](references/keyboard-adapter-visual.md) | Keyboard Visual 세션의 앵커 상태·자가 검증·재앵커 정확화·무상태 폴백 |
-| [focus-and-dispatch-reads.md](references/focus-and-dispatch-reads.md) | 포커스 리졸버의 계열 캐시와 디스패치 경로의 AX 읽기·파생 질의 |
-| [reentrancy-and-safety.md](references/reentrancy-and-safety.md) | 합성 이벤트 마커 불변식, 단일 `ActionExecutor`, 킬스위치·중단 래치·원자 그룹 |
-| [profiles-and-config.md](references/profiles-and-config.md) | YAML 설정의 시딩·스키마·앱별 프로파일·리로드와 `UserDefaults` 경계 |
-| [app-shell.md](references/app-shell.md) | 메뉴바·설정 창·Dock 아이콘 수명·로그인 자동 시작·업데이트·온보딩 |
-| [mode-indicator-overlay.md](references/mode-indicator-overlay.md) | 온스크린 모드 인디케이터의 두 겹 오버레이·앵커 사다리·표시 판정·색 |
+| [system-overview.md](references/system-overview.md) | The whole pipeline from key input to execution, and what each component is responsible for |
+| [event-tap-and-translation.md](references/event-tap-and-translation.md) | The main event tap's wiring and check order, and the `CGEvent` → `Key` translation |
+| [mode-engine.md](references/mode-engine.md) | The pure-Swift mode engine's `Key` → `VimAction` contract and invariants |
+| [strategy-dispatch.md](references/strategy-dispatch.md) | App-level gates and the AX / Keyboard strategy selection flow |
+| [auto-strategy-probe.md](references/auto-strategy-probe.md) | The auto strategy's verdict layers, cache lifetime, runtime demotion and observation |
+| [ax-adapter.md](references/ax-adapter.md) | The Accessibility adapter's write channel, delegation table, read-back verification and Visual session path |
+| [keyboard-adapter.md](references/keyboard-adapter.md) | The Keyboard adapter's element-family filtering, force-text, gates, edit/command/motion mappers and refinement table |
+| [keyboard-adapter-visual.md](references/keyboard-adapter-visual.md) | The Keyboard Visual session's anchor state, self-verification, re-anchor refinement and stateless fallback |
+| [focus-and-dispatch-reads.md](references/focus-and-dispatch-reads.md) | The focus resolver's family cache, and the AX reads and derived queries on the dispatch path |
+| [reentrancy-and-safety.md](references/reentrancy-and-safety.md) | The synthetic event marker invariant, the single `ActionExecutor`, the kill switch, abort latch and atomic groups |
+| [profiles-and-config.md](references/profiles-and-config.md) | YAML config seeding, schema, per-app profiles and reload, and the `UserDefaults` boundary |
+| [app-shell.md](references/app-shell.md) | Menu bar, settings window, Dock icon lifetime, launch at login, updates and onboarding |
+| [mode-indicator-overlay.md](references/mode-indicator-overlay.md) | The on-screen mode indicator's two-layer overlay, anchor ladder, display check and colors |

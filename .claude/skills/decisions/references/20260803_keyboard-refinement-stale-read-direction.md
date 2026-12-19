@@ -1,38 +1,38 @@
-# keyboard 정확화에서 읽기는 시퀀스를 고르는 근거이고 스트로크 수의 근거가 아니다
+# In keyboard refinement, a read is the ground for choosing a sequence, not for the number of strokes
 
-- **결정일**: 2026-08-03
+- **Decided**: 2026-08-03
 
-## 결정
+## Decision
 
-- 읽기가 무상태 시퀀스를 다시 조립할 때 결과는 셋 중 하나다: 위치 상대 시퀀스, 카운트로 상한이 막힌 현행 시퀀스의 부분집합(clamp), 상수 1타. 오프셋에 비례하는 스트로크는 내지 않는다
-- 읽기가 Vim 무효(0폭 포화 등)를 증명하면 액션을 통째로 게시하지 않는다(`.skipped`, 선택 스트로크도 없음). 포화는 멱등이라 카운트 규칙이 없다
-- 정확화는 캐럿(`selection.length == 0`)일 때만 한다. 살아 있는 선택 위에서는 아무것도 증명하지 않는다. 증명하지 못하면 현행 무상태 시퀀스다
-- `iw`·`cw` 도 상수 1타로만 정확화한다(1자 런·런 끝). 런 길이만큼 `Shift-→` 를 내지 않는다
-- 예외는 하나다: 줄 끝 `x` 는 Vim 커서 모델을 따라 `Shift-←` 1타로 마지막 글자를 지운다. 문서 끝도 같고, 무효는 빈 줄·빈 문서뿐이다. 후진 `dh` 는 방향을 뒤집지 않는다
+- When a read reassembles a stateless sequence, the result is one of three: a position-relative sequence, a subset of the current sequence capped by the count (clamp), or a constant 1 stroke. Strokes proportional to an offset are not emitted
+- When a read proves a Vim no-op (zero-width saturation and the like), the action is not posted at all (`.skipped`, no selection stroke either). Saturation is idempotent, so there is no count rule
+- Refinement happens only on a caret (`selection.length == 0`). Nothing is proven on top of a live selection. When nothing is proven, it is the current stateless sequence
+- `iw` and `cw` are also refined only with a constant 1 stroke (a 1-character run, the end of a run). `Shift-→` is not emitted for the length of the run
+- There is one exception: `x` at line end follows Vim's cursor model and deletes the last character with 1 stroke of `Shift-←`. The same at document end; the only no-ops are an empty line and an empty document. Backward `dh` does not flip direction
 
-## 근거
+## Reasons
 
-- `CGEvent.post` 는 배달을 걸어 두고 즉시 돌아온다. 그래서 `execute` 사이의 읽기는 앞 키의 합성 이벤트가 반영되기 전 상태일 수 있다. 한 `execute` 안에는 이 레이스가 없다
-- 위 세 형태는 낡은 읽기에서도 최악이 현행 동작을 넘지 않는다. 재조립이 현행보다 길어지지 않아 원자 그룹·청크 규칙에 새로 걸리는 것도 없다
-- 실패 방향: 억제는 안전한 쪽으로 틀린다(`p` 직후 빠른 `x` 가 붙여넣기 전 상태를 읽으면 1타 유실). 억제하지 않으면 선택 없는 `Cmd-X` 가 VS Code·JetBrains 계열에서 줄을 통째로 자른다
-- clamp 는 `min` 이 카운트로 막혀 있다. `Shift-Opt-→` 1타(마지막 단어 `dw`)는 위치 상대라 선택 반전이 원리적으로 없다. 마지막 줄 `dgg` 의 `Cmd-→` 접두는 낡으면 덜 지운다
-- `iw` 상수 1타의 낡은 읽기 최악은 캐럿 옆 1자다. 현행 3타의 최악은 이웃 단어 통째 삭제라 오히려 줄고, 원자 그룹도 4타에서 2타로 준다
-- 살아 있는 선택은 우리가 비동기로 보낸 합성 이벤트가 만든 것이라 낡은 읽기가 거의 확정이다. 잘못 억제하면 진짜 `v_d` 가 사라진다
-- 줄 끝 `x` 반전만 "현행 이하"가 아니다: 낡으면 오른쪽 대신 왼쪽 1자를 지운다. 1자·1 undo 단위이고 캐럿 바로 옆이라 바로 보인다. 일상에서 줄 끝 `x` 빈도가 레이스 빈도를 압도해 사용자가 Vim 충실성을 택했다
-- 문서 끝도 줄 끝이다. 문서 끝 `x` 만 무게시로 두면 마지막 줄에서만 `x` 가 다르게 구는 규칙이 생긴다
-- 읽기가 실패하는 앱(Slack·VS Code 는 상시)에서는 문서 경계 포화 오동작(줄 끝 `x` 의 줄 병합, 첫 줄 `dk` 의 아래 줄 삭제, 마지막 단어 `dw` 의 선택 반전, 마지막 줄 `dgg` 누락, 0폭 `Cmd-X`)이 그대로 남는다. 전부 1 undo 단위라 수용한다
+- `CGEvent.post` queues delivery and returns immediately. So a read between `execute` calls can see a state before the previous key's synthetic events took effect. Within one `execute` there is no such race
+- With the three forms above, the worst case even on a stale read does not exceed the current behaviour. Reassembly is never longer than the current sequence, so nothing newly runs into the atomic group or chunk rules
+- Direction of failure: suppression errs on the safe side (if a quick `x` right after `p` reads the state before the paste, 1 stroke is lost). Without suppression, `Cmd-X` with no selection cuts the whole line in the VS Code and JetBrains families
+- Clamp has its `min` capped by the count. 1 stroke of `Shift-Opt-→` (`dw` on the last word) is position-relative, so in principle the selection cannot flip. The `Cmd-→` prefix of `dgg` on the last line deletes less when stale
+- The worst stale read for the constant 1 stroke of `iw` is the 1 character next to the caret. The worst for the current 3 strokes is deleting a whole neighbouring word, so it actually shrinks, and the atomic group goes from 4 strokes to 2
+- A live selection was made by synthetic events we sent asynchronously, so a stale read is almost certain. Suppressing wrongly makes a real `v_d` disappear
+- Only the flip of `x` at line end is not "at most the current behaviour": when stale it deletes the 1 character on the left instead of the right. It is 1 character, 1 undo unit and right next to the caret, so it is visible at once. In daily use the frequency of `x` at line end far outweighs the frequency of the race, so the user chose fidelity to Vim
+- Document end is also a line end. If only `x` at document end were left unposted, a rule would arise in which `x` behaves differently only on the last line
+- In apps where reads fail (always for Slack and VS Code), the document boundary saturation misbehaviours remain as they are (`x` at line end joining lines, `dk` on the first line deleting the line below, `dw` on the last word flipping the selection, `dgg` on the last line missing, a zero-width `Cmd-X`). All are 1 undo unit, so they are accepted
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| 오프셋 비례 `Shift-→ × (문서 끝 − 캐럿)` (마지막 단어 `dw`) | 낡으면 엉뚱한 범위를 정확히 자르고, 원자 그룹이 창 반경(256타)까지 커져 청크 중단 창이 사라진다 |
-| `iw` 를 런 길이 N타로 | 낡은 읽기 최악이 1자에서 런 길이로 커지고 원자 그룹이 늘어난다 (사용자 결정) |
-| 게시 전 재확인 읽기 | 두 읽기 사이에도 창이 열려 있어 레이스가 줄기만 하고, Notion 에서 키당 ~14ms 가 된다 |
-| 직전 게시 후 N ms 가 지나야 정확화 | 시간은 배달 완료의 증거가 아니다. 임계값이 곧 새 수용 엣지가 된다 |
-| 선택 게시 후 읽어 확인하고 오퍼레이터 생략 | 배달이 비동기라 반영 전 상태를 읽는다. 폴링 없이는 성립하지 않는다 |
-| 억제만 쓰고 재조립 포기 | 줄 끝 `x`·마지막 단어 `dw`·마지막 줄 `dgg` 는 범위가 틀린 경우라 억제로 표현할 수 없다 |
-| 줄 끝 `x` 는 clamp 만 하고 무효 처리 | 레이스는 완전히 안전해지지만 매 줄 끝에서 Vim 의 `x` 를 잃는다 |
-| 문서 끝 `x` 무게시 유지 (처음 택했던 안) | 마지막 줄에서만 `x` 가 다르게 동작한다 |
-| 증명 못 한 자리를 `.invalid` 로 억제 (2자 이상 공백 런의 `diw` 등) | `.invalid` 는 "Vim 에서 무효"만 뜻한다. Vim 에서 유효한 명령을 삼킨다 |
-| `.selection` 편집도 0폭이면 억제 | 낡은 읽기가 거의 확정이라 진짜 `v_d` 를 삼킨다 |
+| Offset-proportional `Shift-→ × (document end − caret)` (`dw` on the last word) | When stale it cuts the wrong range precisely, and the atomic group grows to the window radius (256 strokes), so the chunk interruption window disappears |
+| `iw` as N strokes of the run length | The worst stale read grows from 1 character to the run length, and the atomic group grows (user decision) |
+| A confirming read before posting | A window stays open between the two reads too, so the race only shrinks, and it becomes ~14ms per key in Notion |
+| Refine only after N ms have passed since the last post | Time is not evidence of completed delivery. The threshold itself becomes a new accepted edge |
+| Read and confirm after posting the selection, then skip the operator | Delivery is asynchronous, so it reads the state before it takes effect. It does not hold without polling |
+| Use only suppression and give up reassembly | `x` at line end, `dw` on the last word and `dgg` on the last line are cases of a wrong range, which suppression cannot express |
+| Only clamp `x` at line end and treat it as a no-op | The race becomes fully safe, but Vim's `x` is lost at the end of every line |
+| Keep `x` at document end unposted (the option first chosen) | `x` behaves differently only on the last line |
+| Suppress spots that cannot be proven as `.invalid` (`diw` on a whitespace run of 2+ characters, etc.) | `.invalid` means only "invalid in Vim". It swallows commands that are valid in Vim |
+| Suppress `.selection` edits too when zero-width | A stale read is almost certain, so it swallows a real `v_d` |

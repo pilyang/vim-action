@@ -1,36 +1,36 @@
-# auto 계층 1 — 실측 거부 목록과 https 핸들러 브라우저는 AX 무접촉 untrusted
+# auto layer 1 — the measured deny list and https-handler browsers are untrusted without touching AX
 
-- **결정일**: 2026-08-18
+- **Decided**: 2026-08-18
 
-## 결정
+## Decision
 
-- 계층 1 은 두 축이다: 코드 상수 거부 목록 `axTrustDenyList`(`{notion.id}`)와, LaunchServices 에 https URL 핸들러로 등록된 앱 집합(앱 시작 시 1회 계산)
-- 두 축 모두 AX 에 접촉하지 않고 즉시 untrusted 이며, 재시도가 없고 pid 수명 동안 종단이다. 탈락 계층은 `.denyList`·`.browser` 로 갈라 관측한다
-- auto 판정에만 적용된다. 프로파일에 `strategy: accessibility` 를 명시하면 계층 1 을 이기고, override 는 pid 당 `.notice` 1회를 남긴다
-- 거부 목록 등재 기준은 "프로브 신호가 못 잡는다는 것이 실측된 거짓말"이다. YAML 에는 노출하지 않는다
+- Layer 1 has two axes: the code-constant deny list `axTrustDenyList` (`{notion.id}`), and the set of apps registered with LaunchServices as https URL handlers (computed once at app launch)
+- Both axes give untrusted immediately without touching AX, with no retry, terminally for the pid's lifetime. The rejecting layer is observed separately as `.denyList`/`.browser`
+- It applies only to the auto verdict. An explicit `strategy: accessibility` in a profile beats layer 1, and the override leaves one `.notice` per pid
+- The listing criterion for the deny list is "a lie measured to be invisible to the probe signals". It is not exposed in YAML
 
-## 근거
+## Reasons
 
-- Notion 은 읽기·쓰기 프리미티브가 정상(왕복 15/15)인데, visible 오보와 블록을 넘는 선택 미보고(`[0,0)`)가 신호의 사각에 있다. 목록은 프로브와 중복이 아니라 빈틈을 메운다 ([20260810_ax-visual-session-path-pinned-no-stateless-fallback.md](20260810_ax-visual-session-path-pinned-no-stateless-fallback.md))
-- `strategy` 가 앱 단위 단일 값이라 "편집·모션만 AX"를 표현할 수 없는 것이 Notion 등재의 직접 원인이다
-- Slack·VS Code 는 등재하지 않는다. 트리 상태와 프리미티브에 따라 신호로 판정되는 앱이다
-- 코드 상수인 이유: 등재 기준이 실측이라 사용자 편집 대상이 아니고, 사용자에게는 더 강한 수단(프로파일 명시 전략)이 있다
-- 명시 전략이 이기는 이유: 명시 `accessibility` 는 원래 전권이었고 계층 1 은 auto 판정에만 개입하는 축이다. override 의 최악은 파괴가 아니라 UX 저하다(Visual 자가 검증·되읽어 검증·`.axUnavailable` 스킵이 경로 무관으로 걸린다)
-- "계층 1 앱 + 명시 override" 조합의 도그푸딩 실사례는 아직 없다. override 로그가 첫 관측 데이터다
-- pid 판정은 브라우저에서 범주 오류다. 4일 도그푸딩(2026-08-15~18)에서 Arc 는 pid 마다 판정이 갈렸고, 그 순간 포커스가 URL바(네이티브·정직)냐 웹 콘텐츠(사이트마다 다른 편집기)냐가 갈랐다
-- 의도적 테스트(2026-08-18): Arc URL바에서 trusted 를 받은 뒤 같은 pid 로 Google Docs 를 편집하자 `w`/`b` 가 무동작이었고 로그는 0줄이었다. Comet 도 같은 구조로 trusted 였다
-- 브라우저에는 앱 단위 정답이 없어(URL바는 AX 가능, Docs 는 불가) 사용자 config 로도 못 푼다. 잃는 것은 URL바 AX 뿐이다
-- https 핸들러 등록은 브라우저의 정의 그 자체다. 이 머신 실측: Arc·Safari·Chrome·Zen·Comet 을 모두 잡았고, 오탐은 Hammerspoon·iTerm 인데 keyboard 로 돌 뿐이라 안전 방향이다
-- 브라우저 밖의 숨은 입력 편집기는 이 축이 아니라 기하 신호가 덮는다 ([20260818_auto-probe-default-deny-signals.md](20260818_auto-probe-default-deny-signals.md))
-- 같은 4일 동안 단일 컨텍스트 앱의 판정은 전부 맞았다: Slack·Heynote untrusted, Notion 거부 목록, TextEdit·Claude Desktop trusted 무사고, VS Code 는 AX 캐럿 쓰기가 화면에 반영됐다. auto 를 접지 않는 근거다
+- Notion's read and write primitives are fine (round trips 15/15), but its visible misreport and its failure to report selections that span blocks (`[0,0)`) sit in the signals' blind spot. The list does not duplicate the probe; it fills the gap ([20260810_ax-visual-session-path-pinned-no-stateless-fallback.md](20260810_ax-visual-session-path-pinned-no-stateless-fallback.md))
+- `strategy` is a single per-app value and cannot express "AX for edits and motions only", which is the direct cause of listing Notion
+- Slack and VS Code are not listed. They are apps the signals judge according to tree state and primitives
+- Why a code constant: the listing criterion is measurement, so it is not for users to edit, and users have a stronger tool (an explicit strategy in a profile)
+- Why an explicit strategy wins: an explicit `accessibility` always had full authority, and layer 1 is an axis that intervenes only in the auto verdict. The worst case of an override is degraded UX, not destruction (the Visual self-verification, read-back verification and `.axUnavailable` skips apply regardless of path)
+- There is no real dogfooding case yet of "a layer 1 app + an explicit override". The override log will be the first observation data
+- A pid verdict is a category error for browsers. In 4 days of dogfooding (2026-08-15~18) Arc's verdict differed per pid, decided by whether focus at that moment was on the URL bar (native, honest) or on web content (an editor that differs per site)
+- Deliberate test (2026-08-18): after getting trusted in Arc's URL bar, editing Google Docs under the same pid made `w`/`b` a no-op, with 0 log lines. Comet was trusted with the same structure
+- Browsers have no per-app right answer (the URL bar can do AX, Docs cannot), so not even user config can solve it. All that is lost is AX in the URL bar
+- Registration as an https handler is the very definition of a browser. Measured on this machine: it caught Arc, Safari, Chrome, Zen and Comet; the false positives are Hammerspoon and iTerm, which just run on keyboard, the safe direction
+- Hidden-input editors outside browsers are covered by the geometry signal, not by this axis ([20260818_auto-probe-default-deny-signals.md](20260818_auto-probe-default-deny-signals.md))
+- In the same 4 days every verdict for single-context apps was right: Slack and Heynote untrusted, Notion on the deny list, TextEdit and Claude Desktop trusted without incident, and in VS Code AX caret writes showed on screen. This is the ground for not dropping auto
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| YAML 노출 | 등재 기준이 실측이라 사용자 편집 축이 아니다. 스키마 확장 때 additive 로 다시 볼 수 있다 |
-| Notion 목록 제외(프로브 통과 시 AX) | 블록을 벗어나지 못하는 AX Visual 로 돌아간다. per-카테고리 전략이 생기면 다시 본다 |
-| 계층 1 을 정적 번들 ID 목록 하나로(브라우저도 등재) | 브라우저는 앱이 아니라 클래스라 신제품마다 등재해야 하는 무한 목록이 된다 |
-| 요소가 https `AXWebArea` 하위인지 보는 per-element 판정 | 더 정밀하지만(`AXWebArea` 가 `AXURL` 을 노출함은 실측) pid 캐시로 표현할 수 없어 per-element 캐시가 필요하다. `per_element` 스키마와 함께 다시 본다 |
-| 웹 콘텐츠 전반(Electron 포함) 불신 | 단일 사이트 앱은 번들 ID = 사이트라 거부 목록이 정확히 겨눈다. 멀티 컨텍스트는 브라우저뿐이다 |
-| auto 폐기 / config-first | 단일 컨텍스트 앱에서 auto 판정이 전부 맞았다 |
+| Exposing it in YAML | The listing criterion is measurement, so it is not an axis for users to edit. It can be revisited additively when the schema is extended |
+| Taking Notion off the list (AX when the probe passes) | It goes back to an AX Visual that cannot leave a block. Revisit if a per-category strategy appears |
+| Layer 1 as one static bundle ID list (browsers listed too) | A browser is a class, not an app, so it becomes an endless list that needs every new product listed |
+| A per-element verdict that checks whether the element is under an https `AXWebArea` | More precise (it is measured that `AXWebArea` exposes `AXURL`), but it cannot be expressed with a pid cache and needs a per-element cache. Revisit together with a `per_element` schema |
+| Distrusting web content in general (Electron included) | For single-site apps bundle ID = site, so the deny list targets them exactly. Only browsers are multi-context |
+| Dropping auto / config-first | The auto verdict was right for every single-context app |

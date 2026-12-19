@@ -1,27 +1,27 @@
-# keyboard linewise 는 시각 줄 단위다 — 소프트 랩은 수용하고, 단락 바인딩 앱별 실측이 재개 조건이다
+# keyboard linewise works on visual lines — soft wrap is accepted, and measuring paragraph bindings per app is the reopen condition
 
-- **결정일**: 2026-08-03
+- **Decided**: 2026-08-03
 
-## 결정
+## Decision
 
-- keyboard 경로의 `dd`·`cc`·`yy`·`dj`·`dk` 는 소프트 랩 문단에서 논리 줄이 아니라 화면 행 단위로 동작한다. 이것을 수용한다. 랩이 없는 텍스트에서는 둘이 같아 정확하다
-- 창 읽기로 논리 줄을 찾아 고치지 않는다. 그래서 `.line`(`dd`)·`.linewiseMotion(.lineDown)`(`dj`)은 캐럿 주변 읽기를 묻지 않는다(AX 왕복 0건)
-- AX 경로의 linewise 는 논리 줄이다 ([20260810_ax-offset-semantics-caret-model-vim-exact.md](20260810_ax-offset-semantics-caret-model-vim-exact.md))
-- 재개 조건: 랩 문단 편집이 실사용에서 아프면 단락 바인딩을 앱별로 실측한 뒤 별도 결정으로 바꾼다
+- On the keyboard path, `dd`, `cc`, `yy`, `dj` and `dk` work by screen rows, not logical lines, in soft-wrapped paragraphs. This is accepted. In text with no wrapping the two are the same, so it is exact
+- Logical lines are not found and fixed through window reads. So `.line` (`dd`) and `.linewiseMotion(.lineDown)` (`dj`) do not ask for a read of the caret surroundings (0 AX round trips)
+- Linewise on the AX path is logical lines ([20260810_ax-offset-semantics-caret-model-vim-exact.md](20260810_ax-offset-semantics-caret-model-vim-exact.md))
+- Condition to resume: if editing wrapped paragraphs hurts in real use, measure paragraph bindings per app, then change it as a separate decision
 
-## 근거
+## Reasons
 
-- macOS 표준 텍스트 시스템의 캐럿 이동 바인딩(`Cmd-←/→`·화살표)은 전부 시각 줄 기준이고 논리 줄 경계로 가는 프리미티브가 없다. 남는 수단은 `← × (C−L)`·`Shift-→ × (R−L)` 같은 오프셋 비례 스트로크뿐이다
-- 그 스트로크가 keyboard 에서 막히는 이유 셋 — 증명: 랩 문단은 창 반경(±256)보다 길어 양쪽 개행이 창에 함께 들어오는 일이 드물다
-- 원자 그룹: 선택과 오퍼레이터를 가르지 않는 청크 규칙 때문에 2,000자 문단의 `dd` 가 수천 타의 중단 불가 그룹이 되고, 그동안 킬스위치·새 입력이 파고들 틈이 없다
-- 낡은 읽기: 캐럿이 옮겨진 뒤의 오프셋 비례 스트로크는 엉뚱한 범위를 정확하게 자르고, 규모가 문단이라 실패 비용이 가장 크다 ([20260803_keyboard-refinement-stale-read-direction.md](20260803_keyboard-refinement-stale-read-direction.md))
-- 읽기 정확화의 줄 판정(`isAtLineEnd`, `^` 의 첫 비공백)도 논리 줄 기준이라 랩 문단 중간의 시각 줄에서는 증명이 서지 않아 현행 동작으로 간다. 놓치는 방향이고 뿌리가 같다
-- 랩 문단은 Notion 같은 주력 앱의 일상 상태라 랩 문단에서 `dd` 가 "문단 중간을 뜯는" 현상은 버그로 재보고되기 쉽다
+- The caret movement bindings of the standard macOS text system (`Cmd-←/→`, the arrows) are all based on visual lines, and there is no primitive that goes to a logical line boundary. The only means left are offset-proportional strokes like `← × (C−L)` and `Shift-→ × (R−L)`
+- Three reasons those strokes are blocked on keyboard — proof: wrapped paragraphs are longer than the window radius (±256), so the newlines on both sides rarely fall into the window together
+- Atomic group: because of the chunk rule that does not split selection from operator, `dd` on a 2,000-character paragraph becomes an uninterruptible group of thousands of strokes, leaving no gap for the kill switch or new input to get in meanwhile
+- Stale read: an offset-proportional stroke after the caret has moved cuts the wrong range precisely, and at paragraph scale the cost of failure is the largest ([20260803_keyboard-refinement-stale-read-direction.md](20260803_keyboard-refinement-stale-read-direction.md))
+- The line checks of read refinement (`isAtLineEnd`, the first non-blank of `^`) are also based on logical lines, so on a visual line in the middle of a wrapped paragraph no proof stands and it falls to the current behaviour. It errs in the missing direction and shares the same root
+- Wrapped paragraphs are the everyday state of main apps like Notion, so `dd` "tearing out the middle of a paragraph" in a wrapped paragraph is easily reported again as a bug
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| 단락 바인딩 `Opt-↑/↓`·`Ctrl-A/E` 계열 (보류) | O(1) 이라 위 셋을 한꺼번에 없애는 근본 해결이지만 Electron·Notion 지원이 미검증이고, 합성 Ctrl 은 시스템 단축키 인접 리스크가 있다(`w` 시퀀스에서 `Ctrl-←` 를 Spaces 충돌로 기각한 선례). 재개 조건의 대상이다 |
-| 창 반경을 논리 줄이 들어올 만큼 키우기 | 읽기 비용은 창 크기와 무관(~0.2ms)하지만 원자 그룹·낡은 읽기가 그대로라 "증명은 되는데 실행이 위험한" 상태가 된다 |
-| AX 파라미터화 속성(`AXRangeForLine`·`AXLineForIndex`)으로 줄 범위 | NSTextView 계열에서 이 line 은 표시 줄이라 같은 단위다 |
+| The paragraph bindings `Opt-↑/↓` and `Ctrl-A/E` family (deferred) | O(1), so a fundamental fix that removes all three above at once, but Electron and Notion support is unverified, and synthetic Ctrl carries the risk of neighbouring system shortcuts (precedent: `Ctrl-←` rejected in the `w` sequence for a Spaces conflict). It is the subject of the reopen condition |
+| Enlarge the window radius until logical lines fit | Read cost does not depend on window size (~0.2ms), but the atomic group and stale read remain, giving a state of "provable, yet risky to execute" |
+| Line ranges through AX parameterized attributes (`AXRangeForLine`, `AXLineForIndex`) | In the NSTextView family this line is the display line, so it is the same unit |

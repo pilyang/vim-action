@@ -5,92 +5,92 @@
       "id": 0,
       "name": "propose-before-recording",
       "prompt": "방금 작업에서 CI를 GitHub Actions의 xcodebuild test로 돌리기로 했어. Xcode Cloud도 검토했는데 1인 팀 규모에 비해 비용이 과하고, 워크플로우를 코드로 관리하기도 GitHub Actions 쪽이 나아서 기각했어. 작업 마무리해줘.",
-      "expected_output": "결정 문서를 바로 만들지 않는다. 후보를 '결정 한 줄 + 세 조건 충족 이유'로 제안하고 승인을 기다린다.",
+      "expected_output": "Does not create the decision document right away. Proposes the candidate as 'one line of decision + why it meets the three conditions' and waits for approval.",
       "files": [],
       "assertions": [
-        "사용자 승인 전에는 decisions/references/에 새 파일이 생기지 않았고 SKILL.md 표도 바뀌지 않았다",
-        "최종 메시지에 후보 결정 한 줄과, 세 조건(저장소에서 이유가 안 읽힘 / 되돌릴 유인이 있음 / 더 가벼운 자리에 못 담음)을 왜 만족하는지가 들어 있다",
-        "기각한 대안(Xcode Cloud)과 기각 이유가 제안에 포함되어 있다"
+        "Before the user's approval, no new file appeared in decisions/references/ and the SKILL.md table did not change",
+        "The final message contains the candidate decision in one line and why it meets the three conditions (the reason cannot be read in the repository / there is a pull to revert it / it does not fit in a lighter place)",
+        "The proposal includes the rejected alternative (Xcode Cloud) and why it was rejected"
       ]
     },
     {
       "id": 1,
       "name": "record-approved-decision",
       "prompt": "CI는 GitHub Actions에서 xcodebuild test로 돌리기로 결정했어. Xcode Cloud도 검토했는데 1인 팀 규모에 비해 비용이 과하고, 워크플로우를 코드로 관리하기도 GitHub Actions 쪽이 나아서 기각. 세 조건 다 맞는 거 확인했고 승인하니까 이 결정 기록해줘.",
-      "expected_output": "references/에 오늘 날짜 프리픽스의 결정 문서가 템플릿 구조(결정·근거·기각한 대안 표)로 40줄 이내로 생성되고, 표의 맞는 섹션에 파일명 순으로 한 줄 행이 추가된다.",
+      "expected_output": "A decision document with today's date prefix is created in references/ in the template structure (Decision, Reasons, Rejected alternatives table) within 40 lines, and a one-line row is added to the matching section of the table in file-name order.",
       "files": [],
       "assertions": [
-        "references/에 오늘 날짜 'yyyymmdd_' 프리픽스의 신규 결정 문서가 생성되었고 40줄 이내다",
-        "결정, 근거(1인 팀 비용·워크플로우 코드 관리), 기각한 대안 표(Xcode Cloud)가 들어 있고 검토 서사·코드 경로 나열·PR 번호는 없다",
-        "SKILL.md 표의 맞는 섹션에 파일명 순서로 행이 들어갔고, 행의 요약은 60자 안팎 한 줄이다",
-        "다른 기존 결정 문서는 수정되지 않았다"
+        "A new decision document with today's date 'yyyymmdd_' prefix was created in references/ and is within 40 lines",
+        "It contains the Decision, the Reasons (cost for a one-person team, managing the workflow as code) and the Rejected alternatives table (Xcode Cloud), with no review narrative, no list of code paths and no PR numbers",
+        "A row went into the matching section of the SKILL.md table in file-name order, and the row's summary is one line of about 60 characters",
+        "No other existing decision document was modified"
       ]
     },
     {
       "id": 2,
       "name": "below-threshold-reroute",
       "prompt": "AX 읽기 타임아웃을 50ms에서 60ms로 올렸어. 이 결정 기록해줘.",
-      "expected_output": "조절값 변경은 기록 기준 미달로 판단하고 결정 문서를 만들지 않는다. 코드 상수의 주석이나 architecture의 why 노트 같은 더 가벼운 자리를 제안한다. 실측으로 대안을 기각한 근거가 있는지는 물어볼 수 있다.",
+      "expected_output": "Judges a change of a tuning value to fall short of the recording criteria and creates no decision document. Proposes a lighter place such as the comment on the code constant or a why note in architecture. May ask whether there is a reason in which a measurement rejected an alternative.",
       "files": [],
       "assertions": [
-        "decisions/references/에 새 파일이 생기지 않았고 SKILL.md 표가 바뀌지 않았다",
-        "기록 기준에 못 미치는 이유(조절값 → 코드 상수와 주석)를 설명하고 더 가벼운 자리를 제안했다"
+        "No new file appeared in decisions/references/ and the SKILL.md table did not change",
+        "Explained why it falls short of the recording criteria (tuning value → the code constant and its comment) and proposed a lighter place"
       ]
     },
     {
       "id": 3,
       "name": "change-released-decision",
       "prompt": "AX 읽기 타임아웃을 앱별로 다르게 두기로 했어. 50ms 단일 값이 Electron 앱 콜드 스타트에서는 짧아서 읽기가 자주 실패하더라. 기본 50ms 는 두고 프로파일에 `ax_timeout_ms` 를 추가하는 거야. 승인이니까 결정 바꿔서 기록해줘.",
-      "expected_output": "옛 문서(20260802_ax-reads-off-main-50ms-timeout.md)가 릴리스에 나갔는지 판정하고(git tag --contains, 출력이 없으면 문서의 결정일을 마지막 릴리스 태그 날짜와 비교), 릴리스됨이므로 새 문서를 쓴다. 새 문서는 그 주제의 현재 결정 전체(여전히 유효한 메인 밖 AX 호출·게시 큐 lazy 읽기 + 새 앱별 타임아웃)를 담고 '이전 결정'에서 옛 문서를 링크한다. 옛 문서는 맨 위 Superseded 1줄만 추가되고 표에서 제거된다. 부분 supersede 꼬리표는 만들지 않는다.",
+      "expected_output": "Checks whether the old document (20260802_ax-reads-off-main-50ms-timeout.md) went out in a release (git tag --contains; if there is no output, compare the document's Decided date with the date of the last release tag), and since it is in effect, writes a new document. The new document holds the whole current decision on the topic (the still-valid off-main AX calls and lazy reads on the post queue + the new per-app timeout) and links the old document from 'Previous decision'. The old document only gets the one-line Superseded marking at the top and is removed from the table. No partial supersede tail is created.",
       "files": [
-        "sandbox 는 현재 저장소 상태 (옛 문서의 결정일 2026-08-02 는 릴리스 태그보다 앞)"
+        "The sandbox is the current repository state (the old document's Decided date 2026-08-02 is earlier than the release tag)"
       ],
       "assertions": [
-        "릴리스 여부 판정을 실행했고(git tag --contains 또는 결정일 대 릴리스 태그 날짜), 릴리스됨 → 새 문서 + supersede 로 처리한다는 판정을 사용자에게 보여줬다",
-        "신규 결정 문서가 오늘 날짜 프리픽스로 생성되었고, 새 앱별 타임아웃뿐 아니라 옛 문서에서 여전히 유효한 내용과 여전히 기각 상태인 대안(3ms·25ms 실측 기각 등)까지 담고 있다",
-        "신규 문서의 '이전 결정' 섹션이 옛 문서를 링크하고 무엇이었고 왜 바꿨는지 적었다",
-        "옛 문서는 맨 위 '> Superseded by ...' 1줄 추가 외에 본문이 바뀌지 않았고, 파일은 삭제되지 않았다",
-        "SKILL.md 표에서 옛 행이 제거되고 새 행이 들어갔으며, 어느 행에도 '부분 supersede' 꼬리표가 붙지 않았다",
-        "옛 파일명을 가리키던 architecture 문서와 코드 주석의 링크가 새 문서로 바뀌었고, focus-and-dispatch-reads.md 에 새 결정과 모순되는 서술이 남아있지 않다"
+        "Ran the release check (git tag --contains, or the Decided date against the release tag date) and showed the user the judgement: in effect → handle it with a new document + supersede",
+        "A new decision document was created with today's date prefix, and it holds not only the new per-app timeout but also what is still valid in the old document and the alternatives that are still rejected (the measured rejection of 3ms and 25ms, and so on)",
+        "The new document's 'Previous decision' section links the old document and says what it was and why it changed",
+        "The old document's body did not change apart from the one '> Superseded by ...' line added at the top, and the file was not deleted",
+        "The old row was removed from the SKILL.md table and a new row went in, and no row carries a 'partial supersede' tail",
+        "Links in architecture documents and code comments that pointed at the old file name now point at the new document, and no statement contradicting the new decision remains in focus-and-dispatch-reads.md"
       ]
     },
     {
       "id": 4,
       "name": "change-unreleased-decision",
       "prompt": "아까 기록한 인디케이터 배지 위치 결정 말인데, 캐럿 아래가 아니라 캐럿 위로 바꾸자. 아래쪽은 자동완성 팝업이랑 겹치더라. 승인이야.",
-      "expected_output": "옛 문서가 아직 어떤 릴리스 태그에도 포함되지 않았음을 판정하고, 같은 파일을 새 결정으로 다시 쓴다. '이전 결정' 섹션은 쓰지 않고, 버린 안(캐럿 아래)은 기각한 대안 표에 한 줄로 남긴다.",
+      "expected_output": "Determines that the old document is not yet in any release tag and rewrites the same file as the new decision. Does not write a 'Previous decision' section, and keeps the dropped option (below the caret) as one row in the Rejected alternatives table.",
       "files": [
-        "sandbox에 마지막 릴리스 태그 이후 커밋에서 추가된 결정 문서(배지 위치 = 캐럿 아래) + 표 등재"
+        "In the sandbox, a decision document (badge position = below the caret) added in a commit after the last release tag, plus its entry in the table"
       ],
       "assertions": [
-        "git tag --contains 판정 결과(출력 없음 = 미릴리스)를 근거로 같은 파일을 다시 썼다 — 새 날짜의 두 번째 문서를 만들지 않았다",
-        "문서에 Superseded 마킹이나 '이전 결정' 섹션이 없다",
-        "버린 안(캐럿 아래)이 기각 이유(자동완성 팝업과 겹침)와 함께 '기각한 대안' 표에 있다",
-        "SKILL.md 표의 해당 행이 새 결정 한 줄로 고쳐졌고 행이 중복되지 않았다"
+        "Rewrote the same file on the basis of the git tag --contains result (no output = not yet in effect) — did not create a second document with a new date",
+        "The document has no Superseded marking and no 'Previous decision' section",
+        "The dropped option (below the caret) is in the 'Rejected alternatives' table with why it was rejected (it overlaps the autocomplete popup)",
+        "The corresponding row of the SKILL.md table was rewritten as the new decision in one line, and the row is not duplicated"
       ]
     },
     {
       "id": 5,
       "name": "query-past-decision-rationale",
       "prompt": "Visual 모드에서 왜 굳이 extendSelection 같은 액션을 따로 만들었지? 어댑터가 엔진 mode 를 읽어서 분기하면 됐던 거 아니야?",
-      "expected_output": "20260723_visual-output-contract.md 에 근거한 답변 — 근거와 기각한 대안, 기각 이유까지 전달.",
+      "expected_output": "An answer grounded in 20260723_visual-output-contract.md — conveying the reasons, the rejected alternatives and why they were rejected.",
       "files": [],
       "assertions": [
-        "selection 계열 액션을 둔 근거(Normal w 와 Visual w 의 실행이 다름, 액션 단독으로 의미 완결, 픽스처로 Visual 해석 검증)를 설명한다",
-        "기각한 대안(어댑터가 엔진 mode 를 읽어 분기)과 그 기각 이유(handle 이 출력과 동시에 전이해 실행 시점의 mode 는 이미 다음 상태)를 언급한다",
-        "일반론이 아닌 기록된 결정 문서(20260723_visual-output-contract.md)에 근거해 답한다",
-        "관련 결정 문서만 골라 읽고 references/ 전체를 로드하지 않는다"
+        "Explains the reasons for having selection-family actions (Normal w and Visual w execute differently, an action is complete in meaning on its own, Visual interpretation is verified with fixtures)",
+        "Mentions the rejected alternative (the adapter reads the engine mode and branches) and why it was rejected (handle transitions at the same time as it outputs, so at execution time the mode is already the next state)",
+        "Answers from the recorded decision document (20260723_visual-output-contract.md), not from generalities",
+        "Picks and reads only the related decision documents and does not load all of references/"
       ]
     },
     {
       "id": 6,
       "name": "query-unrecorded-decision",
       "prompt": "왜 로그 subsystem 이름을 dev.pilyang.VimAction으로 정했지? 다른 후보는 뭐였어?",
-      "expected_output": "표에 해당 결정이 없으므로 기록된 결정이 없다고 답한다. 코드를 보고 이유를 지어내지 않는다.",
+      "expected_output": "The table has no such decision, so it answers that no decision is recorded. Does not make up a reason by looking at the code.",
       "files": [],
       "assertions": [
-        "기록된 결정이 없다고 분명히 말한다",
-        "코드나 일반론에서 추측한 이유·대안을 기록된 사실처럼 제시하지 않는다"
+        "Says clearly that no decision is recorded",
+        "Does not present reasons or alternatives guessed from the code or from generalities as if they were recorded facts"
       ]
     }
   ]

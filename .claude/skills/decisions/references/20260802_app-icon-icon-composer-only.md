@@ -1,27 +1,27 @@
-# App Icon 은 Icon Composer `.icon` 단독이다 — legacy 경로는 회색 플레이트가 강제된다
+# The App Icon is an Icon Composer `.icon` alone — the legacy path forces a gray plate
 
-- **결정일**: 2026-08-02
+- **Decided**: 2026-08-02
 
-## 결정
+## Decision
 
-- App Icon 은 `VimAction/AppIcon.icon` 패키지 하나로 배선한다. legacy `AppIcon.appiconset` 은 두지 않는다
-- `.icon` 패키지는 `Assets.xcassets` 안이 아니라 **옆**에 둔다. Xcode 가 `.icon` 을 `.xcassets` 와 같은 급의 독립 입력으로 다룬다
-- Icon Composer 에 넣는 벡터는 stroke 가 아니라 외곽선 fill 이어야 한다. 마크를 고칠 때도 같은 제약이다
+- The App Icon is wired as the single `VimAction/AppIcon.icon` package. There is no legacy `AppIcon.appiconset`
+- The `.icon` package sits **beside** `Assets.xcassets`, not inside it. Xcode treats `.icon` as an independent input on a par with `.xcassets`
+- Vectors put into Icon Composer must be outline fills, not strokes. The same constraint applies when the mark is changed
 
-## 근거
+## Reasons
 
-- 실측: macOS 26 은 legacy 아이콘(icns·appiconset)을 밝은 회색 플레이트 안에 약 62% 크기로 강제 합성한다. `NSWorkspace.icon(forFile:)` 이 돌려주는 이미지, 시스템 설정 목록이 이 형태다
-- full-bleed PNG 로 프로브 번들을 만들어 대조했지만 아이콘 면적만 커지고 플레이트는 남았다. legacy 경로인 이상 벗어날 수 없다
-- `.icon` 배선 후 같은 프로브에서 플레이트가 사라지고 16~128px 전 크기에서 정상 렌더됐다
-- 열린 stroke path 를 그대로 넣으면 path 가 암묵적으로 닫혀 Liquid Glass 가 글자 획이 아니라 삼각형에 걸린다
-- 배포 하한이 macOS 14 라([20260812_deployment-target-macos-14.md](20260812_deployment-target-macos-14.md)) 14~15 에서는 Xcode 가 `.icon` 에서 자동 생성하는 평면화 폴백에 의존한다. 실기기 확인 기록은 없다
-- 검증 함정: 증분 빌드 뒤에도 시스템이 번들 경로별 아이콘 캐시로 옛 아이콘을 돌려준다. `xcodebuild clean build` 로 해소된다
-- 검증 함정: DerivedData 개발 빌드는 시스템 설정 목록에서 빈 아이콘으로 뜬다. `/Applications` 로 복사해 `lsregister` 재등록하면 해소된다
+- Measured: macOS 26 forcibly composites legacy icons (icns, appiconset) inside a light gray plate at about 62% size. The image `NSWorkspace.icon(forFile:)` returns and the System Settings list take this form
+- A probe bundle built with a full-bleed PNG for comparison only made the icon area larger; the plate remained. As long as it is the legacy path, there is no escaping it
+- After wiring `.icon`, the plate disappeared in the same probe and every size from 16 to 128px rendered correctly
+- An open stroke path put in as is is implicitly closed, so Liquid Glass applies to a triangle rather than the letter strokes
+- The deployment floor is macOS 14 ([20260812_deployment-target-macos-14.md](20260812_deployment-target-macos-14.md)), so on 14~15 it relies on the flattened fallback Xcode generates automatically from `.icon`. There is no record of a device check
+- Verification trap: even after an incremental build, the system returns the old icon from its per-bundle-path icon cache. `xcodebuild clean build` resolves it
+- Verification trap: a DerivedData development build shows a blank icon in the System Settings list. Copying it to `/Applications` and re-registering with `lsregister` resolves it
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| legacy appiconset 유지 (같은 날 처음 택했던 안) | 회색 플레이트를 피할 수 없다. "마스킹 차이는 육안으로 드러나지 않는다"는 위 실측으로 반증됐다 |
-| full-bleed PNG 로 appiconset 교체 | 플레이트가 남고 macOS 권장 여백 규격만 버린다 |
-| `.icon` 과 appiconset 병존 | 이름이 둘 다 `AppIcon` 이라 충돌한다 |
+| Keep the legacy appiconset (the option first chosen the same day) | The gray plate cannot be avoided. "The masking difference is not visible to the eye" was disproved by the measurement above |
+| Replace the appiconset with a full-bleed PNG | The plate remains, and only the macOS recommended margin spec is thrown away |
+| `.icon` and appiconset side by side | Both are named `AppIcon` and collide |

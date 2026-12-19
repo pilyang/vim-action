@@ -1,37 +1,37 @@
-# 설정은 ~/.config 의 사용자 소유 YAML 이다 — 시딩, 병합 없음, 수동 리로드
+# Config is user-owned YAML in ~/.config — seeding, no merging, manual reload
 
-- **결정일**: 2026-08-02
+- **Decided**: 2026-08-02
 
-## 결정
+## Decision
 
-- 설정은 전부 YAML 이고 Yams 하나로 파싱한다. 루트는 `~/.config/vim-action/` (`config.yaml` + `profiles/<bundle-id>.yaml`)
-- 번들 기본값(`config.yaml` + Slack·Notion 프로파일)은 없는 파일만 복사하는 파일 단위 시딩이다. 있는 파일은 내용을 보지 않고 그대로 둔다
-- 읽기는 사용자 파일 1계층이고 병합이 없다. 기본값은 값의 부재로 표현되고 코드 상수가 폴백한다
-- 앱별 on/off 는 `config.yaml` 의 `apps` bundle-id → bool 맵에만 둔다. 프로파일에는 `enabled` 가 없고 특수 앱의 동작 재정의 전용이다
-- 리로드는 메뉴바 'Reload Config' 수동 트리거다. 실패하면 직전 유효 설정을 유지하고 클릭한 자리에서 알린다
-- 미지 키·어휘는 그 항목만 warn+무시한다. 설정 오타가 Vim 레이어를 통째로 죽이지 않는다
+- All config is YAML, parsed by Yams alone. The root is `~/.config/vim-action/` (`config.yaml` + `profiles/<bundle-id>.yaml`)
+- Bundled defaults (`config.yaml` + the Slack and Notion profiles) are seeded per file, copying only files that do not exist. An existing file is left as it is, without looking at its content
+- Reading is a single layer of user files, with no merging. A default is expressed by the absence of a value, and a code constant falls back
+- Per-app on/off lives only in the `apps` bundle-id → bool map of `config.yaml`. Profiles have no `enabled`; they are only for overriding the behaviour of special apps
+- Reload is the manual 'Reload Config' trigger in the menu bar. On failure, the last valid config is kept and the user is told right where they clicked
+- An unknown key or vocabulary item is warned about and ignored for that entry only. A config typo does not kill the whole Vim layer
 
-## 근거
+## Reasons
 
-- 주 사용자는 설정을 dotfiles 로 직접 편집·버전 관리하는 개발자다. 파일이 SSOT 이고 사용자가 편집자다
-- 병합 계층이면 사용자는 기본값을 덮을 수만 있고 지울 수 없다. 번들 Slack 의 `open_line: disabled` 를 되켤 어휘가 없었던 것이 실제로 막힌 지점이다
-- 시딩이면 사용자가 여는 파일에 적용 중인 값이 전부 적혀 있다. "내 파일엔 없는데 어딘가에서 켜지는" 값이 없다
-- on/off 를 프로파일에 두면 끈 앱마다 파일이 생겨 `profiles/` 가 "끈 앱 파일 무덤"이 되고, 두 자리의 우선순위 규칙을 정의·테스트해야 한다
-- Slack·Notion 프로파일을 동봉해야 설치 즉시 Slack 의 `o` 위험(Return=전송)과 Notion 의 스크롤 줄 수 오보가 풀리고, 프로파일을 쓸 때 실물 예시가 된다
-- 수동 트리거로도 "재시작 없이 반영"은 충족된다. 파일 감시는 atomic-save 노드 교체·디바운스·다중 감시가 필요하고 백그라운드 실패를 보여 줄 자리가 없다
-- 손편집은 오타와 미래 필드 선기입이 일상이라 항목 단위 관용과 직전 유지가 필요하다
-- 수용한 대가: 이후 버전은 기존 파일 **안의** 항목을 갱신하지 못한다(새 프로파일 파일은 들어온다). 사용자가 지운 프로파일 파일은 다음 실행에 부활한다. 문제가 되면 "새 기본값" 알림이나 마이그레이션을 additive 로 얹는다
+- The main users are developers who edit and version their config directly as dotfiles. The file is the SSOT and the user is the editor
+- With a merging layer, the user can only override defaults, never delete them. The real blocking point was that there was no vocabulary to turn the bundled Slack `open_line: disabled` back on
+- With seeding, the file the user opens contains every value in effect. There is no value "turned on somewhere though it isn't in my file"
+- With on/off in profiles, every disabled app gets a file and `profiles/` becomes a "graveyard of disabled-app files", and a priority rule between the two places must be defined and tested
+- Bundling the Slack and Notion profiles clears Slack's `o` risk (Return=send) and Notion's misreported scroll line count right at install, and gives a real example when writing profiles
+- A manual trigger also meets "applied without a restart". File watching needs atomic-save node replacement, debouncing and multiple watches, and has nowhere to show a background failure
+- Hand editing routinely brings typos and fields written ahead for the future, so per-entry tolerance and keeping the last valid config are needed
+- Accepted cost: later versions cannot update entries **inside** existing files (new profile files do arrive). A profile file the user deleted comes back on the next launch. If it becomes a problem, a "new defaults" notice or a migration is added on top additively
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| `~/Library/Application Support/VimAction/` (처음 택했던 안) | macOS 관례지만 Finder 숨김·긴 경로라 직접 편집하는 파일에 맞지 않는다 |
-| `$XDG_CONFIG_HOME` 존중 | macOS 에서 설정하는 사용자가 소수다. 필요하면 additive 로 연다 |
-| 번들 → config → 프로파일 3계층 키 단위 병합 (처음 택했던 안) | 기본값을 지울 수 없다 |
-| 병합 유지 + `actions` 에 `enabled` 값 추가 | 내 파일에 없는 값이 적용되고 되켜기 어휘가 늘어난다 |
-| 루트 디렉터리 단위 시딩 (없을 때만 통째 복사) | 이후 버전이 추가하는 기본 프로파일이 기존 사용자에게 영영 안 간다 |
-| 프로파일별 `enabled` | 파일 증식과 두 계층 우선순위 규칙 비용 |
-| `apps: {disabled: [...]}` 리스트 | 앱별 값 지정(번들이 끈 앱을 `true` 로 되켜기)을 표현할 수 없다 |
-| 번들 기본값은 `config.yaml` 만 | 설치 직후 Slack·Notion 위험이 남는다 |
-| 파일 감시 자동 리로드 (처음 택했던 안) | 인프라·엣지 비용, 실패 가시화 불가. 수동이 번거롭다고 실증되면 수동을 유지한 채 additive 로 얹는다 |
+| `~/Library/Application Support/VimAction/` (the option first chosen) | The macOS convention, but hidden in Finder and a long path, so unsuited to a file edited directly |
+| Honour `$XDG_CONFIG_HOME` | Few users set it on macOS. Open it additively if needed |
+| Per-key merging over three layers: bundle → config → profile (the option first chosen) | Defaults cannot be deleted |
+| Keep merging + add an `enabled` value to `actions` | Values not in my file apply, and the vocabulary for turning things back on grows |
+| Seeding per root directory (copy everything only when absent) | Default profiles added by later versions never reach existing users |
+| Per-profile `enabled` | File proliferation and the cost of a two-layer priority rule |
+| An `apps: {disabled: [...]}` list | Cannot express per-app values (turning an app the bundle disabled back on with `true`) |
+| Bundled defaults are `config.yaml` only | The Slack and Notion risks remain right after install |
+| Automatic reload by file watching (the option first chosen) | Infrastructure and edge-case cost; failures cannot be made visible. If manual is proven to be a hassle, add it on top additively while keeping manual |

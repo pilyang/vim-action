@@ -1,38 +1,38 @@
-# 프로파일 재정의는 모션 단위 + 액션 자기 키, disable 은 매핑 값이다
+# Profile overrides are per motion + the action's own key, and disable is a mapping value
 
-- **결정일**: 2026-08-02
+- **Decided**: 2026-08-02
 
-## 결정
+## Decision
 
-- `motions:` 는 모션 단위로 재정의한다. `MotionKeyMapper` 단일 조회 지점을 타므로 이동·편집·Visual 에 자동 전파된다(`G` 를 고치면 `dG`·`vG` 도)
-- disable 은 별도 목록이 아니라 매핑 값 `disabled` 다. 실행 의미는 매퍼 `nil`(정직한 스킵)과 같다
-- `actions:` 시퀀스는 그 액션 **자기 키만** 교체한다(`open_line`=Return, `paste`=Cmd-V, `undo`=Cmd-Z, `redo`=Shift-Cmd-Z). 위치 접두는 계속 `motions` 몫이다
-- `scroll` 은 `disabled` 만 받는다. 시퀀스 값은 warn+무시다
-- 빈 배열 `[]` 은 disable 이 아니라 warn+무시다. 끄려면 `disabled` 를 명시한다
-- 키워드는 전부 소문자 snake_case 다. 토큰은 `[modifier-]key`, 대소문자 관용은 없다(`Cmd-Down` 은 미지 키워드)
-- 문자 키(`cmd-z` 류)는 v1 에서 제외한다. 이름 있는 키만 받는다
+- `motions:` overrides per motion. It goes through the single `MotionKeyMapper` lookup point, so it propagates automatically to movement, edits and Visual (fixing `G` fixes `dG` and `vG` too)
+- Disable is not a separate list but the mapping value `disabled`. Its execution meaning is the same as a mapper `nil` (honest skip)
+- An `actions:` sequence replaces **only the action's own key** (`open_line`=Return, `paste`=Cmd-V, `undo`=Cmd-Z, `redo`=Shift-Cmd-Z). Position prefixes remain the job of `motions`
+- `scroll` accepts only `disabled`. A sequence value is warned about and ignored
+- An empty array `[]` is not disable but warned about and ignored. To turn something off, state `disabled` explicitly
+- Keywords are all lowercase snake_case. A token is `[modifier-]key`, with no case tolerance (`Cmd-Down` is an unknown keyword)
+- Character keys (the `cmd-z` kind) are left out of v1. Only named keys are accepted
 
-## 근거
+## Reasons
 
-- 편집·Visual 이 이미 모션 매핑을 재사용하므로, 모션 단위면 "모션 하나 고치면 그 모션을 쓰는 어휘가 전부 고쳐진다"가 프로파일에도 공짜로 성립한다
-- 같은 모션이 이동과 편집에서 다른 키를 쓰는 상태는 버그다. 모션 단위는 그 상태를 표현할 수 없게 만든다
-- disable 을 매핑 값으로 두면 "끌 수 있는 것" = "매핑된 것"이라 어휘가 하나다. 그룹 이름을 따로 정의·관리하지 않는다
-- 도그푸딩 실측: Slack 은 Return=전송, Shift-Return=줄바꿈이다. disable 만으로는 오발송을 막는 대신 `o`/`O` 를 통째로 잃는다
-- `open_line` 하나가 `o`·`O` 를 함께 덮는다. 자기 키만 바꿔야 `o`=줄 끝+줄바꿈, `O`=줄 시작+줄바꿈+위 구성이 보존된다
-- `scroll` 은 자기 키가 없고 게시 스트로크가 `line_down`/`line_up` 모션이며 "줄 수만큼 반복"이 단위라 시퀀스와 충돌한다
-- 문자 키는 키코드가 레이아웃 의존이라 비-QWERTY 가드와 얽힌다
-- 수용한 대가: Notion 충돌을 `document_start`/`document_end: disabled` 로 막으면 `G`·`gg` 이동까지 꺼진다. 이동은 살리고 편집만 끄는 어휘는 없다
-- 수용한 대가: 비-QWERTY 레이아웃 가드는 프로파일을 보지 않아, 재정의된 `undo`·`redo`·`paste` 도 보류된다(과보수)
+- Edits and Visual already reuse the motion mapping, so per motion, "fixing one motion fixes all vocabulary that uses it" holds for profiles too, for free
+- A state where the same motion uses different keys for movement and editing is a bug. Per motion makes that state unexpressible
+- With disable as a mapping value, "what can be turned off" = "what is mapped", so there is one vocabulary. No group names have to be defined and maintained separately
+- Measured while dogfooding: in Slack, Return=send and Shift-Return=newline. Disable alone prevents accidental sends but loses `o`/`O` entirely
+- One `open_line` covers both `o` and `O`. Only by changing the own key is the composition kept: `o`=line end+newline, `O`=line start+newline+up
+- `scroll` has no own key; its posted strokes are the `line_down`/`line_up` motions, and its unit is "repeat by the line count", which conflicts with a sequence
+- Character keys have layout-dependent keycodes, which tangles them with the non-QWERTY guard
+- Accepted cost: blocking the Notion conflict with `document_start`/`document_end: disabled` also turns off `G` and `gg` movement. There is no vocabulary to keep movement and turn off only the edits
+- Accepted cost: the non-QWERTY layout guard does not look at profiles, so overridden `undo`, `redo` and `paste` are held back too (overly conservative)
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| 액션 단위 재정의 (`G`·`dG`·`vG` 각각) | 모션×오퍼레이터 조합 폭발, 앱 안 비일관 동작 허용 |
-| `disabled_actions` 통제 어휘 목록 (처음 택했던 안) | `edit_to_document_edge` 같은 그룹 이름을 매핑과 별도로 관리해야 한다 |
-| `actions:` 값은 `disabled` 뿐 (처음 택했던 안) | Return=전송 앱에서 `o`/`O` 를 잃는다 |
-| 액션 전체 시퀀스 교체 | `O` 가 `o` 로 붕괴한다 |
-| `open_line` 만 시퀀스 허용 / Slack 하드코딩 | 네 액션이 같은 파스 경로라 특례가 더 비싸다. 앱별 특수 동작을 코드에서 빼는 것이 프로파일의 존재 이유다 |
-| `scroll` 시퀀스 허용 (`[page_down]`) | 줄 수만큼 반복해 `page_down` 이 15회 나간다 |
-| 대문자 `[Modifier-]KeyName` 표기 (처음 택했던 안) / 대소문자 관용 | 한 파일에 두 표기가 섞이고 dotfiles·예시마다 표기가 갈린다 |
-| `motions` 는 스키마 예약만 하고 구현은 이후 | Slack·Notion 위험 해소가 밀린다 |
+| Per-action overrides (`G`, `dG`, `vG` each) | Combinatorial explosion of motion×operator, and allows inconsistent behaviour within an app |
+| A `disabled_actions` controlled vocabulary list (the option first chosen) | Group names like `edit_to_document_edge` must be maintained separately from the mapping |
+| `actions:` values are only `disabled` (the option first chosen) | Loses `o`/`O` in apps where Return=send |
+| Replace the action's whole sequence | `O` collapses into `o` |
+| Allow sequences only for `open_line` / hard-code Slack | The four actions share one parse path, so a special case costs more. Taking app-specific behaviour out of the code is why profiles exist |
+| Allow `scroll` sequences (`[page_down]`) | Repeated by the line count, so `page_down` goes out 15 times |
+| Capitalized `[Modifier-]KeyName` notation (the option first chosen) / case tolerance | Two notations mix in one file, and notation diverges across dotfiles and examples |
+| Reserve `motions` in the schema only, implement later | Delays clearing the Slack and Notion risks |

@@ -9,10 +9,10 @@ Everything an agent or contributor reads in this repository is in English: the t
 - [x] Surveyed the Korean text and fixed the order of work
 - [x] Fixed the glossary with the user (skill terms follow context-kit `baseline/en`; domain terms below)
 - [x] context-kit upgrade ko → en and baseline 1 → 2: `SKILL.md` ×3, `_template.md` ×3, the CLAUDE.md workflow section
+- [x] Translated the index tables, architecture references, decisions references, plans references and `evals.json` (prompts stay in Korean)
 
 ## Remaining
 
-- [ ] Translate the index table rows and the decisions area headings in each `SKILL.md`, then the documents: architecture references, decisions references, plans references, `evals.json` (prompts stay in Korean)
 - [ ] Translate the rest of CLAUDE.md
 - [ ] Translate the `.github` comments (workflows, dependabot, issue template)
 - [ ] Translate the Swift text: comments, then `@Test` names and test literals, then log messages and labels
@@ -22,6 +22,8 @@ Everything an agent or contributor reads in this repository is in English: the t
 ## Context in progress
 
 - Work branch: `docs/english-migration`, one commit per step, one pull request at the end. This work goes before other work
+- `architecture/references/ax-adapter.md` quotes the Korean DEBUG log `소비 순서 미보장` (`KeyboardAdapter.swift`); change the quote when the Swift log messages are translated
+- Spelling is British in the skills (`behaviour`), as in the context-kit baseline
 - The worktree `feat-line-end-shorthand-y` will conflict with the Swift step; it rebases after this merges
 
 ## Domain glossary (for this migration only; deleted with the plan)

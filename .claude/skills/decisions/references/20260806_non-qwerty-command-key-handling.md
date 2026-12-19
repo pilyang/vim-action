@@ -1,33 +1,33 @@
-# 비-QWERTY — 매퍼는 논리 ANSI 키코드, 어댑터가 역조회 치환, 실패 시 보류
+# Non-QWERTY — the mapper emits logical ANSI keycodes, the adapter substitutes by reverse lookup, and holds back on failure
 
-- **결정일**: 2026-08-06
+- **Decided**: 2026-08-06
 
-## 결정
+## Decision
 
-- 매퍼는 명령 키를 `kVK_ANSI_Z/X/C/V`(6/7/8/9) **논리 키코드**로 낸다. 매퍼는 순수하고 골든은 레이아웃과 무관하다
-- `KeyTranslator` 가 레이아웃 캐시를 채울 때 같은 자리에서 두 값을 갱신한다: 행동 검사 결과 `hasQwertyCommandKeys` 와 키코드 0~50 역조회 표 `commandKeyCodes`
-- 어댑터는 액션마다 레이아웃 스냅샷을 한 번 읽어 게이트와 치환이 같은 값을 쓴다. QWERTY 면 치환을 생략하고, 비-QWERTY 면 게시 직전 6/7/8/9 를 역조회 키코드로 바꾼다(플래그 보존)
-- 액션에 필요한 문자(`.edit` 은 yank 면 `c` 아니면 `x`, `.paste` 는 `v`, `.undo`/`.redo` 는 `z`)가 표에 없으면 `Mapping.layoutBlocked` 로 보류하고 미지원과 별도로 요약 로그한다
-- 판별은 레이아웃 ID 목록이 아니라 행동 검사다 — 합성할 키코드를 현재 레이아웃으로 번역해 기대 문자가 나오는지 본다
+- The mapper emits command keys as the **logical keycodes** `kVK_ANSI_Z/X/C/V` (6/7/8/9). The mapper is pure and its goldens do not depend on the layout
+- When `KeyTranslator` fills the layout cache, it updates two values in the same place: the behavioural check result `hasQwertyCommandKeys` and the reverse lookup table for keycodes 0~50, `commandKeyCodes`
+- The adapter reads the layout snapshot once per action, so the gate and the substitution use the same value. On QWERTY the substitution is skipped; on non-QWERTY, 6/7/8/9 are replaced with the reverse-looked-up keycodes just before posting (flags preserved)
+- If a character the action needs (`.edit`: `c` for yank, otherwise `x`; `.paste`: `v`; `.undo`/`.redo`: `z`) is not in the table, it is held back as `Mapping.layoutBlocked` and logged in a summary separate from unsupported
+- The check is a behavioural test, not a list of layout IDs — the keycode to be synthesized is translated with the current layout to see whether the expected character comes out
 
-## 근거
+## Reasons
 
-- macOS 는 `Cmd-` 단축키를 키코드가 아니라 활성 레이아웃이 그 키로 내는 문자로 매칭한다. 입력 쪽 ASCII-capable 번역은 출력을 덮지 못한다
-- AZERTY 는 키코드 6 자리에 `w` 를 둔다. 치환이 없으면 `u` 의 `Cmd-Z` 가 `Cmd-W`(창·탭 닫기)로 나가 저장 안 된 작업을 잃는다. Dvorak 은 X/C/V 까지 어긋난다
-- 보류의 실패 방향은 "편집이 안 됨"(로그로 관측)이고, 통과의 실패 방향은 데이터 손실이다
-- 6/7/8/9 치환이 안전한 근거: 우리가 합성하는 다른 키는 화살표·Return·기능 키뿐이고, 프로파일 `ConfigKey` 어휘도 문자 키를 제외한다
-- QWERTY 변형(ABC·US·British·Canadian 등)은 목록으로 다 셀 수 없고, 위험의 실체가 "그 위치에 다른 문자가 있다" 이다
-- 실측(TIS 설치 레이아웃 251개를 입력 소스 전환 없이 헤드리스 조회): French `z→13 x→7 c→8 v→9`, Dvorak `z→44 x→11 c→34 v→47`. 실 AZERTY 하드웨어 실증은 없다
+- macOS matches `Cmd-` shortcuts not by keycode but by the character the active layout produces for that key. The ASCII-capable translation on the input side does not cover the output
+- AZERTY puts `w` at keycode 6. Without substitution, `u`'s `Cmd-Z` goes out as `Cmd-W` (close window or tab) and unsaved work is lost. Dvorak mismatches X/C/V as well
+- The failure direction of holding back is "the edit does not happen" (observed in the log); the failure direction of passing through is data loss
+- Why substituting 6/7/8/9 is safe: the other keys we synthesize are only arrows, Return and function keys, and the profile `ConfigKey` vocabulary also excludes character keys
+- QWERTY variants (ABC, US, British, Canadian, etc.) cannot all be counted in a list, and the substance of the risk is "a different character sits at that position"
+- Measured (251 TIS-installed layouts queried headless without switching input sources): French `z→13 x→7 c→8 v→9`, Dvorak `z→44 x→11 c→34 v→47`. There is no proof on real AZERTY hardware
 
-## 기각한 대안
+## Rejected alternatives
 
-| 대안 | 기각 이유 |
+| Alternative | Why rejected |
 |---|---|
-| ANSI 고정 출하 + QWERTY 가정 문서화 (처음 택했던 안) | AZERTY 의 `u` = `Cmd-W` 데이터 손실은 문서화로 덮을 등급이 아니다 |
-| 비-QWERTY 면 문자 명령 키 액션 통째 보류 (첫 가드) | 역조회가 되는 일반 레이아웃 전부에서 이동·스크롤·Visual 선택만 되는 레이어로 퇴행한다 |
-| 매퍼에 역조회 표 주입 | 매퍼 순수성이 깨지고 골든이 레이아웃 조건부가 된다. 어댑터 치환이 매퍼 무변경으로 같은 결과를 낸다 |
-| 가드 삭제 (역조회 전면 신뢰) | 4문자를 못 찾는 병적 레이아웃(비라틴 전용 등)에서 ANSI 코드가 그대로 나가 `Cmd-W` 류 손실이 부활한다 |
-| `Cmd-Z` 만 보류 | Dvorak 류에서 X/C/V 도 어긋나는 것을 알면서 통과시킨다 |
-| 레이아웃 ID 화이트리스트 | 변형 누락이 곧 오탐이다 — 정상 레이아웃에서 어휘 절반이 죽는다 |
-| delete·change 를 `Delete` 키로 | 클립보드에 실리지 않아 "시스템 클립보드 = 무명 레지스터"(`p` 와의 정합)가 깨진다 |
-| shifted 문자까지 역조회 | redo 는 z 키코드 + Shift 로 충분하고, macOS 단축키 매칭도 base 문자 기준이다 |
+| Ship fixed ANSI + document the QWERTY assumption (the option first chosen) | AZERTY's `u` = `Cmd-W` data loss is not of a grade that documentation can cover |
+| On non-QWERTY, hold back character command key actions entirely (the first guard) | On every ordinary layout where reverse lookup works, it regresses to a layer with only movement, scrolling and Visual selection |
+| Inject the reverse lookup table into the mapper | Breaks mapper purity and makes the goldens conditional on the layout. Adapter substitution gives the same result with no mapper change |
+| Remove the guard (trust reverse lookup fully) | On pathological layouts where the 4 characters cannot be found (non-Latin only, etc.), the ANSI codes go out as is and the `Cmd-W` kind of loss comes back |
+| Hold back only `Cmd-Z` | Passes X/C/V through while knowing they also mismatch on Dvorak-like layouts |
+| A whitelist of layout IDs | A missed variant is itself a false positive — half the vocabulary dies on a normal layout |
+| delete/change with the `Delete` key | Nothing lands on the clipboard, which breaks "system clipboard = unnamed register" (consistency with `p`) |
+| Reverse lookup of shifted characters too | For redo, the z keycode + Shift is enough, and macOS shortcut matching is based on the base character too |
