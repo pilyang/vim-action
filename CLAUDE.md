@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # VimAction
 
-macOS 메뉴바 백그라운드 앱 — 시스템 전역 Vim 키바인딩 (Swift/SwiftUI, Xcode).
+A macOS menu-bar background app that provides system-wide Vim key bindings (Swift/SwiftUI, Xcode).
 
 <!-- context-kit:workflow:start -->
 ## Project skills (required workflow)
@@ -16,63 +16,63 @@ macOS 메뉴바 백그라운드 앱 — 시스템 전역 Vim 키바인딩 (Swift
 <!-- context-kit:workflow:end -->
 - The rules of the three skills above (each `SKILL.md`, `references/_template.md`, this section) are maintained with [context-kit](https://github.com/pilyang/context-kit). To bring the rules up to the latest baseline, use context-kit's upgrade; what this repository deliberately does differently goes in each skill's "Project adjustments" section.
 
-## 자주 쓰는 명령
+## Common commands
 
 ```bash
-# 엔진(순수 Swift) 테스트 — 가장 빠른 피드백 루프
+# Engine (pure Swift) tests — the fastest feedback loop
 swift test --package-path Packages/VimActionCore
 
-# 엔진 테스트 하나만
+# A single engine test
 swift test --package-path Packages/VimActionCore --filter <TestClassOrMethodName>
 
-# 앱 유닛 테스트 (UI 테스트 제외)
+# App unit tests (UI tests excluded)
 xcodebuild test -project VimAction.xcodeproj -scheme VimAction \
   -destination 'platform=macOS' -only-testing:VimActionTests
 
-# 앱 빌드만 (CI와 동일 — 서명 없이 컴파일 검증)
+# App build only (same as CI — compile check without signing)
 xcodebuild build -project VimAction.xcodeproj -scheme VimAction \
   -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
 
-# 도그푸딩 로그 관측 — `.debug`는 로그 저장소에 남지 않아 `log show`로는 판정 불가하고,
-# zsh에서 `log`가 가려져 절대 경로가 필요합니다.
+# Watch the dogfooding logs — `.debug` is not kept in the log store, so `log show` cannot be used to judge it,
+# and zsh shadows `log`, so the absolute path is required.
 /usr/bin/log stream --level debug --predicate 'subsystem == "dev.pilyang.VimAction"'
 ```
 
-CI(GitHub Actions)는 위의 엔진 테스트와 앱 빌드 두 잡을 PR·main push마다 실행합니다.
-**빌드 경고 기준선은 0건입니다** — 새 경고가 생기면 그 자리에서 처리하세요.
+CI (GitHub Actions) runs two jobs, the engine tests and the app build above, on every pull request and every push to main.
+**The build-warning baseline is zero** — when a new warning appears, deal with it on the spot.
 
-## 커밋·릴리스 태그 컨벤션 (2026-08-11부터)
+## Commit and release tag conventions (since 2026-08-11)
 
-- **커밋 메시지는 영어**로 작성합니다 — `feat(scope): ...` 형식, 타입·본문 모두 소문자 영어 (feat, fix, docs, chore 등).
-- **릴리스 태그도 영어**로 작성합니다 — 태그 이름은 `vX.Y.Z`, annotated tag 메시지와 릴리스 노트 전부 영어.
-- **릴리스 노트의 원본은 annotated tag 본문입니다** — 반드시 `git tag -a vX.Y.Z`로 만들고, 제목 줄은 `VimAction X.Y.Z`, 빈 줄 뒤 본문에 변경사항을 씁니다. 이 본문이 **앱 업데이트 다이얼로그**(마크다운 렌더)와 **GitHub Release 본문 맨 위**에 그대로 실립니다. lightweight 태그나 빈 본문은 릴리스 워크플로가 빌드 전에 거부합니다. 제목 줄은 노트에 들어가지 않습니다(릴리스 제목이 따로 붙습니다).
-- **릴리스 노트는 짧게** 씁니다 — 업데이트 다이얼로그에서 읽는 글이라 긴 산문은 읽히지 않습니다. **문단 1~2개**를 목표로, 사용자에게 보이는 변화만 사용자의 언어로 씁니다. 그 릴리스의 모든 변경을 담으려 하지 마세요 — 전수 목록은 GitHub Release에 "What's Changed"로 자동으로 이어 붙습니다. 커밋 타입 접두(`feat:`)·PR 번호·트레일러(`Co-authored-by:`)는 넣지 않습니다. 마크다운으로 렌더되므로 줄 첫머리의 `#`·`>`·`1.`은 의도치 않게 헤딩·인용·목록이 됩니다.
-- **PR 제목·본문도 영어**로 작성합니다 (2026-08-15부터).
-- git 히스토리의 기존 스타일(대문자 `FEAT(...)` + 한국어)은 이 규칙 이전 것입니다 — 히스토리 스타일을 따라 하지 말고 이 규칙을 따르세요.
+- **Commit messages are in English** — the `feat(scope): ...` form, type and body all lowercase English (feat, fix, docs, chore and so on).
+- **Release tags are in English too** — the tag name is `vX.Y.Z`; the annotated tag message and the release notes are all English.
+- **The source of the release notes is the annotated tag body** — always create it with `git tag -a vX.Y.Z`; the title line is `VimAction X.Y.Z`, and the changes go in the body after a blank line. This body appears as it is in the **app's update dialog** (rendered as markdown) and at the **top of the GitHub Release body**. The release workflow rejects a lightweight tag or an empty body before building. The title line does not go into the notes (the release gets its own title).
+- **Keep the release notes short** — they are read in the update dialog, where long prose goes unread. Aim for **one or two paragraphs**, covering only the changes users can see, in the users' language. Do not try to cover every change in the release — the full list is appended automatically to the GitHub Release as "What's Changed". Leave out commit type prefixes (`feat:`), pull request numbers and trailers (`Co-authored-by:`). The notes are rendered as markdown, so a `#`, `>` or `1.` at the start of a line unintentionally becomes a heading, a quote or a list.
+- **Pull request titles and bodies are in English too** (since 2026-08-15).
+- The older style in the git history (uppercase `FEAT(...)` plus Korean) predates this rule — follow this rule, not the style of the history.
 
-## 아키텍처 큰 그림
+## The big picture of the architecture
 
-키 입력은 단일 `CGEventTap` 하나로만 진입 → `KeyTranslator`가 CGEvent를 `Key`로 정규화 → 순수 Swift **모드 엔진**(`Packages/VimActionCore`의 `VimEngine`, macOS 의존성 없음)이 `Key`를 추상 `VimAction`으로 해석 → **전략 디스패처**가 앱/요소별로 Accessibility(AXUIElement) 실행 vs Keyboard(합성 이벤트) 실행을 선택 → 모든 출력은 단일 `ActionExecutor`를 거치며 합성 이벤트에 재진입 마커를 붙여 무한 루프를 방지합니다.
+Key input enters only through a single `CGEventTap` → `KeyTranslator` normalizes the CGEvent into a `Key` → the pure Swift **mode engine** (`VimEngine` in `Packages/VimActionCore`, no macOS dependency) interprets the `Key` as an abstract `VimAction` → the **strategy dispatcher** picks, per app/element, Accessibility (AXUIElement) execution or Keyboard (synthetic event) execution → all output goes through the single `ActionExecutor`, which attaches the reentrancy marker to synthetic events to prevent infinite loops.
 
-핵심 불변식: 해석(엔진)과 실행(어댑터)은 분리 — 엔진은 실행 방법을 전혀 모릅니다. 엔진 로직은 `swift test`로 macOS 없이 테스트합니다. 상세 구조·불변식은 architecture 스킬의 references가 SSOT입니다.
+Core invariant: interpretation (the engine) and execution (the adapters) are separate — the engine knows nothing about how things are executed. Engine logic is tested with `swift test`, without macOS. The references of the architecture skill are the single source for the detailed structure and invariants.
 
-## 테스트를 쓸 때 알아둘 것
+## What to know when writing tests
 
-**주입 seam**: 합성 출력은 `ActionExecutor(postEvent:)`에 수집기를 주입해 키코드·플래그·마커를 검증합니다 (CGEvent 생성은 TCC가 불필요해 headless로 됩니다). 설정 계층은 `ConfigLoader.FileSystem`·`ConfigSeeder.FileSystem`에 인메모리 구현을 주입합니다 — **어떤 테스트도 실제 `~/.config`를 건드리면 안 됩니다.**
+**Injection seams**: synthetic output is verified by injecting a collector into `ActionExecutor(postEvent:)` and checking key codes, flags and markers (creating a CGEvent needs no TCC, so this works headless). For the config layer, inject in-memory implementations into `ConfigLoader.FileSystem` and `ConfigSeeder.FileSystem` — **no test may touch the real `~/.config`.**
 
-**XCTest 하위에서 기본값이 바뀝니다**: 실행 sink와 `FrontmostAppGate`는 XCTest에서 무해한 것으로 바꿔치기됩니다. 그냥 두면 테스트가 실제 화살표 키를 머신에 주입하거나, Ghostty에서 테스트를 돌릴 때(주력 터미널이라 정상 워크플로우입니다) 앱 게이트가 켜져 결정 테스트가 통째로 뒤집힙니다. 동작을 검증하는 테스트는 `init`으로 자기 것을 주입하세요.
+**Defaults change under XCTest**: the execution sink and `FrontmostAppGate` are swapped for harmless ones under XCTest. Left as they are, tests would inject real arrow keys into the machine, or, when tests run in Ghostty (the main terminal, so this is the normal workflow), the app gate would switch on and flip the decision tests wholesale. Tests that verify behaviour inject their own through `init`.
 
-**단언 함정 — `defaults.bool(forKey:)`는 미설정 키에도 `false`를 돌려줍니다.** 영속을 검증할 때 `object(forKey:) != nil`을 앞세우지 않으면 영속 코드를 통째로 지워도 테스트가 통과합니다 (M1에서 실제로 4곳이 이 상태였습니다). 같은 이유로, 파일을 "덮어쓰지 않는다"를 검증할 때는 내용 비교가 아니라 **쓰기 seam 호출 여부**를 단언하세요 — 같은 바이트로 덮어쓰는 회귀는 내용 비교로 잡히지 않습니다.
+**Assertion trap — `defaults.bool(forKey:)` returns `false` for an unset key too.** When verifying persistence, unless `object(forKey:) != nil` comes first, the test passes even if the persistence code is deleted entirely (in M1, four places were actually in this state). For the same reason, when verifying that a file is "not overwritten", assert **whether the write seam was called**, not the content — a regression that overwrites with the same bytes is not caught by comparing content.
 
-## Swift 6 언어 모드 — 남은 항목 3곳
+## Swift 6 language mode — three remaining spots
 
-프로브(2026-09-16)에서 앱 소스에 남은 Swift 6 엄격 동시성 위반은 다음 3곳입니다. 나머지 앱 소스는 깨끗합니다.
+The probe (2026-09-16) found these three Swift 6 strict-concurrency violations left in the app sources. The rest of the app sources are clean.
 
-- `AccessibilityPermissionMonitor.swift` — `kAXTrustedCheckOptionPrompt`(전역 `var`) 참조
-- `EventTapController.swift` — non-Sendable `CGEvent`를 동시성 경계 너머로 보냄 (CoreGraphics `@preconcurrency` import 권고 동반)
-- `ModeIndicatorPanel.swift` — 페이드아웃 `completionHandler`(Sendable 클로저)에서 main actor 격리 `alphaValue`·`orderOut` 접근
+- `AccessibilityPermissionMonitor.swift` — references `kAXTrustedCheckOptionPrompt` (a global `var`)
+- `EventTapController.swift` — sends a non-Sendable `CGEvent` across a concurrency boundary (with a recommendation to import CoreGraphics `@preconcurrency`)
+- `ModeIndicatorPanel.swift` — accesses the main-actor-isolated `alphaValue` and `orderOut` from the fade-out `completionHandler` (a Sendable closure)
 
-**`SWIFT_VERSION=6.0` 오버라이드는 프로브로 쓸 수 없습니다** — 명령줄 설정은 SPM 의존성 Yams까지 Swift 6 모드로 컴파일해, Yams 에러로 앱 타깃에 닿기 전에 빌드가 멈춥니다. 대신 Swift 5 모드 그대로 `SWIFT_STRICT_CONCURRENCY=complete`를 주면 같은 문제가 경고로 나오고 빌드는 끝까지 갑니다. pbxproj를 고치지 말고 **명령줄 오버라이드**로 하면 되돌림 실수가 원천 봉쇄됩니다. `clean`이 필요합니다 — 증분 빌드는 컴파일을 건너뛰어 경고가 0건으로 보입니다:
+**The `SWIFT_VERSION=6.0` override cannot be used as the probe** — a command-line setting also compiles the SPM dependency Yams in Swift 6 mode, and the build stops on Yams errors before reaching the app target. Instead, keep Swift 5 mode and pass `SWIFT_STRICT_CONCURRENCY=complete`: the same problems come out as warnings and the build runs to the end. Doing it as a **command-line override** instead of editing the pbxproj rules out forgetting to revert it. `clean` is required — an incremental build skips compilation and shows zero warnings:
 
 ```bash
 xcodebuild clean build -project VimAction.xcodeproj -scheme VimAction \
@@ -80,14 +80,14 @@ xcodebuild clean build -project VimAction.xcodeproj -scheme VimAction \
   2>&1 | grep "warning:" | grep "$PWD/VimAction/" | sort -u
 ```
 
-## Accessibility(TCC) 권한 — 로컬 개발 시 주의
+## Accessibility (TCC) permission — care in local development
 
-앱은 런타임 TCC로 **Accessibility 권한만** 요청합니다 (Input Monitoring 불필요, App Sandbox 해제됨).
+At runtime the app asks TCC for **the Accessibility permission only** (no Input Monitoring needed, App Sandbox off).
 
-**도그푸딩은 Developer ID 서명 빌드 권장** (2026-08-10부터 — 이 머신 키체인에 Developer ID Application 인증서 있음). 서명 identity가 안정적이라 `/Applications`에 교체 설치해도 **TCC 부여가 리빌드에 유지**되어 아래 리셋 절차가 불필요합니다:
+**For dogfooding, a Developer ID–signed build is recommended** (since 2026-08-10 — this machine's keychain has a Developer ID Application certificate). The signing identity is stable, so even when the app is replaced in `/Applications`, **the TCC grant survives rebuilds** and the reset procedure below is unnecessary:
 
 ```bash
-# 산출물 .app을 /Applications/VimAction.app 으로 교체 후 실행
+# Replace /Applications/VimAction.app with the built .app, then launch it
 xcodebuild build -project VimAction.xcodeproj -scheme VimAction -configuration Release \
   -destination 'platform=macOS' \
   CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=X6DU3VVLRZ \
@@ -95,21 +95,21 @@ xcodebuild build -project VimAction.xcodeproj -scheme VimAction -configuration R
   CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO OTHER_CODE_SIGN_FLAGS=--timestamp
 ```
 
-기본 로컬 빌드(ad-hoc 서명)로 도그푸딩할 때는 **리빌드마다 cdhash가 바뀌어 기존 TCC 부여가 무효화**됩니다 — 시스템 설정의 체크박스가 켜져 보여도 낡은 항목이라 `AXIsProcessTrusted()`는 false(메뉴바 글리프 `square.dashed`)일 수 있습니다.
+When dogfooding with the default local build (ad-hoc signed), **the cdhash changes on every rebuild and invalidates the existing TCC grant** — even when the checkbox in System Settings looks on, it is a stale entry, and `AXIsProcessTrusted()` may be false (menu bar glyph `square.dashed`).
 
-해소 절차:
+To resolve it:
 
 ```bash
-# 낡은 TCC 항목 리셋 후, 앱 실행 → 시스템 설정에서 현재 빌드에 재부여
+# Reset the stale TCC entry, launch the app → grant it again to the current build in System Settings
 tccutil reset Accessibility dev.pilyang.VimAction
 ```
 
-재부여되면 앱 내 1초 폴링이 재시작 없이 감지해 탭을 설치합니다.
+Once it is granted again, the app's one-second polling notices it without a restart and installs the tap.
 
-## README 데모 미디어 재생성
+## Regenerating the README demo media
 
-`docs/assets/`의 미디어(demo.gif · how-it-works.gif · menubar-*.png · icon.png)는 손으로 다시 만들지 않고, 메인 체크아웃의 `assets/readme/`에 있는 소스 녹화·스크린샷에서 Swift 스크립트(`render-demo-gif.swift`·`render-howitworks-gif.swift`)로 재생성합니다. 렌더는 AVFoundation·CoreGraphics·ImageIO만 쓰며 ffmpeg 등 외부 도구에 의존하지 않습니다.
+The media in `docs/assets/` (demo.gif, how-it-works.gif, menubar-*.png, icon.png) are not remade by hand; they are regenerated with Swift scripts (`render-demo-gif.swift`, `render-howitworks-gif.swift`) from the source recordings and screenshots in `assets/readme/` of the main checkout. Rendering uses only AVFoundation, CoreGraphics and ImageIO and depends on no outside tool such as ffmpeg.
 
-- `assets/readme/`는 **git 비추적**이라 백업은 사용자 몫입니다.
-- `menubar-secure-input.png`는 실제 캡처가 아니라 앱이 쓰는 `lock.square` SF Symbol을 캡처 배경 위에 렌더한 것입니다.
-- `icon.png`는 설치된 `/Applications/VimAction.app`의 시스템 렌더링 아이콘을 `NSWorkspace.shared.icon(forFile:)`로 추출한 것입니다 — 앱 아이콘이 바뀌면 같은 방법으로 다시 추출합니다.
+- `assets/readme/` is **not tracked by git**, so backing it up is up to the user.
+- `menubar-secure-input.png` is not a real capture: it is the `lock.square` SF Symbol the app uses, rendered over a captured background.
+- `icon.png` is the system-rendered icon of the installed `/Applications/VimAction.app`, extracted with `NSWorkspace.shared.icon(forFile:)` — when the app icon changes, extract it again the same way.
